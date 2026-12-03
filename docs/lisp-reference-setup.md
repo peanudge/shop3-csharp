@@ -46,7 +46,7 @@ scripts/lisp/test.sh test-shop-unifier.lisp              # 스위트 하나만
 | SHOP3 컴파일 (`build-shop3.lisp`) | 성공 ("SHOP3 build successful.") |
 | `test-shop-unifier.lisp` | 36/36 통과 |
 | `test-shop3-satellite.lisp` | 80/80 통과 |
-| `test-shop3.lisp` (메인) | 실행 중 — 결과 나오면 갱신 |
+| `test-shop3.lisp` (메인) | 2037/2037 통과 (10분 이상 소요) |
 | `examples/toy/basic-example.lisp` | 계획 `((!DROP BANJO) (!PICKUP KIWI))` 생성 |
 | `examples/toy/optimize-example.lisp` | `:which`/`:optimize-cost` 조합별로 비용 최적 계획 생성 |
 
