@@ -36,8 +36,9 @@ static class FixtureFunctions
                 functions.Register("print-current-state", (Func<bool>)(() => true));
                 break;
             case "sort":
-                // (defun test-compare (x1 x2) ...) in sort.lisp (shop3/examples/toy/sort-example.lisp); the domain names
-                // it in a :sort-by, so it must exist at load time even though the problems used (p2-reverse, p3) never call it.
+                // (defun test-compare (x1 x2) ...) in sort.lisp (shop3/examples/toy/sort-example.lisp): the :sort-by
+                // comparator of methods D and D-FIXED. p5 (D-FIXED) calls it; p4 (D) errors in SBCL before sorting
+                // (unbound variable PREFERRED; pinned by PlannerTests.SortP4_UnquotedSymbolInAssign_Throws).
                 functions.Register("test-compare", (Func<object, object, bool>)TestCompare);
                 break;
             case "lab-robot":

@@ -153,6 +153,17 @@ public class PlannerTests
         Assert.Contains("!UNDEFINED-OP", Assert.Throws<ShopPlanningException>(() => lib.FindPlans("no")).Message);
     }
 
+    // sort.lisp p4 (method D): (assign ?key (cons ?val ?x)) evaluates (cons preferred 1); SBCL signals
+    // "The variable SHOP3-USER::PREFERRED is unbound", so the case has no oracle fixture (only p5, D-FIXED, does).
+    [Fact] public void SortP4_UnquotedSymbolInAssign_Throws()
+    {
+        var lib = new Shop3Library();
+        lib.Functions.Register("test-compare", (Func<object, object, bool>)((_, _) => false));
+        lib.LoadFile(Repo("tests/fixtures/toy/sort.lisp"));
+        var ex = Assert.ThrowsAny<Exception>(() => lib.FindPlans("p4"));
+        Assert.Contains("PREFERRED", ex.Message);
+    }
+
     [Fact] public void CancelledToken_Throws()
     {
         var lib = new Shop3Library();
