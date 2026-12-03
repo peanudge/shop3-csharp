@@ -42,17 +42,25 @@ public class LabRobotScenarios
         OracleExpectedPath: Oracle("single-move")));
 
     [Fact]
-    public void MoveRequiresGripperEmpty() => ScenarioAssert.Solves(new(
-        Name: "gripper-busy",
-        Domain: Lab,
-        Problem: new ProblemBuilder("gripper-busy", LabRobotDomain.Name)
+    public void MoveRequiresGripperEmpty()
+    {
+        var problem = new ProblemBuilder("gripper-busy", LabRobotDomain.Name)
             .Facts(Fact("robot", "r1"), Fact("arm-at", "r1", "home"), Fact("holding", "r1", "lw-9"))
             .Facts(Fact("at", "lw-1", "p-1-1-1-1-1"), Fact("empty", "p-1-1-1-1-2"))
             .Tasks(Task("move-labware", "lw-1", "p-1-1-1-1-2"))
-            .Build(),
-        Options: new PlanOptions(),
-        ExpectedPlans: [], // the only robot already holds lw-9: no plan
-        OracleExpectedPath: Oracle("gripper-busy")));
+            .Build();
+
+        ScenarioAssert.Solves(new(
+            Name: "gripper-busy",
+            Domain: Lab,
+            Problem: problem,
+            Options: new PlanOptions(),
+            ExpectedPlans: [], // the only robot already holds lw-9: no plan
+            OracleExpectedPath: Oracle("gripper-busy")));
+
+        // The planner only says "no plan"; the precheck says why.
+        Assert.Equal(["move LW-1 to P-1-1-1-1-2: no robot has a free gripper"], LabRobotDomain.FindBlockedRequests(problem));
+    }
 
     [Fact]
     public void GripperBusy_OtherRobotMoves() => ScenarioAssert.Solves(new(
@@ -75,17 +83,24 @@ public class LabRobotScenarios
         OracleExpectedPath: Oracle("gripper-busy-other-robot")));
 
     [Fact]
-    public void DestinationOccupied_NoPlan() => ScenarioAssert.Solves(new(
-        Name: "destination-occupied",
-        Domain: Lab,
-        Problem: new ProblemBuilder("destination-occupied", LabRobotDomain.Name)
+    public void DestinationOccupied_NoPlan()
+    {
+        var problem = new ProblemBuilder("destination-occupied", LabRobotDomain.Name)
             .Facts(LabRobotDomain.IdleRobot("r1"))
             .Facts(Fact("at", "lw-1", "p-1-1-1-1-1"), Fact("at", "lw-2", "p-1-1-1-1-2"))
             .Tasks(Task("move-labware", "lw-1", "p-1-1-1-1-2"))
-            .Build(),
-        Options: new PlanOptions(),
-        ExpectedPlans: [], // lw-2 is in the way: stop and let a human decide
-        OracleExpectedPath: Oracle("destination-occupied")));
+            .Build();
+
+        ScenarioAssert.Solves(new(
+            Name: "destination-occupied",
+            Domain: Lab,
+            Problem: problem,
+            Options: new PlanOptions(),
+            ExpectedPlans: [], // lw-2 is in the way: stop and let a human decide
+            OracleExpectedPath: Oracle("destination-occupied")));
+
+        Assert.Equal(["move LW-1 to P-1-1-1-1-2: P-1-1-1-1-2 is occupied by LW-2"], LabRobotDomain.FindBlockedRequests(problem));
+    }
 
     // lw-2's destination is only free once lw-1 has left it, so the planner does the second request first.
     [Fact]
@@ -112,6 +127,30 @@ public class LabRobotScenarios
         ]],
         OracleExpectedPath: Oracle("two-moves-in-order")));
 
+    // lw-1's move is possible, lw-2's destination holds lw-3, which nobody asked to move: no plan at all (not a
+    // partial plan that does lw-1 only), so the system stops before the robot moves anything.
+    [Fact]
+    public void TwoMoves_OneBlocked_NoPlan()
+    {
+        var problem = new ProblemBuilder("two-moves-blocked", LabRobotDomain.Name)
+            .Facts(LabRobotDomain.IdleRobot("r1"))
+            .Facts(Fact("at", "lw-1", "p-1-1-1-1-1"), Fact("at", "lw-2", "p-1-1-1-1-2"),
+                   Fact("empty", "p-1-1-1-1-3"), Fact("at", "lw-3", "p-1-1-1-1-4"))
+            .Facts(Fact("move-request", "lw-1", "p-1-1-1-1-3"), Fact("move-request", "lw-2", "p-1-1-1-1-4"))
+            .Tasks(Task("move-all"))
+            .Build();
+
+        ScenarioAssert.Solves(new(
+            Name: "two-moves-blocked",
+            Domain: Lab,
+            Problem: problem,
+            Options: new PlanOptions(),
+            ExpectedPlans: [],
+            OracleExpectedPath: Oracle("two-moves-blocked")));
+
+        Assert.Equal(["move LW-2 to P-1-1-1-1-4: P-1-1-1-1-4 is occupied by LW-3"], LabRobotDomain.FindBlockedRequests(problem));
+    }
+
     // R1 is listed first but cannot reach rack 12 (LabRobotDomain.CanReach), so R2 does the move.
     [Fact]
     public void ChooseReachableRobot() => ScenarioAssert.Solves(new(
@@ -135,9 +174,11 @@ public class LabRobotScenarios
 
     // ---- scale: the full lab ----
 
-    // Every one of the 16 x 8 x 2 x 8 x 8 = 16,384 positions holds a labware except the eight listed empty; seven
-    // move requests (28 steps) over both robots' racks. The state is generated in C#, so there is no Lisp twin
-    // file; the expected plan was checked once against the Lisp SHOP3 on the same generated problem.
+    // Every one of the 16 x 8 x 2 x 8 x 8 = 16,384 positions holds a labware except the listed empty ones. The
+    // state is generated in C#, so there is no Lisp twin file; scripts/bench/gen-lab-robot-full.py writes the same
+    // problems as .lisp for the Lisp SHOP3 (usage in the script), which gives the same plans as asserted here.
+
+    // Seven move requests (28 steps) over both robots' racks.
     [Fact]
     public void FullLab_SevenMoves_WellUnderTimeBudget()
     {
@@ -162,6 +203,7 @@ public class LabRobotScenarios
             .Tasks(Task("move-all"))
             .Build();
         Assert.Equal(16_384 + 2 * 3 + 7, problem.State.Count);
+        Assert.Empty(LabRobotDomain.FindBlockedRequests(problem));
 
         var result = ScenarioAssert.Solves(new(
             Name: "full-lab",
@@ -170,39 +212,80 @@ public class LabRobotScenarios
             Options: new PlanOptions { TimeLimit = TimeSpan.FromSeconds(60) },
             ExpectedPlans:
             [[
-                "(!MOVE-ARM R1 HOME P-2-3-1-4-6)",
-                "(!PICK R1 LW-1310 P-2-3-1-4-6)",
-                "(!MOVE-ARM R1 P-2-3-1-4-6 P-2-3-1-4-5)",
-                "(!PLACE R1 LW-1310 P-2-3-1-4-5)",
-                "(!MOVE-ARM R1 P-2-3-1-4-5 P-1-1-1-1-1)",
-                "(!PICK R1 LW-1 P-1-1-1-1-1)",
-                "(!MOVE-ARM R1 P-1-1-1-1-1 P-5-8-2-8-8)",
-                "(!PLACE R1 LW-1 P-5-8-2-8-8)",
-                "(!MOVE-ARM R1 P-5-8-2-8-8 P-9-4-2-6-4)",
-                "(!PICK R1 LW-8684 P-9-4-2-6-4)",
-                "(!MOVE-ARM R1 P-9-4-2-6-4 P-8-1-1-1-1)",
-                "(!PLACE R1 LW-8684 P-8-1-1-1-1)",
-                "(!MOVE-ARM R2 HOME P-13-1-1-1-1)",
-                "(!PICK R2 LW-12289 P-13-1-1-1-1)",
-                "(!MOVE-ARM R2 P-13-1-1-1-1 P-12-2-1-3-3)",
-                "(!PLACE R2 LW-12289 P-12-2-1-3-3)",
-                "(!MOVE-ARM R2 P-12-2-1-3-3 P-16-1-2-1-1)",
-                "(!PICK R2 LW-15425 P-16-1-2-1-1)",
-                "(!MOVE-ARM R2 P-16-1-2-1-1 P-14-6-1-2-7)",
-                "(!PLACE R2 LW-15425 P-14-6-1-2-7)",
-                "(!MOVE-ARM R2 P-14-6-1-2-7 P-11-5-1-5-5)",
-                "(!PICK R2 LW-10789 P-11-5-1-5-5)",
-                "(!MOVE-ARM R2 P-11-5-1-5-5 P-16-8-2-8-8)",
-                "(!PLACE R2 LW-10789 P-16-8-2-8-8)",
-                "(!MOVE-ARM R1 P-8-1-1-1-1 P-4-4-1-1-8)",
+                "(!MOVE-ARM R1 HOME P-4-4-1-1-8)",
                 "(!PICK R1 LW-3464 P-4-4-1-1-8)",
                 "(!MOVE-ARM R1 P-4-4-1-1-8 P-3-3-2-3-3)",
                 "(!PLACE R1 LW-3464 P-3-3-2-3-3)",
+                "(!MOVE-ARM R2 HOME P-11-5-1-5-5)",
+                "(!PICK R2 LW-10789 P-11-5-1-5-5)",
+                "(!MOVE-ARM R2 P-11-5-1-5-5 P-16-8-2-8-8)",
+                "(!PLACE R2 LW-10789 P-16-8-2-8-8)",
+                "(!MOVE-ARM R2 P-16-8-2-8-8 P-16-1-2-1-1)",
+                "(!PICK R2 LW-15425 P-16-1-2-1-1)",
+                "(!MOVE-ARM R2 P-16-1-2-1-1 P-14-6-1-2-7)",
+                "(!PLACE R2 LW-15425 P-14-6-1-2-7)",
+                "(!MOVE-ARM R2 P-14-6-1-2-7 P-13-1-1-1-1)",
+                "(!PICK R2 LW-12289 P-13-1-1-1-1)",
+                "(!MOVE-ARM R2 P-13-1-1-1-1 P-12-2-1-3-3)",
+                "(!PLACE R2 LW-12289 P-12-2-1-3-3)",
+                "(!MOVE-ARM R2 P-12-2-1-3-3 P-9-4-2-6-4)",
+                "(!PICK R2 LW-8684 P-9-4-2-6-4)",
+                "(!MOVE-ARM R2 P-9-4-2-6-4 P-8-1-1-1-1)",
+                "(!PLACE R2 LW-8684 P-8-1-1-1-1)",
+                "(!MOVE-ARM R1 P-3-3-2-3-3 P-1-1-1-1-1)",
+                "(!PICK R1 LW-1 P-1-1-1-1-1)",
+                "(!MOVE-ARM R1 P-1-1-1-1-1 P-5-8-2-8-8)",
+                "(!PLACE R1 LW-1 P-5-8-2-8-8)",
+                "(!MOVE-ARM R1 P-5-8-2-8-8 P-2-3-1-4-6)",
+                "(!PICK R1 LW-1310 P-2-3-1-4-6)",
+                "(!MOVE-ARM R1 P-2-3-1-4-6 P-2-3-1-4-5)",
+                "(!PLACE R1 LW-1310 P-2-3-1-4-5)",
             ]]));
         clock.Stop();
 
         Assert.False(result.TimedOut);
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10),
             $"building the 16,384-position problem and planning took {clock.Elapsed.TotalSeconds:F2} s (budget 60 s)");
+    }
+
+    // Ten requests, one impossible (its destination holds a labware nobody asked to move). The planner must say
+    // "no plan" quickly: the greedy move-all does the nine others, finds nothing left it can do, and stops. (Before
+    // the greedy rewrite it retried every order of the requests: 1.7 s for 7 requests, ~80 s extrapolated for 9.)
+    [Fact]
+    public void FullLab_TenRequestsOneBlocked_NoPlanFast()
+    {
+        string[] empty =
+        [
+            "p-2-3-1-4-5", "p-5-8-2-8-8", "p-8-1-1-1-1", "p-9-4-2-6-3", "p-12-2-1-3-3",
+            "p-14-6-1-2-7", "p-16-8-2-8-8", "p-3-3-2-3-3", "p-6-1-1-1-1", "p-10-1-1-1-1",
+        ];
+        var problem = new ProblemBuilder("full-lab-blocked", LabRobotDomain.Name)
+            .Facts(LabRobotDomain.IdleRobot("r1"))
+            .Facts(LabRobotDomain.IdleRobot("r2"))
+            .Facts(LabRobotDomain.FullLab(empty))
+            .Facts(
+                Fact("move-request", LabRobotDomain.LabwareAt("p-2-3-1-4-6"), "p-2-3-1-4-5"),
+                Fact("move-request", LabRobotDomain.LabwareAt("p-1-1-1-1-1"), "p-5-8-2-8-8"),
+                Fact("move-request", LabRobotDomain.LabwareAt("p-9-4-2-6-4"), "p-8-1-1-1-1"),
+                Fact("move-request", LabRobotDomain.LabwareAt("p-13-1-1-1-1"), "p-12-2-1-3-3"),
+                Fact("move-request", LabRobotDomain.LabwareAt("p-5-5-1-1-1"), "p-5-5-1-1-2"),     // blocked
+                Fact("move-request", LabRobotDomain.LabwareAt("p-16-1-2-1-1"), "p-14-6-1-2-7"),
+                Fact("move-request", LabRobotDomain.LabwareAt("p-11-5-1-5-5"), "p-16-8-2-8-8"),
+                Fact("move-request", LabRobotDomain.LabwareAt("p-4-4-1-1-8"), "p-3-3-2-3-3"),
+                Fact("move-request", LabRobotDomain.LabwareAt("p-7-2-2-2-2"), "p-6-1-1-1-1"),
+                Fact("move-request", LabRobotDomain.LabwareAt("p-15-3-1-1-1"), "p-10-1-1-1-1"))
+            .Tasks(Task("move-all"))
+            .Build();
+
+        var result = ScenarioAssert.Solves(new(
+            Name: "full-lab-blocked",
+            Domain: Lab,
+            Problem: problem,
+            Options: new PlanOptions { TimeLimit = TimeSpan.FromSeconds(60) }, // safety net only
+            ExpectedPlans: []));
+
+        Assert.False(result.TimedOut);
+        Assert.True(result.Elapsed < TimeSpan.FromSeconds(2), $"no plan took {result.Elapsed.TotalSeconds:F2} s");
+        Assert.Equal(["move LW-4609 to P-5-5-1-1-2: P-5-5-1-1-2 is occupied by LW-4610"], LabRobotDomain.FindBlockedRequests(problem));
     }
 }

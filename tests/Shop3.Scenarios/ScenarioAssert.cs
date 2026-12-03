@@ -92,7 +92,10 @@ public static class ScenarioAssert
         return sb.ToString();
     }
 
-    /// <summary>A repository-relative path made absolute (the repository root holds Shop3.slnx).</summary>
+    /// <summary>
+    /// A repository-relative path made absolute (the repository root holds Shop3.slnx). Needs the tests to run from
+    /// a build inside the repository (as <c>dotnet test</c> does); a copied-out test assembly cannot find the files.
+    /// </summary>
     public static string RepoPath(string relative)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

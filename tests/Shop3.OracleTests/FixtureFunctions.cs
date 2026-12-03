@@ -50,7 +50,11 @@ static class FixtureFunctions
         }
     }
 
-    /// <summary>R1 serves racks 1-10, R2 racks 7-16; positions are P-&lt;rack&gt;-&lt;row&gt;-&lt;col&gt;-&lt;level&gt;-&lt;slot&gt;.</summary>
+    /// <summary>
+    /// R1 serves racks 1-10, R2 racks 7-16; positions are P-&lt;rack&gt;-&lt;row&gt;-&lt;col&gt;-&lt;level&gt;-&lt;slot&gt;. Only
+    /// such positions and HOME occur; anything without a rack number is unreachable, as in the Lisp defun and
+    /// LabRobotDomain.CanReach.
+    /// </summary>
     static bool LabCanReach(Symbol robot, Symbol position)
     {
         var parts = position.Name.Split('-');

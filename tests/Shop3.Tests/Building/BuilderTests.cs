@@ -206,6 +206,33 @@ public class BuilderTests
         Assert.Equal(["(!GRIP PLATE1)"], FirstPlan(d, p));
     }
 
+    // Fix round 1 (Task 19, M3): method groups and untyped lambdas bind to the non-generic string overloads.
+    static bool IsPlate(string id) => id.StartsWith("PLATE", StringComparison.Ordinal);
+    static bool SameRack(string a, string b) => a.Split('-')[1] == b.Split('-')[1];
+    static bool AllPlates(string a, string b, string c) => IsPlate(a) && IsPlate(b) && IsPlate(c);
+
+    [Fact] public void Test_AcceptsMethodGroups_OneTwoThreeArguments()
+    {
+        var (x, y, z) = (Var("x"), Var("y"), Var("z"));
+        var d = new DomainBuilder("d")
+            .Operator(Task("!one", x), pre: And(Fact("n", x), Test(IsPlate, x)))
+            .Operator(Task("!two", x, y), pre: And(Fact("pair", x, y), Test(SameRack, x, y)))
+            .Operator(Task("!three", x), pre: And(Fact("n", x), Test(AllPlates, x, x, x)))
+            .Build();
+        Assert.Equal(["(!ONE PLATE1)"], FirstPlan(d, new ProblemBuilder("p", "d").Facts(Fact("n", "tube1"), Fact("n", "plate1")).Tasks(Task("!one", x)).Build()));
+        Assert.Equal(["(!TWO P-2-1 P-2-2)"], FirstPlan(d, new ProblemBuilder("p", "d")
+            .Facts(Fact("pair", "p-1-1", "p-2-1"), Fact("pair", "p-2-1", "p-2-2"))
+            .Tasks(Task("!two", x, y)).Build()));
+        Assert.Equal(["(!THREE PLATE1)"], FirstPlan(d, new ProblemBuilder("p", "d").Facts(Fact("n", "tube1"), Fact("n", "plate1")).Tasks(Task("!three", x)).Build()));
+    }
+
+    [Fact] public void Test_UntypedLambda_GetsUpperCasedSymbolName()
+    {
+        var x = Var("x");
+        var d = new DomainBuilder("d").Operator(Task("!ok", x), pre: And(Fact("n", x), Test(name => name == "R1", x))).Build();
+        Assert.Equal(["(!OK R1)"], FirstPlan(d, new ProblemBuilder("p", "d").Facts(Fact("n", "r2"), Fact("n", "r1")).Tasks(Task("!ok", x)).Build()));
+    }
+
     [Fact] public void Lambda_OverSymbolValuedVariables_SymbolParameters()
     {
         var robot = Var("robot");

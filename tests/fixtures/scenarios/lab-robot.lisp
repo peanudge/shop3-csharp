@@ -9,6 +9,7 @@
 
 ;;; Which robot can reach which rack. The C# domain uses a lambda (LabRobotDomain.CanReach); SBCL uses this
 ;;; function, and the port's text loader registers the C# twin from tests/Shop3.OracleTests/FixtureFunctions.cs.
+;;; Only rack positions P-<rack>-... and HOME are ever passed; anything without a rack number is unreachable.
 (defun can-reach (robot position)
   "R1 serves racks 1-10, R2 racks 7-16 (both reach 7-10)."
   (let ((rack (parse-integer (symbol-name position) :start 2 :junk-allowed t)))
@@ -37,19 +38,21 @@
               ((!move-arm ?robot ?from ?to)))
 
    ;; No branch for an occupied destination or a busy gripper: the task fails, so there is no plan and the
-   ;; system stops for a human.
+   ;; system stops for a human. :first: the robot choice is final (see LabRobotDomain.cs).
    (:method (move-labware ?lw ?dest)
      pick-and-place
-     ((at ?lw ?src) (empty ?dest)
-      (robot ?robot) (gripper-free ?robot)
-      (call can-reach '?robot '?src) (call can-reach '?robot '?dest))
+     (:first (at ?lw ?src) (empty ?dest)
+             (robot ?robot) (gripper-free ?robot)
+             (call can-reach '?robot '?src) (call can-reach '?robot '?dest))
      ((go-to ?robot ?src) (!pick ?robot ?lw ?src)
       (go-to ?robot ?dest) (!place ?robot ?lw ?dest)))
 
+   ;; Greedy: the first request doable now; no plan when requests remain but none is doable (the done guard).
+   ;; Why greedy is safe here: see LabRobotDomain.cs.
    (:method (move-all)
-     next ((move-request ?lw ?dest) (not (at ?lw ?dest)))
+     next (:first (move-request ?lw ?dest) (not (at ?lw ?dest)) (empty ?dest))
           ((move-labware ?lw ?dest) (move-all))
-     done ()
+     done ((not (and (move-request ?lw ?dest) (not (at ?lw ?dest)))))
           ())))
 
 (defproblem single-move lab-robot
@@ -84,3 +87,9 @@
    (robot r2) (arm-at r2 home) (gripper-free r2)
    (at lw-1 p-12-1-1-1-1) (empty p-12-1-1-1-2))
   ((move-labware lw-1 p-12-1-1-1-2)))
+
+(defproblem two-moves-blocked lab-robot
+  ((robot r1) (arm-at r1 home) (gripper-free r1)
+   (at lw-1 p-1-1-1-1-1) (at lw-2 p-1-1-1-1-2) (empty p-1-1-1-1-3) (at lw-3 p-1-1-1-1-4)
+   (move-request lw-1 p-1-1-1-1-3) (move-request lw-2 p-1-1-1-1-4))
+  ((move-all)))

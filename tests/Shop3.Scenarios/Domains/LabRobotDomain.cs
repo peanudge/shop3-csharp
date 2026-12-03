@@ -1,5 +1,6 @@
 using Shop3.Building;
 using Shop3.Model;
+using Shop3.Syntax;
 using static Shop3.Building.Dsl;
 
 namespace Shop3.Scenarios.Domains;
@@ -35,10 +36,6 @@ public static class LabRobotDomain
         var src = Var("src");
         var dest = Var("dest");
 
-        // Plain C# as a precondition: Test(reaches, robot, src) holds when CanReach(robot, src) returns true.
-        // (A typed delegate is needed: Test(CanReach, ...) with a bare method group does not compile.)
-        Func<string, string, bool> reaches = CanReach;
-
         return new DomainBuilder(Name)
             // ---- operators: what the robot can do, one step each ----
 
@@ -64,34 +61,53 @@ public static class LabRobotDomain
                 Branch("move-arm", Fact("arm-at", robot, from),
                     Task("!move-arm", robot, from, to)))
 
-            // Pick a robot whose gripper is free and that reaches both positions; the first one listed wins.
+            // Pick a robot whose gripper is free and that reaches both positions (CanReach, plain C#); the first
+            // one listed wins. First(...): the choice is final, the planner never comes back to try another robot.
             .Method(Task("move-labware", lw, dest),
                 Branch("pick-and-place",
-                    And(Fact("at", lw, src), Fact("empty", dest),
+                    First(And(Fact("at", lw, src), Fact("empty", dest),
                         Fact("robot", robot), Fact("gripper-free", robot),
-                        Test(reaches, robot, src),
-                        Test(reaches, robot, dest)),
+                        Test(CanReach, robot, src),
+                        Test(CanReach, robot, dest))),
                     Task("go-to", robot, src),
                     Task("!pick", robot, lw, src),
                     Task("go-to", robot, dest),
                     Task("!place", robot, lw, dest)))
 
-            // Every (move-request lw dest) not yet done. If one request blocks another (its destination is still
-            // occupied), the planner tries another order; if no order works there is no plan.
+            // Carry out every (move-request lw dest) not done yet, greedily: take the first request whose destination
+            // is free now, do it, repeat. When requests remain but none can be done, neither branch applies and there
+            // is no plan (the "done" guard matters: without it a blocked request would end in a partial plan).
+            // "First" means first in SHOP3's state lookup order, which is not the order the facts were written (the
+            // full-lab scenario does its requests last to first); give requests an order key and use SortBy if the
+            // order matters.
+            //
+            // Why greedy loses nothing here, and why it matters: without First(...) the planner would, on failure,
+            // retry every order of the requests and every robot choice — factorial in the number of requests, so a
+            // single impossible request took seconds at 7 requests and minutes at 9. Greedy is safe in this domain
+            // because (1) destinations are distinct and each labware has one request, so doing a request never takes
+            // a slot another request needs; (2) a move only frees its source, so a request doable now stays doable;
+            // (3) the gripper is free again after every move; (4) which robot reaches what never changes. If your
+            // domain breaks one of these — shared buffer slots, moves that consume a resource, robots that must hand
+            // over, reach that depends on state — greedy can miss a plan that exists: either keep the search (and
+            // bound it with PlanOptions.TimeLimit) or check the requests in C# first (FindBlockedRequests).
             .Method(Task("move-all"),
-                Branch("next", And(Fact("move-request", lw, dest), Not(Fact("at", lw, dest))),
+                Branch("next",
+                    First(And(Fact("move-request", lw, dest), Not(Fact("at", lw, dest)), Fact("empty", dest))),
                     Task("move-labware", lw, dest),
                     Task("move-all")),
-                Branch("done"))
+                Branch("done",
+                    Not(And(Fact("move-request", lw, dest), Not(Fact("at", lw, dest))))))
             .Build();
     }
 
     /// <summary>
-    /// Which robot reaches which position: R1 serves racks 1-10, R2 racks 7-16 (both reach 7-10). Symbols arrive
-    /// by name, upper-cased (<c>"R1"</c>, <c>"P-12-1-1-1-1"</c>).
+    /// Which robot reaches which position: R1 serves racks 1-10, R2 racks 7-16 (both reach 7-10). The planner
+    /// passes symbols by their upper-cased name (<c>"R1"</c>, <c>"P-12-1-1-1-1"</c>); this compares ignoring case
+    /// so <c>CanReach("r1", "p-1-1-1-1-1")</c> works too. Only rack positions and <c>home</c> occur; anything
+    /// without a rack number is unreachable (the Lisp twin's <c>can-reach</c> agrees).
     /// </summary>
     public static bool CanReach(string robot, string position) =>
-        RackOf(position) is int rack && robot switch
+        RackOf(position) is int rack && robot.ToUpperInvariant() switch
         {
             "R1" => rack is >= 1 and <= 10,
             "R2" => rack is >= 7 and <= 16,
@@ -103,6 +119,81 @@ public static class LabRobotDomain
     {
         var parts = position.Split('-');
         return parts.Length == 6 && parts[0] is "P" or "p" && int.TryParse(parts[1], out var rack) ? rack : null;
+    }
+
+    // ---- precheck ----
+
+    /// <summary>
+    /// Why the moves of <paramref name="problem"/> cannot all be done, one human-readable reason per blocked move;
+    /// empty when nothing obvious blocks them. Looks at the <c>(move-request lw dest)</c> facts not yet done and
+    /// the <c>(move-labware lw dest)</c> tasks.
+    /// <para>Run it before planning, or after the planner returns no plan: the planner itself cannot explain a
+    /// failure — "no plan" only says that no way was found. The checks mirror the domain's preconditions: the
+    /// labware is somewhere, the destination is free or will be freed by another request (no cycle), destinations
+    /// are not shared, and some robot with a free gripper reaches both positions.</para>
+    /// </summary>
+    public static IReadOnlyList<string> FindBlockedRequests(Problem problem)
+    {
+        var at = new Dictionary<string, string>();       // labware -> position
+        var occupant = new Dictionary<string, string>(); // position -> labware
+        var robots = new List<string>();
+        var freeGrippers = new HashSet<string>();
+        var moves = new List<(string Labware, string Dest)>();
+        foreach (var fact in problem.State)
+        {
+            var f = Lisp.Iterate(fact).Select(x => x is Symbol s ? s.Name : SExprPrinter.Print(x)).ToArray();
+            switch (f)
+            {
+                case ["AT", var l, var p]: at[l] = p; occupant[p] = l; break;
+                case ["ROBOT", var r]: robots.Add(r); break;
+                case ["GRIPPER-FREE", var r]: freeGrippers.Add(r); break;
+                case ["MOVE-REQUEST", var l, var d]: moves.Add((l, d)); break;
+            }
+        }
+        CollectMoveTasks(problem.Tasks, moves);
+        moves = [.. moves.Where(m => !(at.TryGetValue(m.Labware, out var p) && p == m.Dest))];
+        var requestedDest = moves.GroupBy(m => m.Labware).ToDictionary(g => g.Key, g => g.First().Dest);
+
+        var reasons = new List<string>();
+        foreach (var (lw, dest) in moves)
+        {
+            var move = $"move {lw} to {dest}";
+            if (!at.TryGetValue(lw, out var src)) { reasons.Add($"{move}: {lw} is not at any position"); continue; }
+            if (moves.Count(m => m.Dest == dest) > 1) reasons.Add($"{move}: {dest} is the destination of more than one request");
+            if (WhyNotFreed(dest, occupant, requestedDest) is { } why) reasons.Add($"{move}: {why}");
+            var candidates = robots.Where(freeGrippers.Contains).ToList();
+            if (candidates.Count == 0)
+                reasons.Add($"{move}: no robot has a free gripper");
+            else if (!candidates.Any(r => CanReach(r, src) && CanReach(r, dest)))
+                reasons.Add($"{move}: no robot with a free gripper reaches both {src} and {dest}");
+        }
+        return reasons;
+    }
+
+    /// <summary>Null when <paramref name="dest"/> is free or will be freed by a chain of requests ending in a free slot.</summary>
+    static string? WhyNotFreed(string dest, Dictionary<string, string> occupant, Dictionary<string, string> requestedDest)
+    {
+        var seen = new HashSet<string>();
+        for (var pos = dest; occupant.TryGetValue(pos, out var lw); )
+        {
+            if (!requestedDest.TryGetValue(lw, out var next))
+                return pos == dest ? $"{dest} is occupied by {lw}" : $"{dest} is occupied, and the chain of requests to free it stops at {pos}, occupied by {lw}";
+            if (!seen.Add(pos)) return $"{dest} is occupied and the requests to free it form a cycle with no free position";
+            pos = next;
+        }
+        return null;
+    }
+
+    static void CollectMoveTasks(object tasks, List<(string, string)> moves)
+    {
+        if (tasks is not Cons c) return;
+        if (c.Car is Symbol { IsKeyword: true, Name: "TASK" or "IMMEDIATE" } && c.Cdr is Cons task) c = task; // (:task move-labware ...)
+        if (c.Car is Symbol { Name: "MOVE-LABWARE" } && Lisp.Iterate(c.Cdr).ToArray() is [Symbol l, Symbol d])
+        {
+            moves.Add((l.Name, d.Name));
+            return;
+        }
+        foreach (var x in Lisp.Iterate(c)) CollectMoveTasks(x, moves);
     }
 
     // ---- problem helpers ----

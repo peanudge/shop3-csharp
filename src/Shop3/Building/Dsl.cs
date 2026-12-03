@@ -287,6 +287,9 @@ public static class Dsl
     /// A C# predicate as a condition (<c>(call %LAMBDA-n 'a)</c>); registered with the domain at build time. Term
     /// arguments reach the lambda as data (a symbol-valued variable as its name or <see cref="Syntax.Symbol"/>);
     /// function applications are evaluated first. Exceptions it throws during planning name this call site.
+    /// <para>Symbols arrive by their Lisp name, which the reader upper-cases: <c>Fact("robot", "r1")</c> reaches
+    /// a <c>string</c> parameter as <c>"R1"</c>. Compare with <see cref="StringComparison.OrdinalIgnoreCase"/> or
+    /// against upper-case names.</para>
     /// </summary>
     public static Cond Test<T1>(Func<T1, bool> predicate, Expr a,
         [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) => LambdaCall(Lambda(predicate, file, line), a);
@@ -299,6 +302,21 @@ public static class Dsl
     public static Cond Test<T1, T2, T3>(Func<T1, T2, T3, bool> predicate, Expr a, Expr b, Expr c,
         [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) => LambdaCall(Lambda(predicate, file, line), a, b, c);
 
+    // Non-generic overloads over string parameters: a method group (Test(CanReach, robot, pos)) or an untyped
+    // lambda (Test((r, p) => ..., robot, pos)) cannot infer the generic ones' type arguments, so these take them.
+
+    /// <summary>A C# predicate over a symbol's or string's name as a condition; a method group works (<c>Test(IsRack, pos)</c>). See <see cref="Test{T1}"/>.</summary>
+    public static Cond Test(Func<string, bool> predicate, Expr a,
+        [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) => LambdaCall(Lambda(predicate, file, line), a);
+
+    /// <summary>A two-argument predicate over names (<c>Test(CanReach, robot, pos)</c>). See <see cref="Test{T1}"/>.</summary>
+    public static Cond Test(Func<string, string, bool> predicate, Expr a, Expr b,
+        [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) => LambdaCall(Lambda(predicate, file, line), a, b);
+
+    /// <summary>A three-argument predicate over names. See <see cref="Test{T1}"/>.</summary>
+    public static Cond Test(Func<string, string, string, bool> predicate, Expr a, Expr b, Expr c,
+        [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) => LambdaCall(Lambda(predicate, file, line), a, b, c);
+
     // ---- expressions ----
 
     /// <summary>A C# function as an expression (<c>(%LAMBDA-n)</c>), e.g. a cost.</summary>
@@ -307,7 +325,8 @@ public static class Dsl
 
     /// <summary>
     /// A one-argument C# function applied to <paramref name="a"/>, e.g. <c>cost: Fn((long d) =&gt; d * 2, dist)</c>.
-    /// Arguments as in <see cref="Test{T1}"/>: terms as data, applications evaluated.
+    /// Arguments as in <see cref="Test{T1}"/>: terms as data, applications evaluated; symbols arrive upper-cased
+    /// (<c>"R1"</c>), and a returned string becomes an upper-cased symbol.
     /// </summary>
     public static Expr Fn<T1, TR>(Func<T1, TR> f, Expr a, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) =>
         LambdaApply(Lambda(f, file, line), a);
