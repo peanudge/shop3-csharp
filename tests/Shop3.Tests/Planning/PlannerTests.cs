@@ -164,6 +164,25 @@ public class PlannerTests
         Assert.Contains("PREFERRED", ex.Message);
     }
 
+    // find-plans :domain (shop3.lisp:186-195) wins over the problem's domain and the last defined one;
+    // shop3/tests/sort-by-tests.lisp solves one domain-less problem with two domains this way.
+    [Fact] public void DomainOption_OverridesProblemAndLastDomain()
+    {
+        var lib = new Shop3Library();
+        lib.LoadText("""
+            (defdomain low ((:method (pick) (:sort-by ?v (alt ?x ?v)) (!take ?x)) (:op (!take ?x))))
+            (defdomain high ((:method (pick) (:sort-by ?v #'> (alt ?x ?v)) (!take ?x)) (:op (!take ?x))))
+            (defproblem p ((alt a 1) (alt b 2)) (pick))
+            (defproblem named high ((alt a 1) (alt b 2)) (pick))
+            """);
+        Assert.Equal(["(!TAKE B)"], Steps(lib.FindPlans("p")));
+        var o = PlanOptions.FromPlist(R("(:domain low)"), out _);
+        Assert.Equal("LOW", o.Domain);
+        Assert.Equal(["(!TAKE A)"], Steps(lib.FindPlans("p", o)));
+        Assert.Equal(["(!TAKE A)"], Steps(lib.FindPlans("named", o)));
+        Assert.Throws<KeyNotFoundException>(() => lib.FindPlans("p", new PlanOptions { Domain = "nosuch" }));
+    }
+
     [Fact] public void CancelledToken_Throws()
     {
         var lib = new Shop3Library();

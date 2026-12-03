@@ -98,8 +98,8 @@ public sealed class Shop3Library
         new((name ?? "ANONYMOUS").ToUpperInvariant(), domainName.ToUpperInvariant(), [.. state], TaskNet.Normalize(tasks));
 
     /// <summary>
-    /// Finds plans for a problem (the analogue of <c>find-plans</c>, shop3.lisp:93). The domain is the one the problem
-    /// names, else the domain defined last. No plan is an empty <see cref="PlanResult.Plans"/>, not an exception.
+    /// Finds plans for a problem (the analogue of <c>find-plans</c>, shop3.lisp:93). The domain is
+    /// <see cref="PlanOptions.Domain"/> if given, else the one the problem names, else the domain defined last. No plan is an empty <see cref="PlanResult.Plans"/>, not an exception.
     /// When <see cref="PlanOptions.TimeLimit"/> (wall-clock) expires, the plans found so far are returned with
     /// <see cref="PlanResult.TimedOut"/> set; a cancelled <paramref name="cancellationToken"/> throws
     /// <see cref="OperationCanceledException"/>. Both are checked at every search node and every
@@ -108,7 +108,8 @@ public sealed class Shop3Library
     public PlanResult FindPlans(Problem problem, PlanOptions? options = null, CancellationToken cancellationToken = default)
     {
         // shop3.lisp:186-195
-        var domain = problem.DomainName.Length > 0 ? GetDomain(problem.DomainName)
+        var domain = options?.Domain is { } domainName ? GetDomain(domainName)
+            : problem.DomainName.Length > 0 ? GetDomain(problem.DomainName)
             : LastDomain ?? throw new InvalidOperationException("Domain not supplied and problem does not specify domain.");
         // Domain-local functions (builder lambdas) first, then the library's.
         var functions = domain.LocalFunctions.IsEmpty ? Functions : domain.LocalFunctions.Over(Functions);

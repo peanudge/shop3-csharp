@@ -29,6 +29,11 @@ public sealed record PlanOptions
     /// Lisp's random choices themselves cannot be reproduced.
     /// </summary>
     public int RandomSeed { get; init; }
+    /// <summary>
+    /// Name of the domain to plan in (<c>:domain</c>), instead of the one the problem names or the domain defined last
+    /// (shop3.lisp:186-195). Null: the problem's.
+    /// </summary>
+    public string? Domain { get; init; }
     /// <summary>0 = silent; &gt;= 1 writes a <c>Totals:</c> line to <see cref="Console.Out"/>.</summary>
     public int Verbose { get; init; }
 
@@ -63,6 +68,7 @@ public sealed record PlanOptions
                 case "TASKS": o = o with { Tasks = v }; break;
                 case "RANDOM-SEED": o = o with { RandomSeed = ToInt(key, v) }; break;
                 case "VERBOSE": o = o with { Verbose = ParseVerbose(v) }; break;
+                case "DOMAIN": o = o with { Domain = v is Symbol ds ? ds.Name : v as string ?? throw new ArgumentException($":DOMAIN expects a domain name, got {SExprPrinter.Prin1(v)}") }; break;
                 case "PROBLEM": problemName = v is Symbol s ? s.Name : v as string; break;
                 case "GC" or "PP" or "STATE-TYPE": break; // accepted and ignored (:mixed semantics always)
                 default: throw new ArgumentException($"unknown find-plans option {SExprPrinter.Prin1(key)}");
