@@ -110,7 +110,9 @@ public sealed class Shop3Library
         // shop3.lisp:186-195
         var domain = problem.DomainName.Length > 0 ? GetDomain(problem.DomainName)
             : LastDomain ?? throw new InvalidOperationException("Domain not supplied and problem does not specify domain.");
-        return new Planner(domain, new Evaluator(Functions), options ?? new PlanOptions(), cancellationToken).Run(problem);
+        // Domain-local functions (builder lambdas) first, then the library's.
+        var functions = domain.LocalFunctions.IsEmpty ? Functions : domain.LocalFunctions.Over(Functions);
+        return new Planner(domain, new Evaluator(functions), options ?? new PlanOptions(), cancellationToken).Run(problem);
     }
 
     public PlanResult FindPlans(string problemName, PlanOptions? options = null, CancellationToken cancellationToken = default) =>

@@ -20,8 +20,17 @@ public sealed class Domain(string name, object options)
 
     public IReadOnlyDictionary<Symbol, OperatorDef> Operators => operators;
 
-    /// <summary>Domain-local Lisp functions; the library registers them.</summary>
+    /// <summary>
+    /// Domain-local C# functions (the builder's lambdas and named functions). Planning resolves function names here
+    /// first, then in the library's <see cref="Shop3Library.Functions"/>.
+    /// </summary>
     public FunctionRegistry LocalFunctions { get; } = new();
+
+    /// <summary>The tasks that have methods.</summary>
+    public IReadOnlyCollection<Symbol> MethodTasks => methods.Keys;
+
+    /// <summary>The predicates that have axioms.</summary>
+    public IReadOnlyCollection<Symbol> AxiomPredicates => axioms.Keys;
 
     public IReadOnlyList<MethodDef> MethodsFor(Symbol task) => methods.TryGetValue(task, out var l) ? l : NoMethods;
 

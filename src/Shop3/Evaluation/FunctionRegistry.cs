@@ -9,7 +9,20 @@ public delegate object LispFunction(object[] args);
 /// <summary>Named C# functions callable from Lisp expressions in domains.</summary>
 public sealed class FunctionRegistry
 {
-    readonly Dictionary<Symbol, LispFunction> functions = [];
+    readonly Dictionary<Symbol, LispFunction> functions;
+
+    /// <summary>An empty registry.</summary>
+    public FunctionRegistry() => functions = [];
+
+    FunctionRegistry(Dictionary<Symbol, LispFunction> shared) => functions = shared;
+
+    internal bool IsEmpty => functions.Count == 0;
+
+    /// <summary>
+    /// A view of this registry's own functions (not a copy: later registrations show) that falls back to
+    /// <paramref name="parent"/>. Lets a domain's functions chain to a library's without mutating the domain.
+    /// </summary>
+    internal FunctionRegistry Over(FunctionRegistry parent) => new(functions) { Parent = parent };
 
     public FunctionRegistry? Parent { get; set; }
 
