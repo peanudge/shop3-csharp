@@ -1,0 +1,115 @@
+using Shop3.Evaluation;
+using Shop3.Parsing;
+using Shop3.Syntax;
+
+namespace Shop3.Tests;
+
+public class LibraryLoadingTests
+{
+    [Fact] public void LoadFile_Delivery()
+    {
+        var lib = new Shop3Library(); lib.LoadFile(TestPaths.Repo("docs/getting-started/delivery.lisp"));
+        Assert.Equal("MORNING-MAIL", lib.LastProblem!.Name);
+        Assert.Equal("DELIVERY", lib.GetDomain("delivery").Name);
+    }
+
+    [Fact] public void LoadFile_UnregisteredFunction_FailsWithNameAndLine()
+    {
+        var ex = Assert.Throws<UnsupportedLispException>(() => new Shop3Library().LoadText("(defdomain d (\n(:method (m ?a ?b) ((call distance ?a ?b)) ())))", "d.lisp"));
+        Assert.Contains("DISTANCE", ex.Message); Assert.Equal(2, ex.Line);
+    }
+
+    [Fact] public void LoadText_RedefineDomain_ReplacesAndWarns()
+    {
+        var lib = new Shop3Library();
+        lib.LoadText("(defdomain d ((:operator (!a) () ())))"); lib.LoadText("(defdomain d ((:operator (!b) () ())))");
+        Assert.True(lib.GetDomain("d").Operators.ContainsKey(Symbol.Intern("!B")));
+        Assert.Single(lib.Warnings, w => w.Contains("redefin", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact] public void LoadText_RedefineOk_NoWarning()
+    {
+        var lib = new Shop3Library();
+        lib.LoadText("(defdomain (d :redefine-ok t) ((:operator (!a) () ())))"); lib.LoadText("(defdomain (d :redefine-ok t) ((:operator (!b) () ())))");
+        Assert.Empty(lib.Warnings);
+        lib.LoadText("(defproblem (p :redefine-ok t) d () ((!b)))"); lib.LoadText("(defproblem (p :redefine-ok t) d () ((!b)))");
+        Assert.Empty(lib.Warnings);
+    }
+
+    [Fact] public void LoadText_RedefineProblem_Warns()
+    {
+        var lib = new Shop3Library();
+        lib.LoadText("(defproblem p d () ((!b)))"); lib.LoadText("(defproblem p d () ((!c)))");
+        Assert.Single(lib.Warnings, w => w.Contains("redefin", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("D", lib.GetProblem("P").DomainName);
+    }
+
+    [Fact] public void Include_SplicesItems()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "b.lisp"), "(in-package :shop-user)\n(defdomain b ((:operator (!y) () ())))");
+            var a = Path.Combine(dir, "a.lisp");
+            File.WriteAllText(a, "(defdomain a ((:include b \"b.lisp\") (:operator (!x) () ())))");
+            var lib = new Shop3Library(); lib.LoadFile(a);
+            var ops = lib.GetDomain("a").Operators;
+            Assert.True(ops.ContainsKey(Symbol.Intern("!X")));
+            Assert.True(ops.ContainsKey(Symbol.Intern("!Y")));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact] public void Include_DefaultPathFromName_AndLoadTextBaseDirectory()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "b.lisp"), "(defdomain b ((:operator (!y) () ())))");
+            var lib = new Shop3Library();
+            lib.LoadText("(defdomain a ((:include b)))", "a.lisp", dir);
+            Assert.True(lib.GetDomain("a").Operators.ContainsKey(Symbol.Intern("!Y")));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact] public void Include_MissingFile_FailsWithLine()
+    {
+        var ex = Assert.Throws<DomainParseException>(() => new Shop3Library().LoadText("(defdomain a (\n(:include nowhere)))", "a.lisp", Path.GetTempPath()));
+        Assert.Contains("nowhere", ex.Message); Assert.Equal(2, ex.Line);
+    }
+
+    [Fact] public void TopLevelFindPlans_IgnoredWithWarning()
+    {
+        var lib = new Shop3Library();
+        lib.LoadText("(defdomain d ()) (find-plans 'p)");
+        Assert.Single(lib.Warnings);
+        Assert.Contains("FIND-PLANS", lib.Warnings[0]);
+        Assert.NotNull(lib.GetDomain("d"));
+    }
+
+    [Fact] public void ProblemSet_IsStored()
+    {
+        var lib = new Shop3Library();
+        lib.LoadText("(def-problem-set ps (p1 p2))");
+        Assert.Equal(["P1", "P2"], lib.GetProblemSet("ps").ProblemNames);
+    }
+
+    [Fact] public void CreateProblem_DoesNotRegister_AndDefaultsName()
+    {
+        var lib = new Shop3Library();
+        var p = lib.CreateProblem("d", [TestPaths.R("(at a)")], TestPaths.R("((!go))"));
+        Assert.Equal("ANONYMOUS", p.Name);
+        Assert.Throws<KeyNotFoundException>(() => lib.GetProblem("ANONYMOUS"));
+        lib.AddProblem(p);
+        Assert.Same(p, lib.GetProblem("anonymous")); Assert.Same(p, lib.LastProblem);
+    }
+
+    [Fact] public void AllFixtureSourcesParse()
+    {
+        var root = TestPaths.Repo("tests/fixtures");
+        if (!Directory.Exists(root)) return;
+        foreach (var f in Directory.EnumerateFiles(root, "*.lisp", SearchOption.AllDirectories))
+            new Shop3Library().LoadFile(f);
+    }
+}
