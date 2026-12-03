@@ -468,7 +468,9 @@ public static class DomainParser
                         case "IMPLY":
                             if (Lisp.Length(pre) != 3) throw new DomainParseException($"Ill-formed IMPLY expression: {SExprPrinter.Prin1(pre)}", null, 0);
                             return new Cons(s, ProcessPre(c.Cdr));
-                        case "SHOP-FORALL" or "FORALL":
+                        // input.lisp's (shop-forall forall) case names SHOP3.THEOREM-PROVER:SHOP-FORALL, which a
+                        // SHOP-USER domain cannot write unqualified: only FORALL is a connective here.
+                        case "FORALL":
                         {
                             var (op, vlist, cond, conseq) = RenameForall(c);
                             return Lisp.List(op, vlist, ProcessPre(cond), ProcessPre(conseq));
@@ -485,7 +487,7 @@ public static class DomainParser
             if (expr is not Cons c) return expr; // atom: meta predicates such as ASSERT
             object expr1 = c.Car;
             if (expr1 is Cons || Lisp.IsNil(expr1)) { ProcessAddOrDelete(expr1); ProcessAddOrDelete(c.Cdr); } // discarded in Lisp
-            if (expr1 is Symbol { IsKeyword: false, Name: "SHOP-FORALL" or "FORALL" })
+            if (expr1 is Symbol { IsKeyword: false, Name: "FORALL" }) // SHOP-FORALL: see ProcessPre
             {
                 var (op, vlist, cond, conseq) = RenameForall(c);
                 return Lisp.List(op, vlist, ProcessPre(cond), ProcessAddOrDelete(conseq));

@@ -43,12 +43,11 @@ public class TheoremProverFormsTests
             Solve("((p a) (q a) (r 1) (r 2))", "((forall (?x) ((p ?x)) ((q ?x))) (r ?y))")); // forall-then
     }
 
-    [Fact] public void ShopForall_IsForall_ButItsVariablesAreExtracted()
+    [Fact] public void ShopForall_IsAnOrdinaryPredicate()
     {
-        // SBCL with SHOP3.THEOREM-PROVER:SHOP-FORALL (shop-forall): EXTRACT-VARIABLES only skips FORALL, so ?X
-        // appears in the answer, unbound.
-        Assert.Equal("(((?X . ?X)))", Solve("((p a) (p b) (q a) (q b))", "(shop-forall (?x) ((p ?x)) ((q ?x)))"));
-        Assert.Equal("NIL", Solve("((p a) (p b) (q a))", "(shop-forall (?x) ((p ?x)) ((q ?x)))")); // shop-forall-fail
+        // In SHOP-USER an unqualified SHOP-FORALL is not the SHOP3.THEOREM-PROVER connective: it is proved as an
+        // atom, and no SHOP-FORALL fact exists even though every (q ?x) holds (shop-forall-unqualified).
+        Assert.Equal("NIL", Solve("((p a) (p b) (q a) (q b))", "(shop-forall (?x) ((p ?x)) ((q ?x)))"));
     }
 
     [Fact] public void Exists_NoBindingsExported()
@@ -81,7 +80,7 @@ public class TheoremProverFormsTests
         Assert.Equal("(((?Y . 3)))", Solve("((p a))", "(assign ?y (+ 1 2))"));         // assign-unbound
         Assert.Equal("(((?Y . FOO)))", Solve("((p a))", "(assign ?y 'foo)"));          // assign-quoted
         // Already bound: compared with EQUALP, no unification.
-        Assert.Equal("(((?X . 3)))", Solve("((p 3) (p 4))", "((p ?x) (assign ?x (+ 1 2)))"));       // assign-bound
+        Assert.Equal("(((?X . 3)))", Solve("((p 3) (p 4) (p 3.0))", "((p ?x) (assign ?x (+ 1 2)))")); // assign-bound
         Assert.Equal("(((?X . 3.0)))", Solve("((p 3.0) (p 4))", "((p ?x) (assign ?x (+ 1 2)))"));   // assign-equalp
         Assert.Equal("(NIL)", Solve("((p a))", "(assign 3 (+ 1 2))"));                // assign-const-match
         Assert.Equal("NIL", Solve("((p a))", "(assign 4 (+ 1 2))"));                  // assign-const-mismatch
@@ -126,6 +125,8 @@ public class TheoremProverFormsTests
         Assert.Equal("(((?X . A) (?D . -3)) ((?X . C) (?D . 2)) ((?X . B) (?D . 1)) ((?X . D) (?D . -1)))",
             Solve("((dist a -3) (dist b 1) (dist c 2) (dist d -1))", "(:sort-by (* ?d ?d) #'> ((dist ?x ?d)))")); // sort-by-expr
         Assert.Equal("NIL", Solve("((p a))", "(:sort-by ?d (dist ?x ?d))"));          // sort-by-empty
+        // One satisfier: SORT never calls the key, so (car 3) is not evaluated.
+        Assert.Equal("(((?X . A) (?D . 3)))", Solve("((dist a 3))", "(:sort-by (car ?d) (dist ?x ?d))")); // sort-by-single
     }
 
     [Fact] public void First_JustOne()

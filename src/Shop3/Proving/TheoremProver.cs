@@ -9,7 +9,7 @@ namespace Shop3.Proving;
 
 /// <summary>
 /// Port of the SHOP3 theorem prover (shop3/theorem-prover/theorem-prover.lisp): atoms against the state, axioms
-/// with branch cuts, the connectives AND, OR, NOT, IMPLY, FORALL/SHOP-FORALL, EXISTS, SETOF, BAGOF, ASSIGN,
+/// with branch cuts, the connectives AND, OR, NOT, IMPLY, FORALL, EXISTS, SETOF, BAGOF, ASSIGN,
 /// ASSIGN*, CALL, EVAL, ENFORCE, :EXTERNAL, and the query prefixes :FIRST, :SORT-BY, :RANDOM. As in the Lisp, no binding environment is
 /// threaded through the search: the remaining goals and the list of query-variable values are substituted with
 /// each new unifier, and every unification is against EMPTY bindings. Answer order reproduces the Lisp
@@ -19,7 +19,7 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
 {
     static readonly Symbol And = Symbol.Intern("AND"), Or = Symbol.Intern("OR"), Not = Symbol.Intern("NOT"),
         Imply = Symbol.Intern("IMPLY"), Cut = Symbol.Intern("%CUT%"), Forall = Symbol.Intern("FORALL"),
-        ShopForall = Symbol.Intern("SHOP-FORALL"), Exists = Symbol.Intern("EXISTS"), Setof = Symbol.Intern("SETOF"),
+        Exists = Symbol.Intern("EXISTS"), Setof = Symbol.Intern("SETOF"),
         Bagof = Symbol.Intern("BAGOF"), Assign = Symbol.Intern("ASSIGN"), AssignStar = Symbol.Intern("ASSIGN*"),
         Call = Symbol.Intern("CALL"), EvalOp = Symbol.Intern("EVAL"), Enforce = Symbol.Intern("ENFORCE"),
         External = Symbol.Keyword("EXTERNAL"), LessThan = Symbol.Intern("<"),
@@ -83,6 +83,8 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
     {
         object keyExpr = Nth(goals, 1);
         object predicate = Lisp.Length(goals) == 3 ? LessThan : Evaluator.Eval(Nth(goals, 2));
+        // SORT never calls :KEY (or the predicate) on a list of fewer than two elements.
+        if (satisfiers.Count < 2) return satisfiers;
         var items = satisfiers.Select(sat => (Sat: sat, Key: Evaluator.Eval(Unifier.Substitute(keyExpr, sat)))).ToArray();
         bool Less((Bindings Sat, object Key) a, (Bindings Sat, object Key) b) =>
             !Lisp.IsNil(Evaluator.Funcall(predicate, a.Key, b.Key));
@@ -148,8 +150,9 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
             if (ReferenceEquals(s, Call)) return SatisfiersForCall(Cdr(goal), other, state, varVals, just1);
             if (ReferenceEquals(s, AssignStar)) return SatisfiersForAssignStar(Cdr(goal), other, state, varVals, just1);
             if (ReferenceEquals(s, Assign)) return SatisfiersForAssign(Cdr(goal), other, state, varVals, just1);
-            if (ReferenceEquals(s, Forall) || ReferenceEquals(s, ShopForall))
-                return SatisfiersForForall(Cdr(goal), other, state, varVals, just1);
+            // SHOP-FORALL is deliberately absent: the Lisp connective is SHOP3.THEOREM-PROVER:SHOP-FORALL, which
+            // SHOP-USER does not import, so a domain's SHOP-FORALL is an ordinary predicate in SBCL.
+            if (ReferenceEquals(s, Forall)) return SatisfiersForForall(Cdr(goal), other, state, varVals, just1);
             if (ReferenceEquals(s, Exists)) return SatisfiersForExists(Cdr(goal), other, state, varVals, just1);
             if (ReferenceEquals(s, Setof)) return SetofBagofHelper(true, Cdr(goal), other, state, varVals, just1);
             if (ReferenceEquals(s, Bagof)) return SetofBagofHelper(false, Cdr(goal), other, state, varVals, just1);

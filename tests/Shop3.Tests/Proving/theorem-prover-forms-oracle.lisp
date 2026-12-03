@@ -17,7 +17,7 @@
 (q "forall-vacuous" tpf-empty ((q a)) (forall (?x) ((p ?x)) ((q ?x))))
 (q "forall-then" tpf-empty ((p a) (q a) (r 1) (r 2)) ((forall (?x) ((p ?x)) ((q ?x))) (r ?y)))
 ;; SHOP-FORALL is exported from SHOP3.THEOREM-PROVER but not imported into SHOP-USER: unqualified, it is an
-;; ordinary predicate here. The C# port has no packages and treats it as the connective (the qualified result).
+;; ordinary predicate here. The C# port follows that: SHOP-FORALL is an ordinary predicate.
 (q "shop-forall-unqualified" tpf-empty ((p a) (p b) (q a) (q b)) (shop-forall (?x) ((p ?x)) ((q ?x))))
 (q "shop-forall" tpf-empty ((p a) (p b) (q a) (q b)) (shop3.theorem-prover:shop-forall (?x) ((p ?x)) ((q ?x))))
 (q "shop-forall-fail" tpf-empty ((p a) (p b) (q a)) (shop3.theorem-prover:shop-forall (?x) ((p ?x)) ((q ?x))))
@@ -56,6 +56,7 @@
 (q "sort-by-asc" tpf-empty ((dist a 3) (dist b 1) (dist c 2) (dist d 1)) (:sort-by ?d (dist ?x ?d)))
 (q "sort-by-desc" tpf-empty ((dist a 3) (dist b 1) (dist c 2) (dist d 1)) (:sort-by ?d #'> (dist ?x ?d)))
 (q "sort-by-expr" tpf-empty ((dist a -3) (dist b 1) (dist c 2) (dist d -1)) (:sort-by (* ?d ?d) #'> ((dist ?x ?d))))
+(q "sort-by-single" tpf-empty ((dist a 3)) (:sort-by (car ?d) (dist ?x ?d)))
 (q "sort-by-empty" tpf-empty ((p a)) (:sort-by ?d (dist ?x ?d)))
 ;; :FIRST
 (q "first" tpf-empty ((p a) (p b) (p c)) (:first (p ?x)))
