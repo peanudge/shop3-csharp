@@ -134,9 +134,11 @@ public sealed class Evaluator(FunctionRegistry functions)
 
     // ---- validation ----
 
-    public void Validate(object expr, string context) => Validate(expr, context, null);
-
-    void Validate(object expr, string context, object? enclosing)
+    /// <summary>
+    /// Checks that <paramref name="expr"/> is in the supported subset. A failure reports the source position of the
+    /// offending form or, for an atom (which has none), of <paramref name="enclosing"/>.
+    /// </summary>
+    public void Validate(object expr, string context, object? enclosing = null)
     {
         switch (expr)
         {

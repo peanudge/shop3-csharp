@@ -87,8 +87,15 @@ public sealed class MixedState
 
     public MixedState(IEnumerable<object> atoms)
     {
-        foreach (var a in atoms) Insert(a);
+        foreach (var a in atoms) Insert(Canonical(a));
     }
+
+    /// <summary>
+    /// The Lisp stores an atom as its REST under its FIRST (insert-atom, state-utils.lisp:244), and
+    /// <c>(first nil)</c> = <c>(rest nil)</c> = NIL, so the atom NIL is the atom (NIL): adding either makes both
+    /// true, deleting either removes it, and state-atoms reports it as (NIL).
+    /// </summary>
+    static object Canonical(object atom) => Lisp.IsNil(atom) ? new Cons(Symbol.Nil, Symbol.Nil) : atom;
 
     static object Predicate(object atom) => atom is Cons c ? c.Car : throw new ArgumentException("atom must be a non-empty list", nameof(atom));
 
@@ -117,7 +124,7 @@ public sealed class MixedState
         return true;
     }
 
-    public bool Contains(object atom) => members.Contains(atom);
+    public bool Contains(object atom) => members.Contains(Canonical(atom));
 
     /// <summary>
     /// No-op if an EQUAL atom is present. As in the Lisp, an atom that is merely EQUALP to a stored one
@@ -125,6 +132,7 @@ public sealed class MixedState
     /// </summary>
     public void Add(object atom)
     {
+        atom = Canonical(atom);
         if (members.Contains(atom)) return;
         Insert(atom);
         journal.Add((true, atom));
@@ -132,6 +140,7 @@ public sealed class MixedState
 
     public void Delete(object atom)
     {
+        atom = Canonical(atom);
         if (Remove(atom)) journal.Add((false, atom));
     }
 
@@ -143,6 +152,8 @@ public sealed class MixedState
     /// </summary>
     public IEnumerable<object> Candidates(object goal)
     {
+        // goal NIL: (atom-in-state-p nil st) looks for the stored (NIL); the answer is (list goal).
+        if (Lisp.IsNil(goal)) return Contains(goal) ? [goal] : [];
         var pred = Predicate(goal);
         bool simple = true;
         foreach (var t in Lisp.Iterate(((Cons)goal).Cdr))

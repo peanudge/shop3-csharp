@@ -1,3 +1,4 @@
+using Shop3.Syntax;
 using Shop3.State;
 using static Shop3.Tests.TestPaths;
 
@@ -158,5 +159,29 @@ public class MixedStateTests
         for (int i = 0; i < 16384; i++) Assert.True(s.Contains(R($"(at box{i} loc{i % 7})")));
         Assert.Single(s.Candidates(R("(at box100 loc2)")));
         Assert.Equal(16384, s.Atoms().Count);
+    }
+
+    // SBCL (common/state-utils.lisp:244): add-atom-to-state NIL, then state-atoms => ((NIL)); deleting (NIL) => NIL.
+    [Fact] public void NilAtom_IsStoredAsNilPredicateWithNoArguments()
+    {
+        var s = Make();
+        int tag = s.Tag();
+        s.Add(Symbol.Nil);
+        Assert.Equal(new[] { "(NIL)" }, A(s));
+        Assert.True(s.Contains(R("(nil)")) && s.Contains(Symbol.Nil));
+        Assert.Equal(new[] { "NIL" }, s.Candidates(Symbol.Nil).Select(P).ToArray());
+        s.Delete(R("(nil)"));
+        Assert.Empty(A(s));
+        s.Add(R("(nil)"));
+        s.Delete(Symbol.Nil);
+        Assert.Empty(A(s));
+        s.Add(Symbol.Nil);
+        s.RetractTo(tag); // undo removes it
+        Assert.Empty(A(s));
+        Assert.Empty(s.Candidates(Symbol.Nil));
+        int before = s.Tag();
+        s.Delete(Symbol.Nil); // absent: no-op, nothing journaled
+        Assert.Equal(before, s.Tag());
+        Assert.Equal(new[] { "(NIL)" }, A(new MixedState([Symbol.Nil])));
     }
 }

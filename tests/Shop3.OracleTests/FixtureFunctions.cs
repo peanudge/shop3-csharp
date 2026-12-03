@@ -18,6 +18,7 @@ static class FixtureFunctions
             case "effects":
             case "protection-test":
             case "user-inop":
+            case "nil-effects":
             case "axiom-else-bug": // its (eval error ...) branches are never reached by the problems used
             case "umt-domain":
                 break; // these fixtures call no Lisp functions

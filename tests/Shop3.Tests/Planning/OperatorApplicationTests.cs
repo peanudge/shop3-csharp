@@ -158,6 +158,47 @@ public class OperatorApplicationTests
         Assert.StartsWith("The value BAD-AXIOM is not of type LIST", e.Message);
     }
 
+    // NIL in an effect list is the atom (NIL) of the :mixed state (tests/fixtures/examples/nil-effects.lisp).
+    // SBCL: p-set => ((!SET NIL) 1.0 (!DEL-NIL) 1.0); the literal ((p) nil) add list => p-add plans.
+    [Fact] public void NilEffectEntries_AreTheAtomNilNil()
+    {
+        const string F = "tests/fixtures/examples/nil-effects.lisp";
+        Assert.Equal([["(!SET NIL)", "(!DEL-NIL)"]], AllSteps(Run(F, "p-set")));
+        Assert.Equal([["(!ADD-NIL)", "(!DEL-NIL)", "(!CHK)"]], AllSteps(Run(F, "p-add")));
+        Assert.Equal([["(!ADD-NIL)", "(!HAS-NIL)"]], AllSteps(Run(F, "p-has-added")));
+        Assert.Empty(Run(F, "p-has-none", Which.All).Plans);
+        Assert.Empty(Run(F, "p-has-deleted", Which.All).Plans);
+        Assert.Empty(Run(F, "p-no-added", Which.All).Plans);
+        Assert.Equal([["(!NO-NIL)"]], AllSteps(Run(F, "p-undo")));  // the backtracked add of NIL is undone
+        // NIL in a delete list with nothing stored is a no-op
+        Assert.Equal([["(!DEL-NIL)"]], AllSteps(RunText(File.ReadAllText(Repo(F)) + "\n(defproblem zz nil-eff () ((!del-nil)))")));
+    }
+
+    // Both sides signal an error for axiom-else-bug's two unplannable problems (original names). SBCL:
+    //   TESTING-CHECK-CONSTRAINT        => TYPE-ERROR: The value :UNBOUND is not of type REAL when binding SB-KERNEL::N1
+    //   THIS-SHOULD-WORK-IF-PATCH-IS-OK => TYPE-ERROR: The value BAD-AXIOM is not of type LIST
+    [Fact] public void AxiomElseBug_TestingCheckConstraint_ErrorsAsInSbcl()
+    {
+        var e = Assert.Throws<ShopEvaluationException>(() => Run("tests/fixtures/examples/axiom-else-bug.lisp", "testing-check-constraint"));
+        Assert.Equal("not a number: UNBOUND", e.Message);
+    }
+
+    [Fact] public void AxiomElseBug_ThisShouldWorkIfPatchIsOk_ErrorsAsInSbcl()
+    {
+        var e = Assert.Throws<ShopPlanningException>(() => Run("tests/fixtures/examples/axiom-else-bug.lisp", "this-should-work-if-patch-is-ok"));
+        Assert.Equal("The value BAD-AXIOM is not of type LIST (in effect list (BAD-AXIOM 22))", e.Message);
+    }
+
+    // upstream axiom-else-bug.lisp's (eval error "...") names the free symbol ERROR: rejected at load, with a position.
+    [Fact] public void UnsupportedBareSymbol_ReportsFileAndLine()
+    {
+        var path = Repo("shop3/examples/axiom-else-bug.lisp");
+        var e = Assert.Throws<UnsupportedLispException>(() => new Shop3Library().LoadFile(path));
+        Assert.Equal(Path.GetFullPath(path), e.File);
+        // items are parsed last to first (parse-domain-items), so the labeled-precondition axiom is reported
+        Assert.Equal(63, e.Line); // branch2 ( (eval error "should not have reached this branch!") )
+    }
+
     // ---- internal operators ----
 
     [Fact] public void InternalOperators_KeptInPlan_InopStripped()

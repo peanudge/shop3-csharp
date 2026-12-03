@@ -128,7 +128,7 @@ public static class DomainParser
             ValidateLogical(pre);
             ValidateLogical(del); // forall conditions in effect lists are logical expressions
             ValidateLogical(add);
-            ValidateCost(cost);
+            ValidateCost(cost, item);
             var u = Unifier.UniquifyAnonymousVariables;
             Domain.AddOperator(opName, new OperatorDef(
                 u(head),
@@ -165,7 +165,7 @@ public static class DomainParser
             ValidateLogical(precond);
             ValidateLogical(del);
             ValidateLogical(add);
-            ValidateCost(cost);
+            ValidateCost(cost, item);
             var u = Unifier.UniquifyAnonymousVariables;
             precond = u(precond);
             if (precond is Cons { Car: Cons { Car: Symbol } } pc) // deprecated implicit conjunction
@@ -355,7 +355,7 @@ public static class DomainParser
 
         // ---- validation of evaluated positions ----
 
-        void ValidateCost(object cost) => validator.Validate(cost, "operator cost");
+        void ValidateCost(object cost, object item) => validator.Validate(cost, "operator cost", item);
 
         /// <summary>Validates the evaluated sub-forms of a logical expression: call, eval, assign, assign*, :sort-by.</summary>
         void ValidateLogical(object expr)
@@ -369,18 +369,18 @@ public static class DomainParser
                         validator.Validate(c, "call in logical expression");
                         return;
                     case "EVAL":
-                        foreach (var a in Lisp.Iterate(c.Cdr)) validator.Validate(a, "eval in logical expression");
+                        foreach (var a in Lisp.Iterate(c.Cdr)) validator.Validate(a, "eval in logical expression", c);
                         return;
                     case "ASSIGN" or "ASSIGN*":
-                        if (c.Cdr is Cons { Cdr: Cons { Car: var v } }) validator.Validate(v, $"{h.Name.ToLowerInvariant()} in logical expression");
+                        if (c.Cdr is Cons { Cdr: Cons { Car: var v } }) validator.Validate(v, $"{h.Name.ToLowerInvariant()} in logical expression", c);
                         return;
                 }
             }
             else if (c.Car is Symbol { IsKeyword: true, Name: "SORT-BY" })
             {
                 var args = Lisp.Iterate(c.Cdr).ToList();
-                if (args.Count >= 1) validator.Validate(args[0], ":sort-by key");
-                if (args.Count == 3) validator.Validate(args[1], ":sort-by predicate");
+                if (args.Count >= 1) validator.Validate(args[0], ":sort-by key", c);
+                if (args.Count == 3) validator.Validate(args[1], ":sort-by predicate", c);
                 if (args.Count >= 2) ValidateLogical(args[^1]);
                 return;
             }
@@ -409,7 +409,7 @@ public static class DomainParser
             if (tree is not Cons c) return;
             if (c.Car is Symbol { IsKeyword: false, Name: "UNQUOTE" or "UNQUOTE-SPLICING" })
             {
-                foreach (var a in Lisp.Iterate(c.Cdr)) validator.Validate(a, "unquote in task network");
+                foreach (var a in Lisp.Iterate(c.Cdr)) validator.Validate(a, "unquote in task network", c);
                 return;
             }
             for (object t = c; t is Cons n; t = n.Cdr) ValidateUnquotes(n.Car);
@@ -422,7 +422,7 @@ public static class DomainParser
             if (c.Car is Symbol { IsKeyword: false, Name: "CALL" }) { validator.Validate(c, "call in task network"); return; }
             if (c.Car is Symbol { IsKeyword: false, Name: "EVAL" })
             {
-                foreach (var a in Lisp.Iterate(c.Cdr)) validator.Validate(a, "eval in task network");
+                foreach (var a in Lisp.Iterate(c.Cdr)) validator.Validate(a, "eval in task network", c);
                 return;
             }
             for (object t = c; t is Cons n; t = n.Cdr) ValidateCallAndEval(n.Car);
