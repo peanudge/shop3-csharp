@@ -42,9 +42,15 @@ public class CliTests
         Assert.Equal(1, code); Assert.StartsWith("plan: no such file", e);
     }
 
-    [Fact] public void Plan_UnsupportedOption_ReportedWithoutStackTrace()
+    [Fact] public void Plan_Tree_PrintsTreeAfterPlan()
     {
-        var (code, _, e) = Run("plan", "--tree", TestPaths.Repo("docs/getting-started/delivery.lisp")); // :plan-tree: Task 17
-        Assert.Equal(1, code); Assert.StartsWith("plan: ", e); Assert.DoesNotContain(" at ", e);
+        var (code, o, e) = Run("plan", "--tree", TestPaths.Repo("docs/getting-started/delivery.lisp"));
+        Assert.Equal(0, code); Assert.Equal("", e);
+        var sep = new string('=', 70);
+        var afterPlan = o[(o.LastIndexOf(sep, StringComparison.Ordinal) + sep.Length)..];
+        // plan.sh pretty-prints the same form over several lines; the port prints it on one line.
+        Assert.StartsWith("\n\n(((DELIVER-ALL) NEXT (((DELIVER LETTER LAB) #:METH-DELIVER", afterPlan);
+        Assert.EndsWith(" ((DELIVER-ALL) NIL NIL))))))\n", afterPlan);
+        Assert.Single(afterPlan.Trim('\n').Split('\n'));
     }
 }

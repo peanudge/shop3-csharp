@@ -53,6 +53,43 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
     /// <summary>How many inferences between calls of <see cref="Check"/> (positive).</summary>
     public int CheckInterval { get; set; } = 256;
 
+    static readonly Symbol[] Unexplained = [Symbol.Intern("SORT-BY"), Not, EvalOp, Call, Assign, Imply, Forall];
+
+    /// <summary>
+    /// EXPLAIN-SATISFIER (theorem-prover.lisp:1047) for <c>:explanation t</c>: the part of a (substituted) goal that
+    /// holds in <paramref name="state"/>. Atoms explain themselves; AND keeps its members' non-NIL explanations if the
+    /// whole conjunction holds (else NIL); OR explains its first satisfiable disjunct; a list of goals is an implicit
+    /// AND; <c>:external</c> is transparent (no attribution sources are kept, so ADD-SOURCE adds nothing); NOT, EVAL,
+    /// CALL, ASSIGN, IMPLY, FORALL and (non-keyword) SORT-BY explain as NIL. The proofs count as inferences.
+    /// </summary>
+    public object ExplainSatisfier(object goal, MixedState state)
+    {
+        var first = Car(goal);
+        if (first is Symbol s && Array.IndexOf(Unexplained, s) >= 0) return Symbol.Nil;
+        if (ReferenceEquals(first, External)) return ExplainSatisfier(Cdr(goal), state);
+        if (ReferenceEquals(first, Or))
+        {
+            if (Lisp.IsNil(Cdr(goal))) return Symbol.Nil;
+            var disjunct = Car(Cdr(goal));
+            if (FindSatisfiersCore(disjunct, state, false).Count == 0)
+                return ExplainSatisfier(new Cons(Or, Cdr(Cdr(goal))), state);
+            return ExplainSatisfier(disjunct, state);
+        }
+        if (ReferenceEquals(first, And))
+        {
+            var parts = new List<object>();
+            foreach (var g in Lisp.Iterate(Cdr(goal)))
+            {
+                var e = ExplainSatisfier(g, state);
+                if (!Lisp.IsNil(e)) parts.Add(e);
+            }
+            if (FindSatisfiersCore(goal, state, false).Count == 0) return Symbol.Nil;
+            return new Cons(And, Lisp.List([.. parts]));
+        }
+        if (Lisp.IsList(first)) return ExplainSatisfier(new Cons(And, goal), state); // implicit AND (also for NIL)
+        return goal; // a logical atom
+    }
+
     /// <summary>
     /// FIND-SATISFIERS. <paramref name="goal"/> is substituted with <paramref name="initial"/> first (what the Lisp
     /// callers do before calling); each answer binds every variable of the substituted goal, in order of first

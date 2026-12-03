@@ -15,8 +15,10 @@ public sealed class ShopPlanningException(string message) : Exception(message);
 /// The classic SHOP3 depth-first planner: port of SEEK-PLANS and its helpers (shop3/planning-engine/search.lisp) as
 /// driven by FIND-PLANS / FIND-PLANS-1 / ID-SEARCH (shop3/shop3.lisp:93-360). One instance runs one search; not
 /// thread-safe. Implements every <see cref="Which"/> mode, <c>:optimize-cost</c> (T or a numeric bound),
-/// <c>:plan-num-limit</c>, <c>:depth-cutoff</c>, <c>:tasks</c>, protections, a wall-clock time limit and cancellation. Plan
-/// trees and collected states come in a later task and are rejected with <see cref="NotSupportedException"/>.
+/// <c>:plan-num-limit</c>, <c>:depth-cutoff</c>, <c>:tasks</c>, protections, a wall-clock time limit, cancellation,
+/// <c>:plan-tree</c> (which implies <c>:collect-state</c>, shop3.lisp:172), <c>:collect-state</c> and <c>:explanation</c>.
+/// Dependency recording (<c>*record-dependencies-p*</c>) is never on: the Lisp enables it only in the explicit-stack
+/// search (explicit-search.lisp:103), which is not ported.
 /// </summary>
 /// <remarks>
 /// Granularity of the limits: the time limit and the cancellation token are checked on entry to every SEEK-PLANS call
@@ -39,6 +41,9 @@ public sealed class Planner
     readonly TheoremProver prover;
     readonly Random random; // :which :random and (:random ...) queries; the Lisp *random-state* cannot be reproduced
     readonly List<Plan> plansFound = []; // *plans-found*
+    readonly List<Substitution?> unifiersFound = []; // *unifiers-found*: only with :plan-tree
+    readonly List<IReadOnlyList<object>> statesFound = []; // *states-found*: only with :collect-state (or :plan-tree)
+    readonly PlanTree? planTree; // the :plan-tree tables; null without :plan-tree
     readonly Stopwatch clock = new();
     MixedState state = new([]);
     bool moreTasksP; // the Lisp special *more-tasks-p*: dynamically bound, so every binding is save/restore
@@ -54,6 +59,7 @@ public sealed class Planner
         this.options = options;
         this.ct = ct;
         depthCutoff = options.DepthCutoff;
+        if (options.PlanTree) planTree = new PlanTree();
         random = new Random(options.RandomSeed);
         prover = new TheoremProver(domain, evaluator)
         {
@@ -65,6 +71,9 @@ public sealed class Planner
 
     Which Which => options.Which;
 
+    /// <summary><c>*collect-state*</c>: <c>(or collect-state plan-tree)</c> (shop3.lisp:172).</summary>
+    bool CollectState => options.CollectState || options.PlanTree;
+
     sealed class TimeExpired : Exception;
 
     /// <summary>A partial plan: newest step first, as the Lisp <c>(cons cost (cons action partial-plan))</c>.</summary>
@@ -72,9 +81,6 @@ public sealed class Planner
 
     public PlanResult Run(Problem problem)
     {
-        if (options.PlanTree || options.CollectState || options.Explanation)
-            throw new NotSupportedException(":plan-tree, :collect-state and :explanation are not supported yet (planned: Task 17)");
-
         bool timedOut = false;
         ExceptionDispatchInfo? error = null;
         var worker = new Thread(() =>
@@ -86,11 +92,28 @@ public sealed class Planner
         worker.Join();
         error?.Throw();
 
-        return new PlanResult(plansFound.ToList(), clock.Elapsed, timedOut, null, null)
+        // shop3.lisp:282-306: trees only with :plan-tree; states with :collect-state or :plan-tree.
+        IReadOnlyList<object>? trees = planTree is null ? null : ExtractTrees(planTree);
+        IReadOnlyList<IReadOnlyList<object>>? states = CollectState ? statesFound.ToList() : null;
+        return new PlanResult(plansFound.ToList(), clock.Elapsed, timedOut, trees, states)
         {
             Expansions = expansions,
             Inferences = prover.Inferences,
         };
+    }
+
+    /// <summary>
+    /// EXTRACT-TREES (shop3.lisp:362): each plan's tree with the unifier stored with the plan applied — that unifier's
+    /// binding cells as they are at the end of the search (later compositions may have rewritten them, as in the Lisp).
+    /// </summary>
+    List<object> ExtractTrees(PlanTree tree)
+    {
+        if (plansFound.Count != unifiersFound.Count) // (assert (= (length plans-found) (length unifiers-found)))
+            throw new ShopPlanningException("The assertion (= (LENGTH PLANS-FOUND) (LENGTH UNIFIERS-FOUND)) failed.");
+        var trees = new List<object>(plansFound.Count);
+        for (int i = 0; i < plansFound.Count; i++)
+            trees.Add(Substitution.Apply(tree.ExtractTree(plansFound[i].Steps), unifiersFound[i]));
+        return trees;
     }
 
     /// <summary>
@@ -109,7 +132,9 @@ public sealed class Planner
             bool timedOut = Which is Which.IdFirst or Which.IdAll
                 ? IdSearch(tasks, topTasks)
                 : CatchInternalTime(() => SeekPlans(tasks, topTasks, null, 0L, 0, ProtectionList.Empty, null)); // :262 (seek-plans ... nil 0 0 which nil nil)
-            // :269 a numeric :optimize-cost bound drops every plan that costs more
+            // :269 a numeric :optimize-cost bound drops every plan that costs more. Only *plans-found* is filtered,
+            // not the unifiers and states (so a removal would trip EXTRACT-TREES' assertion); in practice nothing is
+            // removed, since ACCEPTABLE-COST-P already kept such plans out.
             if (options.OptimizeCost && options.CostBound is { } bound)
                 plansFound.RemoveAll(p => Numbers.Compare(p.Cost, bound) > 0);
             return timedOut;
@@ -214,7 +239,7 @@ public sealed class Planner
         // :105 no top tasks: we have an answer
         if (Lisp.IsNil(topTasks) || (topTasks is Cons { Car: var only, Cdr: var rest } && Lisp.IsNil(only) && Lisp.IsNil(rest)))
         {
-            SeekPlansNull(partialPlan, partialPlanCost, depth);
+            SeekPlansNull(partialPlan, partialPlanCost, depth, unifier);
             return;
         }
         if (depthCutoff is { } cutoff && depth >= cutoff) return; // :110
@@ -260,8 +285,9 @@ public sealed class Planner
         var taskName = (Symbol)TaskReduction.GetTaskName(task1);
         if (!domain.Operators.TryGetValue(taskName, out var op))
             throw new ShopPlanningException($"No operator for task {SExprPrinter.Prin1(task1)}");
-        var applied = OperatorApplication.Apply(prover, state, TaskReduction.GetTaskBody(task1), op, unifier, protections);
+        var applied = OperatorApplication.Apply(prover, state, TaskReduction.GetTaskBody(task1), op, unifier, protections, options.Explanation);
         if (applied is null) return; // FAIL
+        planTree?.RecordOperator(task1, applied.Action); // :262
         var (topTasks1, tasks1) = TaskReduction.DeleteTaskTopList(topTasks, tasks, task1); // :266
 
         var newCost = Numbers.Add(applied.Cost, partialPlanCost); // :213 (+ cost partial-plan-cost)
@@ -306,6 +332,7 @@ public sealed class Planner
                 var reduction = answers[r].Reduction;
                 var u1 = unifiers[r];
                 // apply-method-bindings (:305-310)
+                planTree?.RecordReduction(task1, reduction, answers[r].Label);
                 var topTasks1 = TaskReduction.ReplaceTaskTopList(topTasks, task1, reduction);
                 var (tasks1, _) = TaskReduction.ReplaceTaskMainList(tasks, task1, reduction);
                 bool moreWork = r < answers.Count - 1 || m < methods.Count - 1; // (or results methods)
@@ -327,7 +354,7 @@ public sealed class Planner
     }
 
     /// <summary>SEEK-PLANS-NULL (search.lisp:313-389): the task network is done; decide whether to keep the plan.</summary>
-    void SeekPlansNull(PartialPlan? partialPlan, object partialPlanCost, int depth)
+    void SeekPlansNull(PartialPlan? partialPlan, object partialPlanCost, int depth, Substitution? unifier)
     {
         bool acceptableCost = AcceptableCostP(partialPlanCost); // :319, before *optimal-cost* changes below
         var reversed = new List<PlanStep>();
@@ -346,14 +373,14 @@ public sealed class Planner
                 haveOptimalPlan = true;
                 optimalCost = partialPlanCost;
             }
-            if (Which is Which.First or Which.Shallowest) plansFound.Clear(); // :361 dump-previous-plans!
+            if (Which is Which.First or Which.Shallowest) DumpPreviousPlans(); // :361
             else DumpHigherCostPlans();
         }
         if (Which == Which.AllShallowest || (Which == Which.Shallowest && options.OptimizeCost)) // :371
         {
             if (depthCutoff != depth)
             {
-                plansFound.Clear();
+                DumpPreviousPlans();
                 depthCutoff = depth;
             }
         }
@@ -364,21 +391,51 @@ public sealed class Planner
         else if (Which == Which.Shallowest) // :384
         {
             depthCutoff = depth - 1;
-            plansFound.Clear();
+            DumpPreviousPlans();
         }
-        if (acceptableCost) plansFound.Add(new Plan(finalPlan, PlanCost(finalPlan))); // store-plan! :393 push-last
+        if (acceptableCost) StorePlan(finalPlan, unifier);
+    }
+
+    /// <summary>STORE-PLAN! (search.lisp:391).</summary>
+    void StorePlan(List<PlanStep> finalPlan, Substitution? unifier)
+    {
+        plansFound.Add(new Plan(finalPlan, PlanCost(finalPlan)));
+        if (CollectState) statesFound.Add(state.Atoms()); // (copy-state state)
+        if (planTree is not null) unifiersFound.Add(unifier);
+    }
+
+    /// <summary>DUMP-PREVIOUS-PLANS! (search.lisp:404).</summary>
+    void DumpPreviousPlans()
+    {
+        plansFound.Clear();
+        unifiersFound.Clear();
+        statesFound.Clear();
     }
 
     /// <summary>
     /// DUMP-HIGHER-COST-PLANS! (search.lisp:411). Its ITERATE walks <c>*plans-found*</c>, <c>*unifiers-found*</c> and
     /// <c>*states-found*</c> in parallel and stops at the shortest; unifiers are only recorded with <c>:plan-tree</c>,
     /// so without it the loop collects nothing and EVERY earlier plan is dropped (SBCL: <c>:which :all
-    /// :optimize-cost t</c> returns only the last acceptable plan). Reproduced as observed.
+    /// :optimize-cost t</c> returns only the last acceptable plan). Reproduced as observed. With <c>:plan-tree</c>
+    /// (and so states) the three lists have equal length and the plans that cost too much are dropped.
     /// </summary>
     void DumpHigherCostPlans()
     {
-        if (options.PlanTree) plansFound.RemoveAll(p => !AcceptableCostP(p.Cost));
-        else plansFound.Clear();
+        int n = Math.Min(plansFound.Count, Math.Min(unifiersFound.Count, statesFound.Count));
+        var plans = new List<Plan>();
+        var unifiers = new List<Substitution?>();
+        var states = new List<IReadOnlyList<object>>();
+        for (int i = 0; i < n; i++)
+        {
+            if (!AcceptableCostP(plansFound[i].Cost)) continue;
+            plans.Add(plansFound[i]);
+            unifiers.Add(unifiersFound[i]);
+            states.Add(statesFound[i]);
+        }
+        DumpPreviousPlans();
+        plansFound.AddRange(plans);
+        unifiersFound.AddRange(unifiers);
+        statesFound.AddRange(states);
     }
 
     /// <summary>PLAN-COST (io/output.lisp:113): <c>(+ (second plan) (plan-cost (cddr plan)))</c>, 0 for the empty plan.</summary>

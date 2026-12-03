@@ -21,6 +21,9 @@ static class FixtureFunctions
             case "nil-effects":
             case "axiom-else-bug": // its (eval error ...) branches are never reached by the problems used
             case "umt-domain":
+            case "test-plan-tree":
+            case "tree-binding-problems":
+            case "tree-quirks":
                 break; // these fixtures call no Lisp functions
             case "apply-operator-bug":
                 // (defun pprint-t (x) (pprint x) t): the printing is irrelevant to the plan.

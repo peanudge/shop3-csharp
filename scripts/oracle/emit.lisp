@@ -5,6 +5,9 @@
 ;;; Reads ORACLE_FIXTURE (.lisp file) and ORACLE_OPTIONS (.options file) from the environment.
 ;;; Output (stdout):
 ;;;   PLANS n / PLAN i COST c.cc / "%3d: step: cost" lines / [TREE ...] / END
+;;; TREE lines are normalized (C# twin: PlanFormatter.NormalizeGenerated): every uninterned symbol -- the gensym'd
+;;; method/branch labels and standardized variables, whose counters cannot match the port's -- is replaced by
+;;; #:G1, #:G2, ... in order of first appearance (depth first, car before cdr). Interned symbols are untouched.
 
 (defpackage :shop-oracle-emit
   (:use :common-lisp))
@@ -18,6 +21,19 @@
   (with-open-file (in path)
     (let ((*package* (find-package :shop-user)))
       (read in))))
+
+(defun normalize-generated (tree)
+  (let ((names (make-hash-table :test 'eq))
+        (n 0))
+    (labels ((walk (x)
+               (cond ((consp x)
+                      (let ((a (walk (car x))))
+                        (cons a (walk (cdr x)))))
+                     ((and x (symbolp x) (null (symbol-package x)))
+                      (or (gethash x names)
+                          (setf (gethash x names) (format nil "#:G~d" (incf n)))))
+                     (t x))))
+      (walk tree))))
 
 (defun strip-key (plist key)
   (loop for (k v) on plist by #'cddr
@@ -59,7 +75,7 @@
                            unless (and (consp step) (eq (car step) 'shop::!!inop))
                              do (format t "~3d: ~a: ~,2f~%" (incf i) step cost))
                      (when (and (getf options :plan-tree) trees)
-                       (format t "TREE ~a~%" (nth (1- n) trees))))
+                       (format t "TREE ~a~%" (normalize-generated (nth (1- n) trees)))))
             (format t "END~%")))))))
 
 (main)

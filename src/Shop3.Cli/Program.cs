@@ -11,7 +11,7 @@ public static class Program
     const string Usage = """
         Usage: shop3 plan [--tree] [--which first|all|shallowest|all-shallowest|id-first|id-all|random] [--optimize-cost] FILE...
           FILE...          .lisp files with defdomain + defproblem; the last problem defined is solved.
-          --tree           also print the plan tree.
+          --tree           also print the plan tree (on one line; plan.sh pretty-prints it).
           --which W        search mode (default first).
           --optimize-cost  keep searching for cheaper plans.
         Output: plan between two '=====' lines, one step per line. Exit: 0 = plan found, 1 = error or no plan.
@@ -57,8 +57,11 @@ public static class Program
             var result = lib.FindPlans(problem, options);
             if (result.Plans.Count == 0) return Fail(stderr, $"no plan for {problem.Name}");
             stdout.Write(PlanFormatter.FormatPlanSh(result.Plans[0]));
+            // plan.lisp prints the tree with PPRINT (a newline, the form, then TERPRI). SBCL's pretty-printer layout
+            // (line breaks, fill/fun-call styles per head symbol) is not reproduced: the form is printed on one line,
+            // with PRIN1 escaping (keywords with ':', uninterned symbols with '#:').
             if (tree && result.Trees is { Count: > 0 } trees)
-                stdout.WriteLine(Shop3.Syntax.SExprPrinter.Print(trees[0]));
+                stdout.Write("\n" + Shop3.Syntax.SExprPrinter.Prin1(trees[0], gensymPrefix: true) + "\n");
             return 0;
         }
         catch (Exception e) when (e is not OutOfMemoryException)

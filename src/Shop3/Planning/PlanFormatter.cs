@@ -29,10 +29,36 @@ public static class PlanFormatter
             sb.Append("PLAN ").Append(n + 1).Append(" COST ").Append(Numbers.FormatCost(plan.Cost)).Append('\n');
             AppendSteps(sb, plan);
             if (r.Trees is { } trees && n < trees.Count)
-                sb.Append("TREE ").Append(SExprPrinter.Print(trees[n])).Append('\n');
+                sb.Append("TREE ").Append(SExprPrinter.Print(NormalizeGenerated(trees[n]))).Append('\n');
         }
         sb.Append("END\n");
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// The oracle's normalization of a TREE (scripts/oracle/emit.lisp NORMALIZE-GENERATED): every uninterned symbol —
+    /// gensym'd method/branch labels and standardized variables, whose counters differ between SBCL and the port —
+    /// becomes the string <c>#:G1</c>, <c>#:G2</c>, ... in order of first appearance (depth first, car before cdr).
+    /// Interned symbols are kept. Returns a copy; <paramref name="tree"/> is unchanged.
+    /// </summary>
+    public static object NormalizeGenerated(object tree)
+    {
+        var names = new Dictionary<Symbol, string>(ReferenceEqualityComparer.Instance);
+        object Walk(object x)
+        {
+            switch (x)
+            {
+                case Cons c:
+                    var a = Walk(c.Car);
+                    return new Cons(a, Walk(c.Cdr));
+                case Symbol { IsInterned: false } s when !ReferenceEquals(s, Symbol.ShopInop): // SHOP::!!INOP is interned in the Lisp
+                    if (!names.TryGetValue(s, out var name)) names[s] = name = "#:G" + (names.Count + 1);
+                    return name;
+                default:
+                    return x;
+            }
+        }
+        return Walk(tree);
     }
 
     // Lisp: (format t "~3d: ~a: ~,2f~%" i step cost). !!inop steps never reach a Plan: the engine strips them

@@ -1,0 +1,56 @@
+PLANS 9
+PLAN 1 COST 4.00
+  1: (!A1 SMURF): 1.00
+  2: (!B1 SMURF): 1.00
+  3: (!A2 SMURF): 1.00
+  4: (!B2 SMURF): 1.00
+TREE (((A-AND-B SMURF) #:G1 ((1.0 (!A1 SMURF) 0))))
+PLAN 2 COST 4.00
+  1: (!A1 SMURF): 1.00
+  2: (!B1 SMURF): 1.00
+  3: (!B2 SMURF): 1.00
+  4: (!A2 SMURF): 1.00
+TREE (((A-AND-B SMURF) #:G1 ((1.0 (!A1 SMURF) 0))))
+PLAN 3 COST 4.00
+  1: (!A2 SMURF): 1.00
+  2: (!A1 SMURF): 1.00
+  3: (!B1 SMURF): 1.00
+  4: (!B2 SMURF): 1.00
+TREE (((A-AND-B SMURF) #:G1 ((1.0 (!B1 SMURF) 2) (1.0 (!A2 SMURF) 0))))
+PLAN 4 COST 4.00
+  1: (!B1 SMURF): 1.00
+  2: (!A1 SMURF): 1.00
+  3: (!A2 SMURF): 1.00
+  4: (!B2 SMURF): 1.00
+TREE (((A-AND-B SMURF) #:G1 ((1.0 (!B1 SMURF) 0))))
+PLAN 5 COST 4.00
+  1: (!B1 SMURF): 1.00
+  2: (!A1 SMURF): 1.00
+  3: (!B2 SMURF): 1.00
+  4: (!A2 SMURF): 1.00
+TREE (((A-AND-B SMURF) #:G1 ((1.0 (!B1 SMURF) 0))))
+PLAN 6 COST 4.00
+  1: (!B1 SMURF): 1.00
+  2: (!A2 SMURF): 1.00
+  3: (!A1 SMURF): 1.00
+  4: (!B2 SMURF): 1.00
+TREE (((A-AND-B SMURF) #:G1 ((1.0 (!B1 SMURF) 0))))
+PLAN 7 COST 4.00
+  1: (!B1 SMURF): 1.00
+  2: (!A2 SMURF): 1.00
+  3: (!B2 SMURF): 1.00
+  4: (!A1 SMURF): 1.00
+TREE (((A-AND-B SMURF) #:G1 ((1.0 (!B1 SMURF) 0))))
+PLAN 8 COST 4.00
+  1: (!B1 SMURF): 1.00
+  2: (!B2 SMURF): 1.00
+  3: (!A1 SMURF): 1.00
+  4: (!A2 SMURF): 1.00
+TREE (((A-AND-B SMURF) #:G1 ((1.0 (!B2 SMURF) 1) (1.0 (!B1 SMURF) 0))))
+PLAN 9 COST 4.00
+  1: (!B1 SMURF): 1.00
+  2: (!B2 SMURF): 1.00
+  3: (!A2 SMURF): 1.00
+  4: (!A1 SMURF): 1.00
+TREE (((A-AND-B SMURF) #:G1 ((1.0 (!A2 SMURF) 2) (1.0 (!B2 SMURF) 1) (1.0 (!A1 SMURF) 3) (1.0 (!B1 SMURF) 0))))
+END

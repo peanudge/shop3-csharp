@@ -19,15 +19,17 @@ internal sealed record AppliedOperator(object Action, int Tag, ProtectionList Pr
 /// </summary>
 internal static class OperatorApplication
 {
-    static readonly Symbol Forall = Symbol.Intern("FORALL"), Fail = Symbol.Intern("FAIL"), Protection = Symbol.Keyword("PROTECTION");
+    static readonly Symbol Forall = Symbol.Intern("FORALL"), Fail = Symbol.Intern("FAIL"), Protection = Symbol.Keyword("PROTECTION"),
+        ExplanationKw = Symbol.Keyword("EXPLANATION");
 
     /// <summary>
     /// APPLY-OPERATOR (:68). Returns null for FAIL. On success the state has been changed (deletions, then additions)
     /// and <see cref="AppliedOperator.Tag"/> undoes exactly those changes. Returns null, with the state unchanged, also
-    /// when the changes violate one of <paramref name="protections"/>.
+    /// when the changes violate one of <paramref name="protections"/>. With <paramref name="explanation"/> the action is
+    /// annotated as the Lisp does under <c>:explanation t</c> (:139).
     /// </summary>
     public static AppliedOperator? Apply(TheoremProver prover, MixedState state, object taskBody, OperatorDef op,
-        Substitution? inUnifier, ProtectionList protections)
+        Substitution? inUnifier, ProtectionList protections, bool explanation = false)
     {
         // :79 (standardize operator): one renaming for every part of the operator.
         var std = Lisp.Iterate(Unifier.Standardize(Lisp.List(op.Head, op.Precondition, op.Delete, op.Add, op.Cost))).ToList();
@@ -58,6 +60,7 @@ internal static class OperatorApplication
         var delsSubbed = Substitution.Apply(deletions, unifier);
         var addsSubbed = Substitution.Apply(additions, unifier);
         var headSubbed = Substitution.Apply(head, unifier);
+        if (explanation) headSubbed = Explain(prover, state, op, headSubbed, Substitution.Apply(preconditions, unifier));
 
         // :155-158 (eval (apply-substitution cost-fun unifier)); a non-number cost counts as 1.
         var costValue = prover.Evaluator.Eval(Substitution.Apply(costFun, unifier));
@@ -103,6 +106,22 @@ internal static class OperatorApplication
             protections = protections.Add(Second(a));
         }
         return new AppliedOperator(headSubbed, tag, protections, cost, unifier);
+    }
+
+    /// <summary>
+    /// :139 <c>`(,(first head-subbed) ,@(mapcar #'list (rest (second operator)) (rest head-subbed)) :explanation
+    /// ,(explain-satisfier (apply-substitution preconditions unifier) state))</c>: each argument paired with the
+    /// variable of the operator head as written, then the explanation of the precondition, in the state before the
+    /// operator's effects.
+    /// </summary>
+    static object Explain(TheoremProver prover, MixedState state, OperatorDef op, object headSubbed, object preconditions)
+    {
+        var items = new List<object> { headSubbed is Cons hc ? hc.Car : Symbol.Nil };
+        object vars = op.Head is Cons oc ? oc.Cdr : Symbol.Nil, args = headSubbed is Cons hc2 ? hc2.Cdr : Symbol.Nil;
+        for (; vars is Cons v && args is Cons a; vars = v.Cdr, args = a.Cdr) items.Add(Lisp.List(v.Car, a.Car));
+        items.Add(ExplanationKw);
+        items.Add(prover.ExplainSatisfier(preconditions, state));
+        return Lisp.List([.. items]);
     }
 
     static bool IsProtection(object effect) => effect is Cons { Car: var h } && ReferenceEquals(h, Protection);

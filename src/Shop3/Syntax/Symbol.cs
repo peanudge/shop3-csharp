@@ -20,14 +20,17 @@ public sealed class Symbol
     /// </summary>
     internal static readonly Symbol ShopInop = MakeUninterned("!!INOP");
 
-    Symbol(string name, bool isKeyword)
+    Symbol(string name, bool isKeyword, bool isInterned = true)
     {
         Name = name;
         IsKeyword = isKeyword;
+        IsInterned = isInterned;
     }
 
     public string Name { get; }
     public bool IsKeyword { get; }
+    /// <summary>False for <see cref="MakeUninterned"/> symbols (gensyms: generated labels, standardized variables).</summary>
+    public bool IsInterned { get; }
     public bool IsVariable => !IsKeyword && Name.StartsWith('?');
     public bool IsAnonymousVariable => !IsKeyword && Name.StartsWith("?_", StringComparison.Ordinal);
     public bool IsPrimitive => !IsKeyword && Name.StartsWith('!');
@@ -36,7 +39,7 @@ public sealed class Symbol
     public static Symbol Intern(string name) => Table.GetOrAdd(name, n => new Symbol(n, false));
 
     /// <summary>A fresh symbol not entered in the intern table (like GENSYM); flags derive from the name.</summary>
-    public static Symbol MakeUninterned(string name) => new(name, false);
+    public static Symbol MakeUninterned(string name) => new(name, false, isInterned: false);
 
     public static Symbol Keyword(string name) => KeywordTable.GetOrAdd(name, n => new Symbol(n, true));
 

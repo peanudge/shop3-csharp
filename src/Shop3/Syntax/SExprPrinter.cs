@@ -9,42 +9,46 @@ public static class SExprPrinter
     public static string Print(object x)
     {
         var sb = new StringBuilder();
-        Write(sb, x, false);
+        Write(sb, x, false, false);
         return sb.ToString();
     }
 
-    /// <summary>Prints as <c>prin1</c>: like <see cref="Print"/>, but keywords keep their colon and strings are quoted.</summary>
-    public static string Prin1(object x)
+    /// <summary>
+    /// Prints as <c>prin1</c>: like <see cref="Print"/>, but keywords keep their colon and strings are quoted. With
+    /// <paramref name="gensymPrefix"/>, uninterned symbols get SBCL's <c>#:</c> prefix (<c>*print-gensym*</c> t).
+    /// </summary>
+    public static string Prin1(object x, bool gensymPrefix = false)
     {
         var sb = new StringBuilder();
-        Write(sb, x, true);
+        Write(sb, x, true, gensymPrefix);
         return sb.ToString();
     }
 
-    static void Write(StringBuilder sb, object x, bool prin1)
+    static void Write(StringBuilder sb, object x, bool prin1, bool gensymPrefix)
     {
         switch (x)
         {
             case Cons c:
                 sb.Append('(');
-                Write(sb, c.Car, prin1);
+                Write(sb, c.Car, prin1, gensymPrefix);
                 object rest = c.Cdr;
                 while (rest is Cons n)
                 {
                     sb.Append(' ');
-                    Write(sb, n.Car, prin1);
+                    Write(sb, n.Car, prin1, gensymPrefix);
                     rest = n.Cdr;
                 }
                 if (!Lisp.IsNil(rest))
                 {
                     sb.Append(" . ");
-                    Write(sb, rest, prin1);
+                    Write(sb, rest, prin1, gensymPrefix);
                 }
                 sb.Append(')');
                 break;
             case Symbol s:
                 // princ omits the package prefix, so keywords print without ':' (SBCL: (princ :kw) => KW).
                 if (prin1 && s.IsKeyword) sb.Append(':');
+                else if (prin1 && gensymPrefix && !s.IsInterned && !ReferenceEquals(s, Symbol.ShopInop)) sb.Append("#:");
                 sb.Append(s.Name);
                 break;
             case string str:
