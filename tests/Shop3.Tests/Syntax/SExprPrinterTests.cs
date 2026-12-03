@@ -25,4 +25,8 @@ public class SExprPrinterTests
     [Fact] public void Keywords_PrintWithoutColon_LikePrinc() =>
         // SBCL: (princ :kw) => KW
         Assert.Equal("(KW X)", SExprPrinter.Print(SExprReader.ReadOne("(:kw x)")));
+
+    [Fact]
+    public void Prin1KeepsKeywordColonsAndQuotesStrings() =>
+        Assert.Equal("(:ORDERED (:TASK A \"x\\\"y\") 1.0)", SExprPrinter.Prin1(SExprReader.ReadOne("(:ordered (:task a \"x\\\"y\") 1.0)")));
 }

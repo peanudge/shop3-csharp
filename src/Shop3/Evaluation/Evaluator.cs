@@ -408,7 +408,7 @@ public sealed class Evaluator(FunctionRegistry functions)
             switch (char.ToUpperInvariant(fmt[i]))
             {
                 case 'A': sb.Append(SExprPrinter.Print(Arg())); break;
-                case 'S': Prin1(sb, Arg()); break;
+                case 'S': sb.Append(SExprPrinter.Prin1(Arg())); break;
                 case 'D': sb.Append(SExprPrinter.Print(Arg())); break;
                 case '%': sb.Append('\n'); break;
                 case '~': sb.Append('~'); break;
@@ -416,30 +416,5 @@ public sealed class Evaluator(FunctionRegistry functions)
             }
         }
         return sb.ToString();
-    }
-
-    /// <summary>prin1: like princ but strings are quoted (recursively inside lists).</summary>
-    static void Prin1(StringBuilder sb, object x)
-    {
-        switch (x)
-        {
-            case string s:
-                sb.Append('"').Append(s.Replace("\\", "\\\\").Replace("\"", "\\\"")).Append('"');
-                break;
-            case Cons c:
-                sb.Append('(');
-                Prin1(sb, c.Car);
-                object rest = c.Cdr;
-                while (rest is Cons n) { sb.Append(' '); Prin1(sb, n.Car); rest = n.Cdr; }
-                if (!Lisp.IsNil(rest)) { sb.Append(" . "); Prin1(sb, rest); }
-                sb.Append(')');
-                break;
-            case Symbol { IsKeyword: true } k:
-                sb.Append(':').Append(k.Name);
-                break;
-            default:
-                sb.Append(SExprPrinter.Print(x));
-                break;
-        }
     }
 }

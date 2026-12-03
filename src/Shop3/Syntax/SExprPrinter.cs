@@ -9,37 +9,47 @@ public static class SExprPrinter
     public static string Print(object x)
     {
         var sb = new StringBuilder();
-        Write(sb, x);
+        Write(sb, x, false);
         return sb.ToString();
     }
 
-    static void Write(StringBuilder sb, object x)
+    /// <summary>Prints as <c>prin1</c>: like <see cref="Print"/>, but keywords keep their colon and strings are quoted.</summary>
+    public static string Prin1(object x)
+    {
+        var sb = new StringBuilder();
+        Write(sb, x, true);
+        return sb.ToString();
+    }
+
+    static void Write(StringBuilder sb, object x, bool prin1)
     {
         switch (x)
         {
             case Cons c:
                 sb.Append('(');
-                Write(sb, c.Car);
+                Write(sb, c.Car, prin1);
                 object rest = c.Cdr;
                 while (rest is Cons n)
                 {
                     sb.Append(' ');
-                    Write(sb, n.Car);
+                    Write(sb, n.Car, prin1);
                     rest = n.Cdr;
                 }
                 if (!Lisp.IsNil(rest))
                 {
                     sb.Append(" . ");
-                    Write(sb, rest);
+                    Write(sb, rest, prin1);
                 }
                 sb.Append(')');
                 break;
             case Symbol s:
                 // princ omits the package prefix, so keywords print without ':' (SBCL: (princ :kw) => KW).
+                if (prin1 && s.IsKeyword) sb.Append(':');
                 sb.Append(s.Name);
                 break;
             case string str:
-                sb.Append(str);
+                if (prin1) sb.Append('"').Append(str.Replace("\\", "\\\\").Replace("\"", "\\\"")).Append('"');
+                else sb.Append(str);
                 break;
             case float f:
                 sb.Append(FormatFloat(f, false));
