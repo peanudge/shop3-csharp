@@ -22,6 +22,8 @@ static class FixtureFunctions
             case "axiom-else-bug": // its (eval error ...) branches are never reached by the problems used
             case "umt-domain":
             case "umt2":
+            case "logistic-15" or "logistic-20" or "logistic-25" or "logistic-30" or "logistic-35"
+                or "logistic-40" or "logistic-45" or "logistic-50" or "logistic-55" or "logistic-60":
             case "test-plan-tree":
             case "tree-binding-problems":
             case "tree-quirks":
