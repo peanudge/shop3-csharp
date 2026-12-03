@@ -12,6 +12,14 @@ Use the scripts; they encode macOS-specific workarounds. Details and gotchas: `d
 
 To check C# behavior against the oracle, write the domain + problem as a `.lisp` file using `defdomain`/`defproblem`/`find-plans` (see `shop3/examples/toy/`) and compare plans, costs, and expansion counts.
 
+## Architecture decisions (ADR)
+
+Decisions live in `docs/adr/` as binding constraints.
+
+- Before designing or changing C# code, read the ADRs in `docs/adr/README.md`'s list marked `APPROVED` and follow their **Constraint** sections. Skip `DEPRECATED` and `SUPERSEDED` ones; treat `PROPOSED` as context only.
+- When the user makes a design decision, record it: copy `docs/adr/TEMPLATE.md`, write the Constraint in the imperative, add code references, and add a row to the list. Authoring rules: `docs/adr/README.md`.
+- To change a decision, write a new ADR and mark the old one `SUPERSEDED by ADR-NNN`.
+
 ## Upstream code
 
 Treat `shop3/` and `jenkins/` as upstream: leave them unmodified unless the user asks. Our additions live in `scripts/`, `docs/`, and the C# project.
