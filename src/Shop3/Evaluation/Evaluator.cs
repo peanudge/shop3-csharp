@@ -395,6 +395,9 @@ public sealed class Evaluator(FunctionRegistry functions)
         throw new ShopEvaluationException("FORMAT: unsupported destination");
     }
 
+    /// <summary>Formats a control string with the supported directives (~A ~S ~D ~% ~~), as FORMAT NIL does.</summary>
+    public static string FormatControl(string control, params object[] args) => FormatString(control, args);
+
     static string FormatString(string fmt, object[] args)
     {
         var sb = new StringBuilder();

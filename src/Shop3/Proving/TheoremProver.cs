@@ -8,8 +8,9 @@ using Shop3.Unification;
 namespace Shop3.Proving;
 
 /// <summary>
-/// Port of the SHOP3 theorem prover core (shop3/theorem-prover/theorem-prover.lisp): atoms against the state,
-/// axioms with branch cuts, and the connectives AND, OR, NOT, IMPLY. As in the Lisp, no binding environment is
+/// Port of the SHOP3 theorem prover (shop3/theorem-prover/theorem-prover.lisp): atoms against the state, axioms
+/// with branch cuts, the connectives AND, OR, NOT, IMPLY, FORALL/SHOP-FORALL, EXISTS, SETOF, BAGOF, ASSIGN,
+/// ASSIGN*, CALL, EVAL, ENFORCE, :EXTERNAL, and the query prefixes :FIRST, :SORT-BY, :RANDOM. As in the Lisp, no binding environment is
 /// threaded through the search: the remaining goals and the list of query-variable values are substituted with
 /// each new unifier, and every unification is against EMPTY bindings. Answer order reproduces the Lisp
 /// <c>shop-union</c> call sites exactly. Not thread-safe (the cut-handler stack is per instance).
@@ -18,17 +19,17 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
 {
     static readonly Symbol And = Symbol.Intern("AND"), Or = Symbol.Intern("OR"), Not = Symbol.Intern("NOT"),
         Imply = Symbol.Intern("IMPLY"), Cut = Symbol.Intern("%CUT%"), Forall = Symbol.Intern("FORALL"),
+        ShopForall = Symbol.Intern("SHOP-FORALL"), Exists = Symbol.Intern("EXISTS"), Setof = Symbol.Intern("SETOF"),
+        Bagof = Symbol.Intern("BAGOF"), Assign = Symbol.Intern("ASSIGN"), AssignStar = Symbol.Intern("ASSIGN*"),
+        Call = Symbol.Intern("CALL"), EvalOp = Symbol.Intern("EVAL"), Enforce = Symbol.Intern("ENFORCE"),
+        External = Symbol.Keyword("EXTERNAL"), LessThan = Symbol.Intern("<"),
         First = Symbol.Keyword("FIRST"), SortBy = Symbol.Keyword("SORT-BY"), Random = Symbol.Keyword("RANDOM");
 
-    /// <summary>Logical keywords that Task 10 implements; dispatch lands here until then.</summary>
-    static readonly HashSet<Symbol> NotYetImplemented =
-    [
-        Symbol.Intern("EVAL"), Symbol.Intern("CALL"), Symbol.Intern("ASSIGN*"), Symbol.Intern("ASSIGN"),
-        Forall, Symbol.Intern("SHOP-FORALL"), Symbol.Intern("EXISTS"), Symbol.Intern("SETOF"),
-        Symbol.Intern("BAGOF"), Symbol.Keyword("EXTERNAL"), Symbol.Intern("ENFORCE"),
-    ];
+    /// <summary>Seed of <see cref="RandomSource"/> until PlanOptions.RandomSeed supplies one.</summary>
+    public const int DefaultRandomSeed = 0;
 
-    static readonly List<object> NoAnswers = [];
+    // Shared failure result: an empty array, so no caller can add to it.
+    static readonly IReadOnlyList<object> NoAnswers = Array.Empty<object>();
 
     // Dynamically active cut-commit handlers (handler-bind in do-conjunct-from-axiom), innermost last.
     readonly List<StrongBox<bool>> cutHandlers = [];
@@ -40,6 +41,9 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
     /// <summary>Number of REAL-SEEK-SATISFIERS calls (the Lisp *inferences*). Diagnostic only.</summary>
     public int Inferences { get; private set; }
 
+    /// <summary>Generator for <c>:random</c> queries (the Lisp <c>*random-state*</c>).</summary>
+    public Random RandomSource { get; set; } = new(DefaultRandomSeed);
+
     /// <summary>
     /// FIND-SATISFIERS. <paramref name="goal"/> is substituted with <paramref name="initial"/> first (what the Lisp
     /// callers do before calling); each answer binds every variable of the substituted goal, in order of first
@@ -49,26 +53,69 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
     public IReadOnlyList<Bindings> FindSatisfiers(object goal, MixedState state, Bindings initial, bool justOne) =>
         FindSatisfiersCore(initial.IsEmpty ? goal : Unifier.Substitute(goal, initial), state, justOne);
 
-    // theorem-prover.lisp:139-211
+    // FIND-SATISFIERS (:139-211), including the :FIRST, :SORT-BY and :RANDOM query prefixes.
     List<Bindings> FindSatisfiersCore(object goals, MixedState state, bool justOne)
     {
         var head = Car(goals);
-        if (ReferenceEquals(head, First) || ReferenceEquals(head, SortBy) || ReferenceEquals(head, Random))
-            throw new NotImplementedException($"{SExprPrinter.Print(head)} goals are not implemented yet (Task 10): {SExprPrinter.Prin1(goals)}");
-        var variables = ExtractVariables(goals);
-        var answers = Seek(goals, state, ListOf(variables), justOne);
-        var result = new List<Bindings>(answers.Count);
+        bool sortBy = ReferenceEquals(head, SortBy);
+        object sought =
+            ReferenceEquals(head, First) ? Cdr(goals)
+            : sortBy ? Nth(goals, Lisp.Length(goals) == 3 ? 2 : 3)
+            : ReferenceEquals(head, Random) ? Nth(goals, 1)
+            : goals;
+        var variables = ExtractVariables(sought);
+        var answers = Seek(sought, state, ListOf(variables), ReferenceEquals(head, First) || justOne);
+        var satisfiers = new List<Bindings>(answers.Count);
         foreach (var values in answers)
-            result.Add(MakeBindingList(variables, values));
-        return result;
+            satisfiers.Add(MakeBindingList(variables, values));
+        if (sortBy) return SortSatisfiers(goals, satisfiers);
+        if (ReferenceEquals(head, Random))
+            // (random n) is evaluated before the (> n 0) test; SBCL nonetheless returns NIL for no satisfiers
+            // (oracle random-empty), so the empty case just returns the empty list.
+            return satisfiers.Count > 0 ? [satisfiers[RandomSource.Next(satisfiers.Count)]] : satisfiers;
+        return satisfiers;
+    }
+
+    // :SORT-BY (:176-183): (sort satisfiers pred :key (eval (apply-substitution key sat))), pred #'< by default or
+    // the evaluated third element. SBCL's SORT on a list is a stable merge sort, so ties keep the answer order.
+    // Each key is evaluated once up front (the Lisp evaluates it per comparison; keys are pure Lisp expressions).
+    List<Bindings> SortSatisfiers(object goals, List<Bindings> satisfiers)
+    {
+        object keyExpr = Nth(goals, 1);
+        object predicate = Lisp.Length(goals) == 3 ? LessThan : Evaluator.Eval(Nth(goals, 2));
+        var items = satisfiers.Select(sat => (Sat: sat, Key: Evaluator.Eval(Unifier.Substitute(keyExpr, sat)))).ToArray();
+        bool Less((Bindings Sat, object Key) a, (Bindings Sat, object Key) b) =>
+            !Lisp.IsNil(Evaluator.Funcall(predicate, a.Key, b.Key));
+        StableMergeSort(items, Less);
+        return [.. items.Select(i => i.Sat)];
+    }
+
+    // Stable merge sort with a strict "less" predicate: an element of the right run goes first only when it is
+    // strictly less than the current left element, as in SBCL's STABLE-SORT-LIST merge.
+    static void StableMergeSort<T>(T[] items, Func<T, T, bool> less)
+    {
+        if (items.Length < 2) return;
+        var buffer = new T[items.Length];
+        for (int width = 1; width < items.Length; width *= 2)
+        {
+            for (int lo = 0; lo < items.Length; lo += 2 * width)
+            {
+                int mid = Math.Min(lo + width, items.Length), hi = Math.Min(lo + 2 * width, items.Length);
+                int i = lo, j = mid, k = lo;
+                while (i < mid && j < hi) buffer[k++] = less(items[j], items[i]) ? items[j++] : items[i++];
+                while (i < mid) buffer[k++] = items[i++];
+                while (j < hi) buffer[k++] = items[j++];
+            }
+            Array.Copy(buffer, items, items.Length);
+        }
     }
 
     // SEEK-SATISFIERS macro (:69-91)
-    List<object> Seek(object goals, MixedState state, object varVals, bool just1) =>
+    IReadOnlyList<object> Seek(object goals, MixedState state, object varVals, bool just1) =>
         Lisp.IsNil(goals) ? [varVals] : RealSeek(goals, state, varVals, just1);
 
     // REAL-SEEK-SATISFIERS (:234-264)
-    List<object> RealSeek(object goals, MixedState state, object varVals, bool just1)
+    IReadOnlyList<object> RealSeek(object goals, MixedState state, object varVals, bool just1)
     {
         Inferences++;
         object goal1 = goals, remaining = Symbol.Nil;
@@ -83,7 +130,7 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
     }
 
     // REAL-SEEK-SATISFIERS-FOR methods (:358-470)
-    List<object> Dispatch(object goal, object other, MixedState state, object varVals, bool just1)
+    IReadOnlyList<object> Dispatch(object goal, object other, MixedState state, object varVals, bool just1)
     {
         if (Car(goal) is Symbol s)
         {
@@ -97,14 +144,23 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
             if (ReferenceEquals(s, Or)) return SatisfiersForOr(Cdr(goal), other, state, varVals, just1);
             if (ReferenceEquals(s, Imply)) return SatisfiersForImply(Cdr(goal), other, state, varVals, just1);
             if (ReferenceEquals(s, Cut)) return SatisfiersForCut(other, state, varVals, just1);
-            if (NotYetImplemented.Contains(s))
-                throw new NotImplementedException($"Logical connective {SExprPrinter.Print(s)} is not implemented yet (Task 10): {SExprPrinter.Prin1(goal)}");
+            if (ReferenceEquals(s, EvalOp)) return SatisfiersForEval(Cdr(goal), other, state, varVals, just1);
+            if (ReferenceEquals(s, Call)) return SatisfiersForCall(Cdr(goal), other, state, varVals, just1);
+            if (ReferenceEquals(s, AssignStar)) return SatisfiersForAssignStar(Cdr(goal), other, state, varVals, just1);
+            if (ReferenceEquals(s, Assign)) return SatisfiersForAssign(Cdr(goal), other, state, varVals, just1);
+            if (ReferenceEquals(s, Forall) || ReferenceEquals(s, ShopForall))
+                return SatisfiersForForall(Cdr(goal), other, state, varVals, just1);
+            if (ReferenceEquals(s, Exists)) return SatisfiersForExists(Cdr(goal), other, state, varVals, just1);
+            if (ReferenceEquals(s, Setof)) return SetofBagofHelper(true, Cdr(goal), other, state, varVals, just1);
+            if (ReferenceEquals(s, Bagof)) return SetofBagofHelper(false, Cdr(goal), other, state, varVals, just1);
+            if (ReferenceEquals(s, External)) return SatisfiersForExternal(Cdr(goal), other, state, varVals, just1);
+            if (ReferenceEquals(s, Enforce)) return SatisfiersForEnforce(Cdr(goal), other, state, varVals, just1);
         }
         return DoConjunct(goal, other, state, varVals, just1);
     }
 
     // INCORPORATE-UNIFIERS (:475-501), non-dependency branch
-    List<object> IncorporateUnifiers(List<Bindings> unifiers, object remaining, bool justOne, MixedState state, object varVals)
+    IReadOnlyList<object> IncorporateUnifiers(List<Bindings> unifiers, object remaining, bool justOne, MixedState state, object varVals)
     {
         var answers = NoAnswers;
         foreach (var unifier in unifiers)
@@ -120,14 +176,86 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
     }
 
     // STANDARD-SATISFIERS-FOR-NOT (:505-530)
-    List<object> SatisfiersForNot(object arguments, object other, MixedState state, object varVals, bool just1)
+    IReadOnlyList<object> SatisfiersForNot(object arguments, object other, MixedState state, object varVals, bool just1)
     {
         if (Seek(arguments, state, Symbol.Nil, true).Count > 0) return NoAnswers;
         return Seek(other, state, varVals, just1);
     }
 
+    // STANDARD-SATISFIERS-FOR-EVAL (:538-544)
+    IReadOnlyList<object> SatisfiersForEval(object arguments, object other, MixedState state, object varVals, bool just1)
+    {
+        if (Lisp.Length(arguments) != 1) // (assert (= (length arguments) 1))
+            throw new TheoremProverException($"Ill-formed EVAL expression: {SExprPrinter.Prin1(new Cons(EvalOp, arguments))}");
+        return IsTrue(Evaluator.Eval(Car(arguments))) ? Seek(other, state, varVals, just1) : NoAnswers;
+    }
+
+    // STANDARD-SATISFIERS-FOR-CALL (:546-551): (eval arguments), i.e. the goal's tail is the function form.
+    IReadOnlyList<object> SatisfiersForCall(object arguments, object other, MixedState state, object varVals, bool just1) =>
+        IsTrue(Evaluator.Eval(arguments)) ? Seek(other, state, varVals, just1) : NoAnswers;
+
+    // STANDARD-SATISFIERS-FOR-ASSIGN* (:554-583)
+    IReadOnlyList<object> SatisfiersForAssignStar(object arguments, object other, MixedState state, object varVals, bool just1)
+    {
+        var variable = Car(arguments);
+        var values = Evaluator.Eval(Car(Cdr(arguments)));
+        IReadOnlyList<object> resultingAnswers = NoAnswers;
+        // NEW-ANSWERS is an ITER WITH variable: it keeps its value across iterations whose WHEN test fails.
+        IReadOnlyList<object> newAnswers = NoAnswers;
+        foreach (var ans in Lisp.Iterate(values))
+        {
+            if (variable is Symbol { IsVariable: true } v)
+            {
+                var binding = Bindings.Empty.Bind(v, ans);
+                newAnswers = Seek(Unifier.Substitute(other, binding), state, Unifier.Substitute(varVals, binding), just1);
+            }
+            else if (Lisp.EqualP(variable, ans)) // a binding of a non-variable substitutes nothing
+                newAnswers = Seek(other, state, varVals, just1);
+            if (newAnswers.Count > 0)
+            {
+                if (just1) return newAnswers;
+                // theorem-prover.lisp:582 (answer-set-union new-answers resulting-answers ...) -> :951
+                resultingAnswers = ShopUnion.Union(newAnswers, resultingAnswers, Lisp.Equal);
+            }
+        }
+        return resultingAnswers;
+    }
+
+    // STANDARD-SATISFIERS-FOR-ASSIGN (:585-612): bind an unbound variable; a bound one is compared with EQUALP.
+    IReadOnlyList<object> SatisfiersForAssign(object arguments, object other, MixedState state, object varVals, bool just1)
+    {
+        var variable = Car(arguments);
+        var ans = Evaluator.Eval(Car(Cdr(arguments)));
+        if (variable is Symbol { IsVariable: true } v)
+        {
+            var binding = Bindings.Empty.Bind(v, ans);
+            return Seek(Unifier.Substitute(other, binding), state, Unifier.Substitute(varVals, binding), just1);
+        }
+        return Lisp.EqualP(variable, ans) ? Seek(other, state, varVals, just1) : NoAnswers;
+    }
+
+    // STANDARD-SATISFIERS-FOR-ENFORCE (:614-622)
+    IReadOnlyList<object> SatisfiersForEnforce(object arguments, object other, MixedState state, object varVals, bool just1)
+    {
+        var clause = Car(arguments);
+        var newAnswers = FindSatisfiersCore(Lisp.List(clause), state, just1);
+        if (newAnswers.Count == 0) throw EnforceError(clause, Cdr(arguments));
+        return IncorporateUnifiers(newAnswers, other, just1, state, varVals);
+    }
+
+    // (apply #'error error-args): the arguments are the goal's, substituted but not evaluated. A format control
+    // string gives the formatted message; other designators (condition types) are not supported.
+    static ShopEvaluationException EnforceError(object clause, object errorArgs)
+    {
+        var args = Lisp.Iterate(errorArgs).ToArray();
+        if (args.Length > 0 && args[0] is string control)
+            return new ShopEvaluationException(Evaluator.FormatControl(control, args[1..]));
+        return new ShopEvaluationException(
+            $"ENFORCE failed: no satisfier for {SExprPrinter.Prin1(clause)}" + (args.Length > 0 ? $" {SExprPrinter.Prin1(errorArgs)}" : ""));
+    }
+
     // STANDARD-SATISFIERS-FOR-IMPLY (:628-639)
-    List<object> SatisfiersForImply(object arguments, object other, MixedState state, object varVals, bool just1)
+    IReadOnlyList<object> SatisfiersForImply(object arguments, object other, MixedState state, object varVals, bool just1)
     {
         if (Lisp.Length(arguments) != 2)
             throw new TheoremProverException($"Ill-formed IMPLY expression: {SExprPrinter.Prin1(new Cons(Imply, arguments))}");
@@ -140,9 +268,9 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
     }
 
     // STANDARD-SATISFIERS-FOR-OR (:641-675), non-dependency branch
-    List<object> SatisfiersForOr(object arguments, object other, MixedState state, object varVals, bool just1)
+    IReadOnlyList<object> SatisfiersForOr(object arguments, object other, MixedState state, object varVals, bool just1)
     {
-        var answers = NoAnswers;
+        IReadOnlyList<object> answers = NoAnswers;
         foreach (var arg in Lisp.Iterate(arguments))
         {
             var mgu1 = FindSatisfiersCore(arg, state, false);
@@ -160,13 +288,69 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
         return answers;
     }
 
+    // STANDARD-SATISFIERS-FOR-FORALL (:693-726): every answer to the bounds must satisfy the conditions; nothing
+    // is exported.
+    IReadOnlyList<object> SatisfiersForForall(object arguments, object other, MixedState state, object varVals, bool just1)
+    {
+        var bounds = Nth(arguments, 1);
+        var conditions = Nth(arguments, 2);
+        foreach (var m2 in FindSatisfiersCore(bounds, state, false))
+            if (Seek(Unifier.Substitute(conditions, m2), state, varVals, true).Count == 0)
+                return NoAnswers;
+        return Seek(other, state, varVals, just1);
+    }
+
+    // STANDARD-SATISFIERS-FOR-EXISTS (:728-747): some answer to the bounds satisfies the conditions; nothing is
+    // exported.
+    IReadOnlyList<object> SatisfiersForExists(object arguments, object other, MixedState state, object varVals, bool just1)
+    {
+        var bounds = Nth(arguments, 1);
+        var conditions = Nth(arguments, 2);
+        foreach (var m2 in FindSatisfiersCore(bounds, state, false))
+            if (Seek(Unifier.Substitute(conditions, m2), state, varVals, true).Count > 0)
+                return Seek(other, state, varVals, just1);
+        return NoAnswers;
+    }
+
+    // SETOF-BAGOF-HELPER (:765-789): (setof|bagof term bounds outvar). SETOF drops EQUAL duplicates keeping the
+    // first occurrence (PUSHNEW then NREVERSE); BAGOF keeps every value. No answers to the bounds: failure.
+    IReadOnlyList<object> SetofBagofHelper(bool setof, object arguments, object other, MixedState state, object varVals, bool just1)
+    {
+        if (Lisp.Length(arguments) != 3)
+            throw new TheoremProverException($"Ill-formed {(setof ? "SETOF" : "BAGOF")} expression: {SExprPrinter.Prin1(new Cons(setof ? Setof : Bagof, arguments))}");
+        var term = Nth(arguments, 0);
+        var bounds = Nth(arguments, 1);
+        var outvar = Nth(arguments, 2);
+        var rawResults = FindSatisfiersCore(Lisp.List(bounds), state, false);
+        if (rawResults.Count == 0) return NoAnswers;
+        var collected = new List<object>(rawResults.Count);
+        foreach (var bindingList in rawResults)
+        {
+            var val = Unifier.Substitute(term, bindingList);
+            if (!setof || !collected.Any(prev => Lisp.Equal(val, prev))) collected.Add(val);
+        }
+        var list = Lisp.List([.. collected]);
+        if (outvar is not Symbol { IsVariable: true } v) // a binding of a non-variable substitutes nothing
+            return Seek(other, state, varVals, just1);
+        var binding = Bindings.Empty.Bind(v, list);
+        return Seek(Unifier.Substitute(other, binding), state, Unifier.Substitute(varVals, binding), just1);
+    }
+
+    // STANDARD-SATISFIERS-FOR-EXTERNAL (:791-800). The port has no external query source (*external-access*
+    // is never set), so this is always the fallback: FIND-SATISFIERS on the arguments.
+    IReadOnlyList<object> SatisfiersForExternal(object arguments, object other, MixedState state, object varVals, bool just1)
+    {
+        var newUnifiers = FindSatisfiersCore(arguments, state, false);
+        return newUnifiers.Count > 0 ? IncorporateUnifiers(newUnifiers, other, just1, state, varVals) : NoAnswers;
+    }
+
     // STANDARD-SATISFIERS-FOR-AND (:802-807)
-    List<object> SatisfiersForAnd(object arguments, object other, MixedState state, object varVals, bool just1) =>
+    IReadOnlyList<object> SatisfiersForAnd(object arguments, object other, MixedState state, object varVals, bool just1) =>
         IncorporateUnifiers(FindSatisfiersCore(arguments, state, false), other, just1, state, varVals);
 
     // %CUT% (:455-467): signal CUT-COMMIT; the innermost dynamically active handler marks its axiom committed and
     // continues. With no handler the signal returns NIL, so RESTART-CASE returns NIL: no answers.
-    List<object> SatisfiersForCut(object other, MixedState state, object varVals, bool just1)
+    IReadOnlyList<object> SatisfiersForCut(object other, MixedState state, object varVals, bool just1)
     {
         if (cutHandlers.Count == 0) return NoAnswers;
         cutHandlers[^1].Value = true;
@@ -174,7 +358,7 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
     }
 
     // DO-CONJUNCT (:833-867)
-    List<object> DoConjunct(object goal1, object remaining, MixedState state, object varVals, bool just1)
+    IReadOnlyList<object> DoConjunct(object goal1, object remaining, MixedState state, object varVals, bool just1)
     {
         var (answers, foundMatch) = DoConjunctFromAtoms(goal1, remaining, state, varVals, just1);
         if (answers.Count > 0 && just1) return answers;
@@ -186,9 +370,9 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
     }
 
     // DO-CONJUNCT-FROM-ATOMS (:873-905)
-    (List<object>, bool) DoConjunctFromAtoms(object goal1, object remaining, MixedState state, object varVals, bool just1)
+    (IReadOnlyList<object>, bool) DoConjunctFromAtoms(object goal1, object remaining, MixedState state, object varVals, bool just1)
     {
-        var answers = NoAnswers;
+        IReadOnlyList<object> answers = NoAnswers;
         bool foundMatch = false;
         foreach (var r in state.Candidates(goal1))
         {
@@ -199,7 +383,7 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
             if (newAnswers.Count > 0)
             {
                 if (just1) return (newAnswers, foundMatch);
-                // theorem-prover.lisp:901 (answer-set-union new-answers answers ...) -> :951
+                // theorem-prover.lisp:902 (answer-set-union new-answers answers ...) -> :951
                 answers = ShopUnion.Union(newAnswers, answers, Lisp.Equal);
             }
         }
@@ -207,9 +391,9 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
     }
 
     // DO-CONJUNCT-FROM-AXIOMS (:911-930)
-    (List<object>, bool) DoConjunctFromAxioms(object goal1, object remaining, MixedState state, object varVals, bool just1)
+    (IReadOnlyList<object>, bool) DoConjunctFromAxioms(object goal1, object remaining, MixedState state, object varVals, bool just1)
     {
-        var answers = NoAnswers;
+        IReadOnlyList<object> answers = NoAnswers;
         bool foundMatch = false;
         if (Car(goal1) is not Symbol predicate) return (answers, foundMatch);
         foreach (var axiom in Domain.AxiomsFor(predicate))
@@ -217,14 +401,14 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
             var (axiomAnswers, axiomFoundMatch) = DoConjunctFromAxiom(axiom, goal1, remaining, state, varVals, just1);
             if (just1 && axiomAnswers.Count > 0) return (axiomAnswers, axiomFoundMatch);
             foundMatch = foundMatch || axiomFoundMatch;
-            // theorem-prover.lisp:923 (answer-set-union axiom-answers answers ...) -> :951
+            // theorem-prover.lisp:924 (answer-set-union axiom-answers answers ...) -> :951
             answers = ShopUnion.Union(axiomAnswers, answers, Lisp.Equal);
         }
         return (answers, foundMatch);
     }
 
     // DO-CONJUNCT-FROM-AXIOM (:958-1020)
-    (List<object>, bool) DoConjunctFromAxiom(AxiomDef axiom, object goal1, object remaining, MixedState state, object varVals, bool just1)
+    (IReadOnlyList<object>, bool) DoConjunctFromAxiom(AxiomDef axiom, object goal1, object remaining, MixedState state, object varVals, bool just1)
     {
         // STANDARDIZE the whole axiom, so head and every branch share one fresh-variable map.
         var parts = new List<object>(axiom.Branches.Count + 1) { axiom.Head };
@@ -245,7 +429,7 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
             }
             // (append (list ax-branch) '((%cut%)) remaining)
             var goals = Unifier.Substitute(new Cons(axBranch, new Cons(Lisp.List(Cut), remaining)), mgu1);
-            List<object> newAnswers;
+            IReadOnlyList<object> newAnswers;
             cutHandlers.Add(committed);
             try
             {
@@ -290,6 +474,14 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
     };
 
     static object ListOf(List<Symbol> items) => Lisp.List([.. items]);
+
+    static bool IsTrue(object x) => !Lisp.IsNil(x);
+
+    static object Nth(object list, int n)
+    {
+        for (; n > 0; n--) list = Cdr(list);
+        return Car(list);
+    }
 
     static bool IsListP(object x) => x is Cons || Lisp.IsNil(x);
 

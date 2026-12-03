@@ -38,7 +38,7 @@ public class TheoremProverTests
 
     [Fact] public void Atom_AllAnswers_InStateOrder()
     {
-        // Candidates come back most-recent-first (C B A); each new answer is unioned in front (theorem-prover.lisp:901).
+        // Candidates come back most-recent-first (C B A); each new answer is unioned in front (theorem-prover.lisp:902).
         Assert.Equal("(((?X . A)) ((?X . B)) ((?X . C)))", Solve(Empty, "((p a) (p b) (p c))", "(p ?x)"));
         Assert.Equal("(((?X . A)) ((?X . B)) ((?X . C)))", Solve(Empty, "((p a) (p b) (p c))", "((p ?x))"));
     }
@@ -127,7 +127,7 @@ public class TheoremProverTests
 
     [Fact] public void Axiom_MultipleDefinitions_UnionedLaterFirst()
     {
-        // g1 gives (A B), g2 gives (B C); do-conjunct-from-axioms unions the later axiom's answers first (:923).
+        // g1 gives (A B), g2 gives (B C); do-conjunct-from-axioms unions the later axiom's answers first (:924).
         Assert.Equal("(((?X . B)) ((?X . C)) ((?X . A)))", Solve(Multi, "((p a) (p b) (q b) (q c))", "(g ?x)"));
     }
 
@@ -161,18 +161,6 @@ public class TheoremProverTests
         p.FindSatisfiers(R("(p ?x)"), State("((p a))"), Bindings.Empty, false);
         Assert.True(p.Inferences > 0);
     }
-
-    [Theory]
-    [InlineData("(forall (?x) ((p ?x)) ((p ?x)))")]
-    [InlineData("(exists (?x) ((p ?x)) ((p ?x)))")]
-    [InlineData("(setof ?x (p ?x) ?l)")]
-    [InlineData("(assign ?x 1)")]
-    [InlineData("(call + 1 2)")]
-    [InlineData("(eval t)")]
-    [InlineData("(:first (p ?x))")]
-    [InlineData("(:sort-by ?x (p ?x))")]
-    public void Task10Forms_NotYetImplemented(string goal) =>
-        Assert.Throws<NotImplementedException>(() => Solve(Empty, "((p a))", goal));
 
     [Fact] public void ShopUnion_AThenNewMembersOfB()
     {
