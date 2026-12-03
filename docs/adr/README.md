@@ -35,4 +35,4 @@
 
 | ADR | 제목 | 상태 |
 |---|---|---|
-| — | (아직 없음) | — |
+| [ADR-001](ADR-001-lisp-shop3-as-oracle.md) | 원본 Lisp SHOP3를 정답 확인용(oracle)으로 사용 | APPROVED |
