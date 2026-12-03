@@ -3,7 +3,7 @@
 설계 문서 §10의 평가 기준 세 가지를 마일스톤마다 갱신한다.
 
 - 상태 값: `미구현` / `구현됨`(C# 단위 테스트 통과) / `원본 비교 통과`(oracle fixture 통과)
-- 마지막 갱신: M2 (2026-12-03) — 커밋 `ebd8d1e`, 단위 테스트 226개 통과
+- 마지막 갱신: M3 (2026-12-03) — 커밋 `03cd9bc`, 단위 테스트 277개 통과
 
 ## 1. 원본 기능 충실도
 
@@ -38,13 +38,13 @@
 
 | 기능 | 원본 위치 | 상태 | 테스트 |
 |---|---|---|---|
-| 원자 질의, `and`, `or`, `not`, `imply` | `theorem-prover.lisp:367-641, 833` | 미구현 | |
-| 공리 평가 (분기 cut, 여러 정의 합집합) | `theorem-prover.lisp:958-1020` | 미구현 | |
-| `forall`, `exists` | `:693, :728` | 미구현 | |
-| `setof`, `bagof` | `:765` | 미구현 | |
-| `assign`, `assign*`, `call`, `eval`, `enforce` | `:538-614` | 미구현 | |
-| `:first`, `:sort-by`, `:random` | `:176-182` | 미구현 | |
-| `:external` (일반 증명으로 대체) | `:791` | 미구현 | |
+| 원자 질의, `and`, `or`, `not`, `imply` | `theorem-prover.lisp:367-641, 833` | 구현됨 (SBCL 결과로 고정) | `TheoremProverTests` |
+| 공리 평가 (분기 cut, 여러 정의 합집합) | `theorem-prover.lisp:958-1020` | 구현됨 (중첩 cut의 원본 동작까지 재현) | `TheoremProverTests.Axiom_*` |
+| `forall`, `exists` | `:693, :728` | 구현됨 | `TheoremProverFormsTests` |
+| `setof`, `bagof` | `:765` | 구현됨 | `TheoremProverFormsTests` |
+| `assign`, `assign*`, `call`, `eval`, `enforce` | `:538-614` | 구현됨 | `TheoremProverFormsTests` |
+| `:first`, `:sort-by`, `:random` | `:176-182` | 구현됨 (`:random`은 고정 시드, Task 15에서 옵션화) | `TheoremProverFormsTests` |
+| `:external` (일반 증명으로 대체) | `:791` | 구현됨 | `TheoremProverFormsTests` |
 
 ### 5.3 탐색 옵션
 
@@ -62,8 +62,8 @@
 
 | 기능 | 원본 위치 | 상태 | 테스트 |
 |---|---|---|---|
-| `shop-union` 순서 | `unify.lisp:130` 및 호출부 | 미구현 | |
-| `:mixed` 상태 순서·되돌리기 | `state-utils.lisp:244`, `tagged-state.lisp:139` | 미구현 | |
+| `shop-union` 순서 | `unify.lisp:130` 및 호출부 | 구현됨 (증명기 호출부; 플래너 호출부는 Task 12) | `TheoremProverTests` |
+| `:mixed` 상태 순서·되돌리기 | `state-utils.lisp:244`, `tagged-state.lisp:139` | 구현됨 (equalp 중복 제거 포함) | `MixedStateTests` |
 | 메서드 분기 선택·만족자별 축약·중복 제거 | `task-reductions.lisp:262-372` | 미구현 | |
 | `force-immediate-reduction`, `:unordered` 분리 | `search.lisp:407-448` | 미구현 | |
 | 오퍼레이터 적용 순서, protection | `task-reductions.lisp:68-207`, `protections.lisp` | 미구현 | |
@@ -74,6 +74,14 @@
 | 기능 | 원본 위치 | 상태 | 테스트 |
 |---|---|---|---|
 | 계획 트리 (숲, 기본·복합 노드) | `planning-tree/` | 미구현 | |
+
+### 알려진 차이 (원본과 결과가 다를 수 있는 곳)
+
+| 차이 | 영향 | 처리 |
+|---|---|---|
+| 식 안의 값 없는 변수(`?x`)를 원본은 오류로, C#은 변수 자체로 평가 | 원본에서 계획이 나오는 도메인은 결과 같음. 잘못된 도메인만 C#에서 계속 진행 | 최종 리뷰에서 결정 |
+| 패키지를 붙여 쓴 `shop3:shop-forall`은 원본에서 forall 구문, C#은 일반 사실 | 사용자 도메인에서 거의 쓰지 않음. 붙이지 않은 `shop-forall`은 원본과 같음 | 최종 리뷰에서 ADR 여부 결정 |
+| 문자 비교 `equalp`가 대소문자 구분 (`#\a` ≠ `#\A`) | 문자 리터럴을 쓰는 도메인만 해당 | 최종 리뷰에서 수정 |
 
 ## 2. 결과 동일성
 
