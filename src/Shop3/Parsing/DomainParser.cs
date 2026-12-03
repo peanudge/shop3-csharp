@@ -127,6 +127,8 @@ public static class DomainParser
                 default: throw Fail(item, $"mal-formed operator {SExprPrinter.Prin1(item)} in process-operator");
             }
             ValidateLogical(pre);
+            ValidateLogical(del); // forall conditions in effect lists are logical expressions
+            ValidateLogical(add);
             ValidateCost(cost);
             var u = Unifier.UniquifyAnonymousVariables;
             Domain.AddOperator(opName, new OperatorDef(
@@ -162,6 +164,8 @@ public static class DomainParser
                 }
             }
             ValidateLogical(precond);
+            ValidateLogical(del);
+            ValidateLogical(add);
             ValidateCost(cost);
             var u = Unifier.UniquifyAnonymousVariables;
             precond = u(precond);
@@ -300,7 +304,7 @@ public static class DomainParser
         Symbol NameBranch(Symbol? label, Symbol methodId, int branchCounter, bool singleton, Cons item)
         {
             var name = label ?? (singleton ? methodId : Gensym($"{methodId.Name}{branchCounter}--"));
-            if (branchNames.Contains(name) && uniqueMethodNames != "WARN")
+            if (branchNames.Contains(name) && uniqueMethodNames == "T")
                 throw Fail(item, $"Method name {SExprPrinter.Prin1(name)} is not unique in the domain");
             branchNames.Add(name);
             return name;
@@ -384,18 +388,45 @@ public static class DomainParser
             foreach (var e in Lisp.Iterate(c)) ValidateLogical(e);
         }
 
-        /// <summary>Validates <c>call</c> forms inside a task net that will be evaluated (an explicit quote is not evaluated).</summary>
+        /// <summary>Validates the evaluated parts of a task net, according to how Lisp will evaluate it.</summary>
         void ValidateNet(object net)
         {
-            if (net is Cons { Car: Symbol { IsKeyword: false, Name: "QUOTE" } }) return;
-            ValidateCalls(net);
+            switch (TaskNet.EvaluationKind(net))
+            {
+                case TaskNetEvaluation.Quote:
+                    return; // never evaluated
+                case TaskNetEvaluation.Backquote:
+                    ValidateUnquotes(((Cons)net).Cdr is Cons { Car: var inner } ? inner : Symbol.Nil);
+                    return;
+                case TaskNetEvaluation.SimpleBackquote:
+                    ValidateCallAndEval(net);
+                    return;
+            }
         }
 
-        void ValidateCalls(object tree)
+        /// <summary>Only comma forms are evaluated in a backquote; a literal <c>call</c> without a comma is data.</summary>
+        void ValidateUnquotes(object tree)
+        {
+            if (tree is not Cons c) return;
+            if (c.Car is Symbol { IsKeyword: false, Name: "UNQUOTE" or "UNQUOTE-SPLICING" })
+            {
+                foreach (var a in Lisp.Iterate(c.Cdr)) validator.Validate(a, "unquote in task network");
+                return;
+            }
+            for (object t = c; t is Cons n; t = n.Cdr) ValidateUnquotes(n.Car);
+        }
+
+        /// <summary>Lisp <c>quotify</c> evaluates <c>call</c> and <c>eval</c> sub-forms.</summary>
+        void ValidateCallAndEval(object tree)
         {
             if (tree is not Cons c) return;
             if (c.Car is Symbol { IsKeyword: false, Name: "CALL" }) { validator.Validate(c, "call in task network"); return; }
-            for (object t = c; t is Cons n; t = n.Cdr) ValidateCalls(n.Car);
+            if (c.Car is Symbol { IsKeyword: false, Name: "EVAL" })
+            {
+                foreach (var a in Lisp.Iterate(c.Cdr)) validator.Validate(a, "eval in task network");
+                return;
+            }
+            for (object t = c; t is Cons n; t = n.Cdr) ValidateCallAndEval(n.Car);
         }
 
         // ---- process-pre / process-add-or-delete (input.lisp :237-293) ----

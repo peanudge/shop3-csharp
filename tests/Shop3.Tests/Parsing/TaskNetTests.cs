@@ -23,4 +23,14 @@ public class TaskNetTests
     [Fact] public void NeedsEvaluation_Backquote() => Assert.True(TaskNet.NeedsEvaluation(R("`((a))")));
     [Fact] public void NeedsEvaluation_Call() => Assert.True(TaskNet.NeedsEvaluation(R("((a) (call f ?x))")));
     [Fact] public void NeedsEvaluation_Plain() => Assert.False(TaskNet.NeedsEvaluation(R("((a) (b ?x))")));
+
+    [Fact] public void EvaluationKinds()
+    {
+        Assert.Equal(TaskNetEvaluation.Quote, TaskNet.EvaluationKind(R("(quote ((a)))")));
+        Assert.Equal(TaskNetEvaluation.Backquote, TaskNet.EvaluationKind(R("`((a ,?x))")));
+        Assert.Equal(TaskNetEvaluation.SimpleBackquote, TaskNet.EvaluationKind(R("((a) (call f ?x))")));
+        Assert.Equal(TaskNetEvaluation.SimpleBackquote, TaskNet.EvaluationKind(R("(simple-backquote (:task a))")));
+        Assert.Equal(TaskNetEvaluation.None, TaskNet.EvaluationKind(R("((a) (b))")));
+        Assert.Equal(TaskNetEvaluation.None, TaskNet.EvaluationKind(TaskNet.Normalize(R("((a) (b))"))));
+    }
 }

@@ -2,6 +2,19 @@ using Shop3.Syntax;
 
 namespace Shop3.Parsing;
 
+/// <summary>How a stored/raw task net must be treated when a method branch is expanded.</summary>
+public enum TaskNetEvaluation
+{
+    /// <summary>Plain data: use the normalized net as is.</summary>
+    None,
+    /// <summary>Explicit <c>(quote net)</c>: strip the quote only; never evaluate anything inside.</summary>
+    Quote,
+    /// <summary>Explicit <c>(backquote net)</c>: evaluate only the <c>UNQUOTE</c>/<c>UNQUOTE-SPLICING</c> arguments.</summary>
+    Backquote,
+    /// <summary>Net containing <c>call</c> (Lisp <c>simple-backquote</c>/<c>quotify</c>): evaluate the <c>call</c> and <c>eval</c> sub-forms, everything else is data.</summary>
+    SimpleBackquote,
+}
+
 /// <summary>Task-network normalization (input.lisp <c>process-task-list</c>, :633-645).</summary>
 public static class TaskNet
 {
@@ -25,13 +38,20 @@ public static class TaskNet
 
     static object ListOf(IEnumerable<object> items) => Lisp.List([.. items]);
 
-    /// <summary>True when the task list is an explicit quote/backquote form or contains a <c>call</c> (input.lisp :400-414).</summary>
-    public static bool NeedsEvaluation(object taskList)
+    /// <summary>Classifies a raw or stored task net (input.lisp :400-414).</summary>
+    public static TaskNetEvaluation EvaluationKind(object net)
     {
-        if (taskList is Cons { Car: Symbol { IsKeyword: false } s } && s.Name is "QUOTE" or "BACKQUOTE" or "SIMPLE-BACKQUOTE")
-            return true;
-        return SearchTree("CALL", taskList);
+        if (net is Cons { Car: Symbol { IsKeyword: false } s })
+            switch (s.Name)
+            {
+                case "QUOTE": return TaskNetEvaluation.Quote;
+                case "BACKQUOTE": return TaskNetEvaluation.Backquote;
+                case "SIMPLE-BACKQUOTE": return TaskNetEvaluation.SimpleBackquote;
+            }
+        return SearchTree("CALL", net) ? TaskNetEvaluation.SimpleBackquote : TaskNetEvaluation.None;
     }
+
+    public static bool NeedsEvaluation(object taskList) => EvaluationKind(taskList) != TaskNetEvaluation.None;
 
     /// <summary>input.lisp <c>search-tree</c>: is the (non-keyword) symbol found anywhere in the tree?</summary>
     internal static bool SearchTree(string symbolName, object tree)

@@ -192,8 +192,33 @@ public class DomainParserTests
     [Fact] public void UnknownItemKeyword_Throws() =>
         Assert.Throws<DomainParseException>(() => Parse("(defdomain d ((:wat (x))))"));
 
-    [Fact] public void DuplicateBranchLabelAcrossDomain_Throws() =>
-        Assert.Throws<DomainParseException>(() => Parse("(defdomain d ((:method (m) l () ((a))) (:method (n) l () ((b)))))"));
+    const string DupBody = " ((:method (m) l () ((a))) (:method (n) l () ((b)))))";
+
+    [Fact] public void DuplicateBranchLabel_AcceptedByDefault() => Assert.Single(Parse("(defdomain d" + DupBody).MethodsFor(S("M")));
+    [Fact] public void DuplicateBranchLabel_AcceptedWhenOptionNil() => Assert.Single(Parse("(defdomain (d :unique-method-names nil)" + DupBody).MethodsFor(S("N")));
+    [Fact] public void DuplicateBranchLabel_AcceptedWhenWarn() => Assert.Single(Parse("(defdomain (d :unique-method-names :warn)" + DupBody).MethodsFor(S("N")));
+    [Fact] public void DuplicateBranchLabel_ThrowsWhenOptionT() =>
+        Assert.Throws<DomainParseException>(() => Parse("(defdomain (d :unique-method-names t)" + DupBody));
+
+    static void Rejects(string text) =>
+        Assert.Throws<UnsupportedLispException>(() => DomainParser.Parse(R(text), new Evaluator(new FunctionRegistry())));
+
+    [Fact] public void Backquote_UnquoteValidated() =>
+        Rejects("(defdomain d ((:method (m ?x) () `((a ,(setf z 1))))))");
+    [Fact] public void Backquote_UnquoteSplicingValidated() =>
+        Rejects("(defdomain d ((:method (m ?x) () `((a) ,@(setf z 1)))))");
+    [Fact] public void Backquote_LiteralCallWithoutCommaNotValidated() =>
+        Assert.Single(Parse("(defdomain d ((:method (m ?x) () `((a) (call unknown-fn ?x)))))").MethodsFor(S("M")));
+    [Fact] public void SimpleBackquote_EvalFormValidated() =>
+        Rejects("(defdomain d ((:method (m ?x) () ((a) (call < ?x ?x) (eval (setf z 1))))))");
+    [Fact] public void SimpleBackquote_CallFormValidated() =>
+        Rejects("(defdomain d ((:method (m ?x) () ((a) (call unknown-fn ?x)))))");
+    [Fact] public void ForallConditionInAddListValidated() =>
+        Rejects("(defdomain d ((:operator (!a) () () ((forall (?y) ((p ?y) (eval (setf z 1))) ((q ?y)))))))");
+    [Fact] public void ForallConditionInDeleteListValidated() =>
+        Rejects("(defdomain d ((:operator (!a) () ((forall (?y) ((p ?y) (eval (setf z 1))) ((q ?y)))) ())))");
+    [Fact] public void ForallConditionInOpAddListValidated() =>
+        Rejects("(defdomain d ((:op (!a) :add ((forall (?y) ((p ?y) (eval (setf z 1))) ((q ?y)))))))");
 
     [Fact] public void ErrorsCarryFileAndLine()
     {
