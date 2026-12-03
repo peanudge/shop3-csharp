@@ -13,12 +13,21 @@ public sealed record PlanOptions
     /// <summary>The number when <c>:optimize-cost</c> is a number, else null.</summary>
     public object? CostBound { get; init; }
     public int PlanNumLimit { get; init; } = 1;
+    /// <summary>Wall-clock limit (the Lisp measures CPU time); on expiry the plans found so far are returned with <c>TimedOut</c>.</summary>
     public TimeSpan? TimeLimit { get; init; }
     public int? DepthCutoff { get; init; }
     public bool PlanTree { get; init; }
     public bool CollectState { get; init; }
     public bool Explanation { get; init; }
+    /// <summary>
+    /// Replaces the problem's tasks (<c>:tasks</c>). Used as given, as in the Lisp: pass a normalized net such as
+    /// <c>(:ordered (:task deliver letter office))</c> (see <see cref="Parsing.TaskNet.Normalize"/>). Null: the problem's.
+    /// </summary>
     public object? Tasks { get; init; }
+    /// <summary>
+    /// Seed of the generator behind <c>:which :random</c> and <c>(:random ...)</c> queries. Same seed, same plans; the
+    /// Lisp's random choices themselves cannot be reproduced.
+    /// </summary>
     public int RandomSeed { get; init; }
     /// <summary>0 = silent; &gt;= 1 writes a <c>Totals:</c> line to <see cref="Console.Out"/>.</summary>
     public int Verbose { get; init; }

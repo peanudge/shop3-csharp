@@ -1,0 +1,8 @@
+PLANS 3
+PLAN 1 COST 1.00
+  1: (!B1 3): 1.00
+PLAN 2 COST 1.00
+  1: (!B1 -2): 1.00
+PLAN 3 COST 1.00
+  1: (!B1 1): 1.00
+END

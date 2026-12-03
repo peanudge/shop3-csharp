@@ -112,6 +112,11 @@ public class LibraryLoadingTests
         var files = Directory.EnumerateFiles(root, "*.lisp", SearchOption.AllDirectories).ToList();
         Assert.NotEmpty(files);
         foreach (var f in files)
-            new Shop3Library().LoadFile(f);
+        {
+            var lib = new Shop3Library();
+            // sort.lisp names the Lisp helper TEST-COMPARE in a :sort-by; the loader checks that it exists.
+            lib.Functions.Register("test-compare", (Func<object, object, bool>)((_, _) => false));
+            lib.LoadFile(f);
+        }
     }
 }

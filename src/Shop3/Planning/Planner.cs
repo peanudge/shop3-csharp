@@ -13,32 +13,57 @@ public sealed class ShopPlanningException(string message) : Exception(message);
 
 /// <summary>
 /// The classic SHOP3 depth-first planner: port of SEEK-PLANS and its helpers (shop3/planning-engine/search.lisp) as
-/// driven by FIND-PLANS / FIND-PLANS-1 (shop3/shop3.lisp:93-311). One instance runs one search; not thread-safe.
-/// Implements <c>:which :first</c> with <c>:plan-num-limit</c>; other modes, cost optimization, protections, plan
-/// trees and collected states come in later tasks and are rejected with <see cref="NotSupportedException"/>.
+/// driven by FIND-PLANS / FIND-PLANS-1 / ID-SEARCH (shop3/shop3.lisp:93-360). One instance runs one search; not
+/// thread-safe. Implements every <see cref="Which"/> mode, <c>:optimize-cost</c> (T or a numeric bound),
+/// <c>:plan-num-limit</c>, <c>:depth-cutoff</c>, <c>:tasks</c>, a wall-clock time limit and cancellation. Protections,
+/// plan trees and collected states come in later tasks and are rejected with <see cref="NotSupportedException"/>.
 /// </summary>
+/// <remarks>
+/// Granularity of the limits: the time limit and the cancellation token are checked on entry to every SEEK-PLANS call
+/// (as the Lisp checks the time limit, search.lisp:93) and, inside the theorem prover, every
+/// <see cref="ProverCheckInterval"/> inferences, so one long precondition proof overruns by at most that many
+/// inferences. They are not checked inside a single unification, evaluation of a Lisp expression, or a C# function
+/// a domain calls.
+/// </remarks>
 public sealed class Planner
 {
     /// <summary>The search recurses a few frames per expansion, as the Lisp does; give it a deep stack.</summary>
     const int SearchStackBytes = 256 * 1024 * 1024;
 
+    /// <summary>The prover calls the limit check once per this many inferences (REAL-SEEK-SATISFIERS calls).</summary>
+    public const int ProverCheckInterval = 256;
+
     readonly Domain domain;
     readonly PlanOptions options;
     readonly CancellationToken ct;
     readonly TheoremProver prover;
-    readonly List<Plan> plansFound = [];
+    readonly Random random; // :which :random and (:random ...) queries; the Lisp *random-state* cannot be reproduced
+    readonly List<Plan> plansFound = []; // *plans-found*
     readonly Stopwatch clock = new();
     MixedState state = new([]);
     bool moreTasksP; // the Lisp special *more-tasks-p*: dynamically bound, so every binding is save/restore
     int expansions;
+    int? depthCutoff;     // *depth-cutoff*: set by :shallowest/:all-shallowest when a plan is found, and by ID-SEARCH
+    object? optimalCost;  // *optimal-cost*: null is NIL
+    bool haveOptimalPlan; // (not (eq *optimal-plan* 'fail))
+    int oldDepth = -1;    // *old-depth* (ID-SEARCH)
 
     public Planner(Domain domain, Evaluator evaluator, PlanOptions options, CancellationToken ct)
     {
         this.domain = domain;
         this.options = options;
         this.ct = ct;
-        prover = new TheoremProver(domain, evaluator);
+        depthCutoff = options.DepthCutoff;
+        random = new Random(options.RandomSeed);
+        prover = new TheoremProver(domain, evaluator)
+        {
+            RandomSource = random,
+            CheckInterval = ProverCheckInterval,
+            Check = CheckLimits,
+        };
     }
+
+    Which Which => options.Which;
 
     sealed class TimeExpired : Exception;
 
@@ -47,9 +72,6 @@ public sealed class Planner
 
     public PlanResult Run(Problem problem)
     {
-        if (options.Which != Which.First) throw new NotSupportedException($":which :{options.Which.ToString().ToUpperInvariant()} is not supported yet (planned: Task 15)");
-        if (options.OptimizeCost) throw new NotSupportedException(":optimize-cost is not supported yet (planned: Task 15)");
-        if (options.Tasks is not null) throw new NotSupportedException(":tasks is not supported yet (planned: Task 15)");
         if (options.PlanTree || options.CollectState || options.Explanation)
             throw new NotSupportedException(":plan-tree, :collect-state and :explanation are not supported yet (planned: Task 17)");
 
@@ -71,21 +93,26 @@ public sealed class Planner
         };
     }
 
-    /// <summary>FIND-PLANS-1 for <c>:first</c> (shop3.lisp:228-264). Returns true when the time limit stopped the search.</summary>
+    /// <summary>
+    /// FIND-PLANS-1 (shop3.lisp:228-311). Returns true when the time limit stopped the search. <c>:tasks</c> replaces
+    /// the problem's task network as given (shop3.lisp:206), so it must already be normalized, e.g.
+    /// <c>(:ordered (:task deliver letter office))</c>, as the Lisp requires (<see cref="Parsing.TaskNet.Normalize"/>).
+    /// </summary>
     bool Search(Problem problem)
     {
         clock.Start();
-        state = new MixedState(problem.State); // make-initial-state with (problem->state domain problem)
-        var tasks = problem.Tasks;
-        var topTasks = TaskReduction.GetTopTasks(tasks); // shop3.lisp:239
         try
         {
-            SeekPlans(tasks, topTasks, null, 0L, 0, null); // shop3.lisp:262 (seek-plans ... nil 0 0 which nil nil)
-            return false;
-        }
-        catch (TimeExpired)
-        {
-            return true; // catch-internal-time: keep the plans found so far
+            state = new MixedState(problem.State); // make-initial-state with (problem->state domain problem)
+            var tasks = options.Tasks ?? problem.Tasks;
+            var topTasks = TaskReduction.GetTopTasks(tasks); // shop3.lisp:239
+            bool timedOut = Which is Which.IdFirst or Which.IdAll
+                ? IdSearch(tasks, topTasks)
+                : CatchInternalTime(() => SeekPlans(tasks, topTasks, null, 0L, 0, null)); // :262 (seek-plans ... nil 0 0 which nil nil)
+            // :269 a numeric :optimize-cost bound drops every plan that costs more
+            if (options.OptimizeCost && options.CostBound is { } bound)
+                plansFound.RemoveAll(p => Numbers.Compare(p.Cost, bound) > 0);
+            return timedOut;
         }
         finally
         {
@@ -93,23 +120,104 @@ public sealed class Planner
         }
     }
 
-    /// <summary>The <c>when-done</c> macro (search.lisp:63) for <c>:first</c> without cost optimization.</summary>
-    bool Done => plansFound.Count > 0 && plansFound.Count >= options.PlanNumLimit;
+    /// <summary>catch-internal-time (decls.lisp:235): keep the plans found so far. True when the time limit fired.</summary>
+    static bool CatchInternalTime(Action body)
+    {
+        try
+        {
+            body();
+            return false;
+        }
+        catch (TimeExpired)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// ID-SEARCH (shop3.lisp:318-360) with depth-increment 1: SEEK-PLANS with <c>*depth-cutoff*</c> 0, 1, 2, ...
+    /// The user's <c>:depth-cutoff</c> is shadowed, and nothing is reset between iterations: the plans found, the
+    /// optimal cost, the state (whose last, choice-point-free changes are never retracted) and the shared binding
+    /// cells all carry over, as in the Lisp. Stops when an iteration does exactly as many expansions and inferences
+    /// as the one before, or (unless optimizing or <c>:id-all</c>) once a plan is found.
+    /// </summary>
+    bool IdSearch(object tasks, object topTasks)
+    {
+        int oldExpansions = 0, oldInferences = 0;
+        bool timedOut = false;
+        for (depthCutoff = 0; ; depthCutoff++)
+        {
+            // (until (or (time-expired-p) (and *plans-found* (not (or (optimize-continue-p ...) (eq which :id-all))))))
+            if (TimeExpiredP()) return true;
+            if (plansFound.Count > 0 && !(OptimizeContinueP(Which == Which.IdFirst ? Which.First : Which.All) || Which == Which.IdAll))
+                return timedOut;
+            int startExpansions = expansions, startInferences = prover.Inferences;
+            timedOut |= CatchInternalTime(() => SeekPlans(tasks, topTasks, null, 0L, 0, null));
+            int iterExpansions = expansions - startExpansions, iterInferences = prover.Inferences - startInferences;
+            if (iterExpansions == oldExpansions && iterInferences == oldInferences) return timedOut; // nothing new
+            oldExpansions = iterExpansions;
+            oldInferences = iterInferences;
+            oldDepth = depthCutoff.Value;
+        }
+    }
+
+    /// <summary>time-expired-p (search.lisp:485), on wall-clock time.</summary>
+    bool TimeExpiredP() => options.TimeLimit is { } limit && clock.Elapsed >= limit;
+
+    /// <summary>Called on entry to SEEK-PLANS and periodically by the prover: cancellation, then the time limit.</summary>
+    void CheckLimits()
+    {
+        ct.ThrowIfCancellationRequested();
+        if (TimeExpiredP()) throw new TimeExpired(); // (throw *internal-time-tag* nil)
+    }
+
+    /// <summary>The <c>when-done</c> macro (search.lisp:63).</summary>
+    bool Done => plansFound.Count > 0
+        && Which is Which.First or Which.Random && plansFound.Count >= options.PlanNumLimit
+        && !OptimizeContinueP(Which);
+
+    /// <summary>OPTIMIZE-CONTINUE-P (search.lisp:462): does cost optimization still need more search?</summary>
+    bool OptimizeContinueP(Which which)
+    {
+        if (!options.OptimizeCost) return false;
+        if (which == Which.First && optimalCost is not null && Numbers.Compare(optimalCost, 0L) == 0) return false; // (zerop *optimal-cost*)
+        if (options.CostBound is { } bound && optimalCost is not null) return Numbers.Compare(optimalCost, bound) >= 0;
+        return true;
+    }
+
+    /// <summary>ACCEPTABLE-COST-P (search.lisp:475): is COST within the bound or no worse than the best plan so far?</summary>
+    bool AcceptableCostP(object cost)
+    {
+        if (options.CostBound is { } bound) return Numbers.Compare(cost, bound) <= 0;
+        if (options.OptimizeCost && haveOptimalPlan) return Numbers.Compare(cost, optimalCost!) <= 0;
+        return true;
+    }
+
+    /// <summary>RANDOMIZE-LIST (decls.lisp:891): a shuffled copy (Fisher-Yates); lists shorter than two are kept.</summary>
+    List<T> RandomizeList<T>(IReadOnlyList<T> list)
+    {
+        var copy = list.ToList();
+        for (int i = copy.Count - 1; i > 0; i--)
+        {
+            int j = random.Next(i + 1);
+            (copy[i], copy[j]) = (copy[j], copy[i]);
+        }
+        return copy;
+    }
 
     /// <summary>SEEK-PLANS (search.lisp:89-153).</summary>
     void SeekPlans(object tasks, object topTasks, PartialPlan? partialPlan, object partialPlanCost, int depth, Substitution? unifier)
     {
-        ct.ThrowIfCancellationRequested();
-        if (options.TimeLimit is { } limit && clock.Elapsed >= limit) throw new TimeExpired(); // :93 time-expired-p
+        CheckLimits(); // :93 time-expired-p (and cancellation)
         expansions++;
 
         // :105 no top tasks: we have an answer
         if (Lisp.IsNil(topTasks) || (topTasks is Cons { Car: var only, Cdr: var rest } && Lisp.IsNil(only) && Lisp.IsNil(rest)))
         {
-            SeekPlansNull(partialPlan, partialPlanCost);
+            SeekPlansNull(partialPlan, partialPlanCost, depth);
             return;
         }
-        if (options.DepthCutoff is { } cutoff && depth >= cutoff) return; // :110
+        if (depthCutoff is { } cutoff && depth >= cutoff) return; // :110
 
         var immediateTasks = TaskReduction.GetImmediateList(topTasks); // :114
         if (immediateTasks is Cons { Car: var task1 })
@@ -118,10 +226,13 @@ public sealed class Planner
             if (!Lisp.IsNil(task1)) SeekPlansTask(task1, tasks, topTasks, partialPlan, partialPlanCost, depth, unifier);
             return;
         }
-        // :136 sort-tasks is the identity for :first
-        if (topTasks is Cons { Cdr: Cons })
+        // :136 sort-tasks: the identity (task-sorter), shuffled for :random
+        var remainingTasks = Which == Which.Random && topTasks is Cons { Cdr: Cons }
+            ? Lisp.List([.. RandomizeList(Lisp.Iterate(topTasks).ToList())])
+            : topTasks;
+        if (remainingTasks is Cons { Cdr: Cons })
         {
-            foreach (var t in Lisp.Iterate(topTasks))
+            foreach (var t in Lisp.Iterate(remainingTasks))
             {
                 bool saved = moreTasksP;
                 moreTasksP = true; // (let ((*more-tasks-p* t)) ...)
@@ -131,7 +242,7 @@ public sealed class Planner
             }
             return;
         }
-        SeekPlansTask(((Cons)topTasks).Car, tasks, topTasks, partialPlan, partialPlanCost, depth, unifier);
+        SeekPlansTask(((Cons)remainingTasks).Car, tasks, topTasks, partialPlan, partialPlanCost, depth, unifier);
     }
 
     /// <summary>SEEK-PLANS-TASK (search.lisp:188).</summary>
@@ -154,6 +265,11 @@ public sealed class Planner
         var (topTasks1, tasks1) = TaskReduction.DeleteTaskTopList(topTasks, tasks, task1); // :266
 
         var newCost = Numbers.Add(applied.Cost, partialPlanCost); // :213 (+ cost partial-plan-cost)
+        if (options.OptimizeCost && !AcceptableCostP(newCost)) // :214 branch and bound: the plan already costs too much
+        {
+            state.RetractTo(applied.Tag);
+            return;
+        }
         var plan1 = new PartialPlan(applied.Action, applied.Cost, partialPlan);
         if (moreTasksP)
         {
@@ -173,12 +289,19 @@ public sealed class Planner
         IReadOnlyList<MethodDef> methods = taskName is Symbol s ? domain.MethodsFor(s) : [];
         if (methods.Count == 0)
             throw new ShopPlanningException($"No method definition for task {SExprPrinter.Print(taskName)}");
+        if (Which == Which.Random) methods = RandomizeList(methods); // sort-methods (decls.lisp:490)
 
-        for (int m = 0; m < methods.Count; m++) // sort-methods is the identity for :first
+        for (int m = 0; m < methods.Count; m++)
         {
             var (answers, unifiers) = TaskReduction.ApplyMethod(prover, state, taskBody, methods[m], inUnifier);
             if (answers.Count == 0) continue;
-            for (int r = 0; r < answers.Count; r++) // sort-results is the identity for :first
+            if (Which == Which.Random && answers.Count > 1) // sort-results (decls.lisp:499): shuffle the pairs together
+            {
+                var pairs = RandomizeList(answers.Zip(unifiers).ToList());
+                answers = [.. pairs.Select(p => p.First)];
+                unifiers = [.. pairs.Select(p => p.Second)];
+            }
+            for (int r = 0; r < answers.Count; r++)
             {
                 var reduction = answers[r].Reduction;
                 var u1 = unifiers[r];
@@ -203,15 +326,59 @@ public sealed class Planner
         }
     }
 
-    /// <summary>SEEK-PLANS-NULL (search.lisp:313-389) for <c>:first</c> without cost optimization: store the plan.</summary>
-    void SeekPlansNull(PartialPlan? partialPlan, object partialPlanCost)
+    /// <summary>SEEK-PLANS-NULL (search.lisp:313-389): the task network is done; decide whether to keep the plan.</summary>
+    void SeekPlansNull(PartialPlan? partialPlan, object partialPlanCost, int depth)
     {
-        _ = partialPlanCost; // the stored plan's cost is recomputed from its steps, as PLAN-COST does
+        bool acceptableCost = AcceptableCostP(partialPlanCost); // :319, before *optimal-cost* changes below
         var reversed = new List<PlanStep>();
         for (var p = partialPlan; p is not null; p = p.Previous) reversed.Add(new PlanStep(p.Action, p.Cost));
         reversed.Reverse();
         var finalPlan = TaskReduction.StripNops(reversed); // :320 (strip-NOPs (reverse partial-plan))
-        plansFound.Add(new Plan(finalPlan, PlanCost(finalPlan))); // store-plan! :393 push-last
+
+        // :340 only the first optimal plan is wanted, and this one costs exactly what the best one so far does
+        if (options.OptimizeCost && acceptableCost && Which == Which.First
+            && optimalCost is not null && Lisp.Equal(optimalCost, partialPlanCost))
+            return;
+        if (options.OptimizeCost && acceptableCost)
+        {
+            if (optimalCost is null || Numbers.Compare(partialPlanCost, optimalCost) < 0) // :353
+            {
+                haveOptimalPlan = true;
+                optimalCost = partialPlanCost;
+            }
+            if (Which is Which.First or Which.Shallowest) plansFound.Clear(); // :361 dump-previous-plans!
+            else DumpHigherCostPlans();
+        }
+        if (Which == Which.AllShallowest || (Which == Which.Shallowest && options.OptimizeCost)) // :371
+        {
+            if (depthCutoff != depth)
+            {
+                plansFound.Clear();
+                depthCutoff = depth;
+            }
+        }
+        else if (Which == Which.IdAll) // :376 a plan this shallow was already found by an earlier iteration
+        {
+            if (depth <= oldDepth) return;
+        }
+        else if (Which == Which.Shallowest) // :384
+        {
+            depthCutoff = depth - 1;
+            plansFound.Clear();
+        }
+        if (acceptableCost) plansFound.Add(new Plan(finalPlan, PlanCost(finalPlan))); // store-plan! :393 push-last
+    }
+
+    /// <summary>
+    /// DUMP-HIGHER-COST-PLANS! (search.lisp:411). Its ITERATE walks <c>*plans-found*</c>, <c>*unifiers-found*</c> and
+    /// <c>*states-found*</c> in parallel and stops at the shortest; unifiers are only recorded with <c>:plan-tree</c>,
+    /// so without it the loop collects nothing and EVERY earlier plan is dropped (SBCL: <c>:which :all
+    /// :optimize-cost t</c> returns only the last acceptable plan). Reproduced as observed.
+    /// </summary>
+    void DumpHigherCostPlans()
+    {
+        if (options.PlanTree) plansFound.RemoveAll(p => !AcceptableCostP(p.Cost));
+        else plansFound.Clear();
     }
 
     /// <summary>PLAN-COST (io/output.lisp:113): <c>(+ (second plan) (plan-cost (cddr plan)))</c>, 0 for the empty plan.</summary>

@@ -29,7 +29,9 @@
          (problem-name (getf options :problem))
          (shop::*define-silently* t))
     (handler-bind ((error (lambda (c) (fail "~a" c))))
-      (let ((*package* (find-package :shop-user)))
+      ;; Loading may print (e.g. singleton-variable warnings on *standard-output*): keep it out of the oracle text.
+      (let ((*package* (find-package :shop-user))
+            (*standard-output* (make-broadcast-stream)))
         (load fixture))
       (let* ((problem (if problem-name
                           (shop::find-problem problem-name)

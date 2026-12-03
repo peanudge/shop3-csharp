@@ -100,6 +100,10 @@ public sealed class Shop3Library
     /// <summary>
     /// Finds plans for a problem (the analogue of <c>find-plans</c>, shop3.lisp:93). The domain is the one the problem
     /// names, else the domain defined last. No plan is an empty <see cref="PlanResult.Plans"/>, not an exception.
+    /// When <see cref="PlanOptions.TimeLimit"/> (wall-clock) expires, the plans found so far are returned with
+    /// <see cref="PlanResult.TimedOut"/> set; a cancelled <paramref name="cancellationToken"/> throws
+    /// <see cref="OperationCanceledException"/>. Both are checked at every search node and every
+    /// <see cref="Planner.ProverCheckInterval"/> theorem-prover inferences.
     /// </summary>
     public PlanResult FindPlans(Problem problem, PlanOptions? options = null, CancellationToken cancellationToken = default)
     {

@@ -25,7 +25,7 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
         External = Symbol.Keyword("EXTERNAL"), LessThan = Symbol.Intern("<"),
         First = Symbol.Keyword("FIRST"), SortBy = Symbol.Keyword("SORT-BY"), Random = Symbol.Keyword("RANDOM");
 
-    /// <summary>Seed of <see cref="RandomSource"/> until PlanOptions.RandomSeed supplies one.</summary>
+    /// <summary>Seed of <see cref="RandomSource"/> for a prover used without a planner (the planner supplies PlanOptions.RandomSeed).</summary>
     public const int DefaultRandomSeed = 0;
 
     // Shared failure result: an empty array, so no caller can add to it.
@@ -43,6 +43,15 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
 
     /// <summary>Generator for <c>:random</c> queries (the Lisp <c>*random-state*</c>).</summary>
     public Random RandomSource { get; set; } = new(DefaultRandomSeed);
+
+    /// <summary>
+    /// Called every <see cref="CheckInterval"/> inferences, so a caller can stop one long proof (time limit,
+    /// cancellation) by throwing. Null: never called. Not part of the Lisp; it does not change any answer.
+    /// </summary>
+    public Action? Check { get; set; }
+
+    /// <summary>How many inferences between calls of <see cref="Check"/> (positive).</summary>
+    public int CheckInterval { get; set; } = 256;
 
     /// <summary>
     /// FIND-SATISFIERS. <paramref name="goal"/> is substituted with <paramref name="initial"/> first (what the Lisp
@@ -120,6 +129,7 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
     IReadOnlyList<object> RealSeek(object goals, MixedState state, object varVals, bool just1)
     {
         Inferences++;
+        if (Check is not null && Inferences % CheckInterval == 0) Check();
         object goal1 = goals, remaining = Symbol.Nil;
         if (IsListP(Car(goals)))
         {

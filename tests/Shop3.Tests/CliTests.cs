@@ -44,7 +44,7 @@ public class CliTests
 
     [Fact] public void Plan_UnsupportedOption_ReportedWithoutStackTrace()
     {
-        var (code, _, e) = Run("plan", "--which", "all", TestPaths.Repo("docs/getting-started/delivery.lisp"));
+        var (code, _, e) = Run("plan", "--tree", TestPaths.Repo("docs/getting-started/delivery.lisp")); // :plan-tree: Task 17
         Assert.Equal(1, code); Assert.StartsWith("plan: ", e); Assert.DoesNotContain(" at ", e);
     }
 }
