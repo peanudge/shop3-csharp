@@ -1,4 +1,4 @@
-using System.Numerics;
+using Shop3.Evaluation;
 
 namespace Shop3.Syntax;
 
@@ -52,8 +52,13 @@ public static class Lisp
     public static bool Eql(object a, object b)
     {
         if (ReferenceEquals(a, b)) return true;
-        if (IsNumber(a) && a.GetType() == b.GetType()) return a.Equals(b);
-        return false;
+        if (!IsNumber(a) || a.GetType() != b.GetType()) return false;
+        return a switch
+        {
+            float fa => BitConverter.SingleToInt32Bits(fa) == BitConverter.SingleToInt32Bits((float)b),
+            double da => BitConverter.DoubleToInt64Bits(da) == BitConverter.DoubleToInt64Bits((double)b),
+            _ => a.Equals(b),
+        };
     }
 
     public static bool Equal(object a, object b)
@@ -84,33 +89,10 @@ public static class Lisp
                 continue;
             }
             if (a is string sa && b is string sb) return string.Equals(sa, sb, StringComparison.OrdinalIgnoreCase);
-            if (IsNumber(a) && IsNumber(b)) return NumericEquals(a, b);
+            if (IsNumber(a) && IsNumber(b)) return Numbers.NumEquals(a, b);
             return Eql(a, b);
         }
     }
 
-    static bool IsNumber(object x) => x is long or int or float or double or BigInteger;
-
-    static bool IsIntegral(object x) => x is long or int or BigInteger;
-
-    static BigInteger ToBig(object x) => x switch
-    {
-        long l => l,
-        int i => i,
-        BigInteger b => b,
-        _ => throw new ArgumentException("not integral"),
-    };
-
-    static double ToDouble(object x) => x switch
-    {
-        long l => l,
-        int i => i,
-        float f => f,
-        double d => d,
-        BigInteger b => (double)b,
-        _ => throw new ArgumentException("not a number"),
-    };
-
-    static bool NumericEquals(object a, object b) =>
-        IsIntegral(a) && IsIntegral(b) ? ToBig(a) == ToBig(b) : ToDouble(a) == ToDouble(b);
+    static bool IsNumber(object x) => Numbers.IsNumber(x);
 }
