@@ -207,8 +207,7 @@ public static class Numbers
     {
         RequireNumber(x);
         // SBCL converts rationals to single-float before printing.
-        if (x is Ratio) x = ToSingle(x);
-        if (x is long or int or BigInteger) return Big(x).ToString(CultureInfo.InvariantCulture) + ".00";
+        if (x is Ratio or long or int or BigInteger) x = ToSingle(x);
 
         double d = ToDouble(x);
         bool neg = d < 0 || (d == 0 && double.IsNegative(d));

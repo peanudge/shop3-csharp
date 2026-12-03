@@ -86,6 +86,8 @@ public class NumbersTests
     [InlineData(0.0f, "0.00")]
     [InlineData(123456789.0f, "123456790.00")]
     [InlineData(0.999f, "1.00")]
+    [InlineData(123456789L, "123456790.00")]
+    [InlineData(5L, "5.00")]
     [InlineData(0.1, "0.10")]
     public void FormatCost(object x, string s) => Assert.Equal(s, Numbers.FormatCost(x));
 
