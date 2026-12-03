@@ -21,6 +21,7 @@ static class FixtureFunctions
             case "nil-effects":
             case "axiom-else-bug": // its (eval error ...) branches are never reached by the problems used
             case "umt-domain":
+            case "umt2":
             case "test-plan-tree":
             case "tree-binding-problems":
             case "tree-quirks":
