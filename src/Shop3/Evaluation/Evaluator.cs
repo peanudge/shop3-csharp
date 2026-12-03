@@ -144,59 +144,87 @@ public sealed class Evaluator(FunctionRegistry functions)
                 if (s.IsVariable || s.IsKeyword || ReferenceEquals(s, Symbol.T) || ReferenceEquals(s, Symbol.Nil)) return;
                 throw Fail($"unsupported Lisp form: symbol {s.Name} (only variables, keywords, T and NIL may be evaluated)", context, expr, enclosing);
             case Cons c:
-                ValidateCons(c, context);
+                ValidateCons(c, context, enclosing);
                 return;
         }
     }
 
-    void ValidateCons(Cons c, string context)
+    void ValidateCons(Cons c, string context, object? enclosing)
     {
-        if (!Lisp.IsList(c)) throw Fail("unsupported Lisp form: dotted list", context, c, null);
+        if (!Lisp.IsList(c)) throw Fail("unsupported Lisp form: dotted list", context, c, enclosing);
         if (c.Car is not Symbol { IsKeyword: false } head)
-            throw Fail($"unsupported Lisp form: {SExprPrinter.Print(c)}", context, c, null);
+            throw Fail($"unsupported Lisp form: {SExprPrinter.Print(c)}", context, c, enclosing);
+        object? here = SourcePositions.TryGet(c, out _) ? c : enclosing;
         string name = head.Name;
         var args = Lisp.Iterate(c.Cdr).ToList();
-        if (Forbidden.Contains(name)) throw Fail($"unsupported Lisp form: {name}", context, c, null);
+        if (Forbidden.Contains(name)) throw Fail($"unsupported Lisp form: {name}", context, c, enclosing);
         switch (name)
         {
             case "QUOTE":
-                Arity(name, args.Count, 1, 1, context, c);
+                Arity(name, args.Count, 1, 1, context, c, enclosing);
                 return;
             case "FUNCTION":
-                Arity(name, args.Count, 1, 1, context, c);
+                Arity(name, args.Count, 1, 1, context, c, enclosing);
                 if (args[0] is not Symbol fs || !(IsKnown(fs)))
-                    throw Fail($"unsupported Lisp form: (FUNCTION {SExprPrinter.Print(args[0])}) names an unknown function", context, c, null);
+                    throw Fail($"unsupported Lisp form: (FUNCTION {SExprPrinter.Print(args[0])}) names an unknown function", context, c, enclosing);
                 return;
             case "IF":
-                Arity(name, args.Count, 2, 3, context, c);
+                Arity(name, args.Count, 2, 3, context, c, enclosing);
                 break;
             case "WHEN": case "UNLESS":
-                Arity(name, args.Count, 1, int.MaxValue, context, c);
+                Arity(name, args.Count, 1, int.MaxValue, context, c, enclosing);
                 break;
             case "CALL":
-                Arity(name, args.Count, 1, int.MaxValue, context, c);
+                Arity(name, args.Count, 1, int.MaxValue, context, c, enclosing);
                 if (args[0] is Symbol { IsVariable: false, IsKeyword: false } fn)
                 {
-                    if (!IsKnown(fn)) throw Fail($"unknown function: {fn.Name}", context, c, null);
+                    if (!IsKnown(fn)) throw Fail($"unknown function: {fn.Name}", context, c, enclosing);
                 }
-                else Validate(args[0], context, c);
-                foreach (var a in args.Skip(1)) Validate(a, context, c);
+                else Validate(args[0], context, here);
+                foreach (var a in args.Skip(1)) Validate(a, context, here);
                 return;
             case "AND": case "OR": case "PROGN":
                 break;
+            case "FORMAT": case "ERROR":
+                CheckFormat(name, args, context, c, enclosing);
+                break;
             default:
-                if (!IsKnown(head)) throw Fail($"unknown function: {name}", context, c, null);
+                if (!IsKnown(head)) throw Fail($"unknown function: {name}", context, c, enclosing);
                 break;
         }
-        foreach (var a in args) Validate(a, context, c);
+        foreach (var a in args) Validate(a, context, here);
     }
 
     bool IsKnown(Symbol s) => !s.IsKeyword && (SpecialForms.Contains(s.Name) ? s.Name == "CALL" : TryResolve(s, out _));
 
-    static void Arity(string name, int n, int min, int max, string context, object form)
+    static void CheckFormat(string name, List<object> args, string context, Cons form, object? enclosing)
+    {
+        int ci = name == "FORMAT" ? 1 : 0;
+        if (args.Count <= ci) throw Fail($"unsupported Lisp form: {name} needs a control string", context, form, enclosing);
+        var ctl = args[ci];
+        if (ctl is Symbol { IsVariable: true }) return;
+        if (ctl is not string fmt)
+            throw Fail($"unsupported Lisp form: {name} control string must be a string literal", context, form, enclosing);
+        int needed = 0;
+        for (int i = 0; i < fmt.Length; i++)
+        {
+            if (fmt[i] != '~') continue;
+            if (++i >= fmt.Length) throw Fail("unsupported Lisp form: format control string ends with ~", context, form, enclosing);
+            switch (char.ToUpperInvariant(fmt[i]))
+            {
+                case 'A': case 'S': case 'D': needed++; break;
+                case '%': case '~': break;
+                default: throw Fail($"unsupported Lisp form: format directive ~{fmt[i]} (supported: ~A ~S ~D ~% ~~)", context, form, enclosing);
+            }
+        }
+        if (args.Count - ci - 1 < needed)
+            throw Fail($"unsupported Lisp form: {name} control string needs {needed} argument(s), got {args.Count - ci - 1}", context, form, enclosing);
+    }
+
+    static void Arity(string name, int n, int min, int max, string context, object form, object? enclosing)
     {
         if (n < min || n > max)
-            throw Fail($"unsupported Lisp form: wrong number of arguments to {name}", context, form, null);
+            throw Fail($"unsupported Lisp form: wrong number of arguments to {name}", context, form, enclosing);
     }
 
     static UnsupportedLispException Fail(string message, string context, object form, object? enclosing)

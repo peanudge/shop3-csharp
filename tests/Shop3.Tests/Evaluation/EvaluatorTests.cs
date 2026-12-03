@@ -116,8 +116,38 @@ public class EvaluatorTests
     {
         var forms = SExprReader.ReadAll("\n\n(if t\n (+ 1 (mystery 2)))", "dom.lisp");
         var ex = Assert.Throws<UnsupportedLispException>(() => new Evaluator(new()).Validate(forms[0], "test"));
-        Assert.Equal("dom.lisp", ex.File); Assert.True(ex.Line >= 3);
+        Assert.Equal("dom.lisp", ex.File); Assert.Equal(4, ex.Line);
     }
+    [Fact] public void Validate_FormWithoutPositionFallsBackToEnclosing()
+    {
+        var forms = SExprReader.ReadAll("\n\n(if t nil)", "dom.lisp");
+        var outer = (Cons)forms[0];
+        var generated = Lisp.List(Symbol.Intern("MYSTERY"), 2L);
+        ((Cons)((Cons)outer.Cdr).Cdr).Car = generated; // (if t (mystery 2))
+        Assert.False(SourcePositions.TryGet(generated, out _));
+        var ex = Assert.Throws<UnsupportedLispException>(() => new Evaluator(new()).Validate(outer, "test"));
+        Assert.Equal("dom.lisp", ex.File); Assert.Equal(3, ex.Line);
+    }
+    [Fact] public void Validate_ForbiddenFormWithoutPositionFallsBackToEnclosing()
+    {
+        var forms = SExprReader.ReadAll("\n(progn nil)", "dom.lisp");
+        var outer = (Cons)forms[0];
+        ((Cons)outer.Cdr).Car = Lisp.List(Symbol.Intern("LET"), Symbol.Nil);
+        var ex = Assert.Throws<UnsupportedLispException>(() => new Evaluator(new()).Validate(outer, "test"));
+        Assert.Equal("dom.lisp", ex.File); Assert.Equal(2, ex.Line);
+    }
+    [Theory]
+    [InlineData("(format t \"~&x\")")] [InlineData("(format t \"~10a\" 1)")] [InlineData("(format t \"~a ~a\" 1)")]
+    [InlineData("(format t 5)")] [InlineData("(error \"~a\")")] [InlineData("(error 5)")] [InlineData("(format nil \"abc~\")")]
+    public void Validate_RejectsBadFormatStrings(string s)
+    {
+        var ex = Assert.Throws<UnsupportedLispException>(() => new Evaluator(new()).Validate(SExprReader.ReadAll("\n" + s, "d.lisp")[0], "t"));
+        Assert.Equal("d.lisp", ex.File); Assert.Equal(2, ex.Line);
+    }
+    [Theory]
+    [InlineData("(format t \"~A ~s ~D ~% ~~\" 1 2 3)")] [InlineData("(format nil \"x\")")] [InlineData("(error \"bad ~a\" ?x)")]
+    [InlineData("(format t ?ctl 1)")]
+    public void Validate_AcceptsGoodFormatStrings(string s) => new Evaluator(new()).Validate(R(s), "t");
     [Fact] public void Validate_AcceptsRegistered()
     {
         var reg = new FunctionRegistry(); reg.Register("dist", (Func<long, long, long>)((a, b) => a));
