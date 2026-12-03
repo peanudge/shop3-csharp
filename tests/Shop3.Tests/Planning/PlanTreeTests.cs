@@ -95,6 +95,16 @@ public class PlanTreeTests
             + "(SBCL's STRIP-TREE-TAGS fails on an empty plan tree: no plan step comes from a nonprimitive task.)", e.Message);
     }
 
+    // Same SBCL error for an empty plan: tests/fixtures/tests/misc.lisp's method reduces to no subtasks.
+    [Fact] public void EmptyPlan_WithPlanTree_ErrorsAsInSbcl()
+    {
+        var lib = new Shop3Library();
+        lib.LoadFile(Repo("tests/fixtures/tests/misc.lisp"));
+        var e = Assert.Throws<ShopPlanningException>(() =>
+            lib.FindPlans("check-bad-backtrack-domain", new PlanOptions { Which = Which.All, PlanTree = true }));
+        Assert.StartsWith("The index 0 is too large for a list of length 0.", e.Message);
+    }
+
     [Fact] public void AllOptimizeCost_WithPlanTree_KeepsEqualCostPlans()
     {
         var lib = new Shop3Library();

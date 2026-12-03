@@ -183,6 +183,20 @@ public class PlannerTests
         Assert.Throws<KeyNotFoundException>(() => lib.FindPlans("p", new PlanOptions { Domain = "nosuch" }));
     }
 
+    // shop3/tests/arity-tests.lisp: SBCL signals TASK-ARITY-MISMATCH for (method bar) against (method ?_x ?_y) and for
+    // (!has-an-arg) against (!has-an-arg ?_x); these two problems have no oracle fixture (tests/fixtures/tests/arity.lisp).
+    [Theory]
+    [InlineData("arity-mismatch", "method head")]
+    [InlineData("arity-mismatch-op", "operator head")]
+    public void ArityTests_Mismatch_Throws(string problem, string what)
+    {
+        var lib = new Shop3Library();
+        lib.LoadFile(Repo("tests/fixtures/tests/arity.lisp"));
+        var ex = Assert.Throws<ShopPlanningException>(() => lib.FindPlans(problem, new PlanOptions { Domain = "arity-test-domain" }));
+        Assert.Contains("task arity mismatch", ex.Message);
+        Assert.Contains(what, ex.Message);
+    }
+
     [Fact] public void CancelledToken_Throws()
     {
         var lib = new Shop3Library();

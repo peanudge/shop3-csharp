@@ -22,6 +22,7 @@ static class FixtureFunctions
             case "axiom-else-bug": // its (eval error ...) branches are never reached by the problems used
             case "umt-domain":
             case "umt2":
+            case "sort-by" or "misc" or "arity" or "io-include":
             case "blocks":
             case "depots":
             case "logistic-15" or "logistic-20" or "logistic-25" or "logistic-30" or "logistic-35"
