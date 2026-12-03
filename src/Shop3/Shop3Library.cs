@@ -1,6 +1,7 @@
 using Shop3.Evaluation;
 using Shop3.Model;
 using Shop3.Parsing;
+using Shop3.Planning;
 using Shop3.Syntax;
 
 namespace Shop3;
@@ -87,6 +88,13 @@ public sealed class Shop3Library
     /// <summary>Builds a problem without registering it (the analogue of <c>make-problem</c> instance creation).</summary>
     public Problem CreateProblem(string domainName, IEnumerable<object> state, object tasks, string? name = null) =>
         new((name ?? "ANONYMOUS").ToUpperInvariant(), domainName.ToUpperInvariant(), [.. state], TaskNet.Normalize(tasks));
+
+    /// <summary>Finds plans for a problem (the analogue of <c>find-plans</c>). Implemented in Task 12.</summary>
+    public PlanResult FindPlans(Problem problem, PlanOptions? options = null, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
+
+    public PlanResult FindPlans(string problemName, PlanOptions? options = null, CancellationToken cancellationToken = default) =>
+        FindPlans(GetProblem(problemName), options, cancellationToken);
 
     static string Key(string name) => name.ToUpperInvariant();
 

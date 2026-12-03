@@ -108,8 +108,10 @@ public class LibraryLoadingTests
     [Fact] public void AllFixtureSourcesParse()
     {
         var root = TestPaths.Repo("tests/fixtures");
-        if (!Directory.Exists(root)) return;
-        foreach (var f in Directory.EnumerateFiles(root, "*.lisp", SearchOption.AllDirectories))
+        Assert.True(Directory.Exists(root), $"fixture directory missing: {root}");
+        var files = Directory.EnumerateFiles(root, "*.lisp", SearchOption.AllDirectories).ToList();
+        Assert.NotEmpty(files);
+        foreach (var f in files)
             new Shop3Library().LoadFile(f);
     }
 }

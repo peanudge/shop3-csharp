@@ -3,6 +3,7 @@
     <Project Path="src/Shop3/Shop3.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Shop3.OracleTests/Shop3.OracleTests.csproj" />
     <Project Path="tests/Shop3.Tests/Shop3.Tests.csproj" />
   </Folder>
 </Solution>

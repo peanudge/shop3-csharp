@@ -1,0 +1,92 @@
+using Shop3.Evaluation;
+using Shop3.Syntax;
+
+namespace Shop3.Planning;
+
+public enum Which { First, All, Shallowest, AllShallowest, IdFirst, IdAll, Random }
+
+/// <summary>Options of <c>find-plans</c>.</summary>
+public sealed record PlanOptions
+{
+    public Which Which { get; init; } = Which.First;
+    public bool OptimizeCost { get; init; }
+    /// <summary>The number when <c>:optimize-cost</c> is a number, else null.</summary>
+    public object? CostBound { get; init; }
+    public int PlanNumLimit { get; init; } = 1;
+    public TimeSpan? TimeLimit { get; init; }
+    public int? DepthCutoff { get; init; }
+    public bool PlanTree { get; init; }
+    public bool CollectState { get; init; }
+    public bool Explanation { get; init; }
+    public object? Tasks { get; init; }
+    public int RandomSeed { get; init; }
+    /// <summary>0 = silent; &gt;= 1 writes a <c>Totals:</c> line to <see cref="Console.Out"/>.</summary>
+    public int Verbose { get; init; }
+
+    /// <summary>
+    /// Parses a <c>find-plans</c> keyword plist, e.g. <c>(:which :all :optimize-cost t :problem p)</c>.
+    /// <c>:problem</c> is returned in <paramref name="problemName"/>. Unknown keys throw <see cref="ArgumentException"/>.
+    /// </summary>
+    public static PlanOptions FromPlist(object plist, out string? problemName)
+    {
+        problemName = null;
+        var o = new PlanOptions();
+        var items = Lisp.Iterate(plist).ToList();
+        if (items.Count % 2 != 0) throw new ArgumentException("odd number of elements in options plist");
+        for (int i = 0; i < items.Count; i += 2)
+        {
+            if (items[i] is not Symbol { IsKeyword: true } key)
+                throw new ArgumentException($"option key is not a keyword: {SExprPrinter.Prin1(items[i])}");
+            var v = items[i + 1];
+            switch (key.Name)
+            {
+                case "WHICH": o = o with { Which = ParseWhich(v) }; break;
+                case "OPTIMIZE-COST":
+                    o = Numbers.IsNumber(v) ? o with { OptimizeCost = true, CostBound = v } : o with { OptimizeCost = !IsFalse(v), CostBound = null };
+                    break;
+                case "PLAN-NUM-LIMIT": o = o with { PlanNumLimit = ToInt(key, v) }; break;
+                case "TIME-LIMIT":
+                    o = o with { TimeLimit = IsFalse(v) ? null : TimeSpan.FromSeconds(Numbers.ToDouble(v)) }; break;
+                case "DEPTH-CUTOFF": o = o with { DepthCutoff = IsFalse(v) ? null : ToInt(key, v) }; break;
+                case "PLAN-TREE": o = o with { PlanTree = !IsFalse(v) }; break;
+                case "COLLECT-STATE": o = o with { CollectState = !IsFalse(v) }; break;
+                case "EXPLANATION": o = o with { Explanation = !IsFalse(v) }; break;
+                case "TASKS": o = o with { Tasks = v }; break;
+                case "RANDOM-SEED": o = o with { RandomSeed = ToInt(key, v) }; break;
+                case "VERBOSE": o = o with { Verbose = ParseVerbose(v) }; break;
+                case "PROBLEM": problemName = v is Symbol s ? s.Name : v as string; break;
+                case "GC" or "PP" or "STATE-TYPE": break; // accepted and ignored (:mixed semantics always)
+                default: throw new ArgumentException($"unknown find-plans option {SExprPrinter.Prin1(key)}");
+            }
+        }
+        return o;
+    }
+
+    static bool IsFalse(object v) => Lisp.IsNil(v);
+
+    static int ToInt(Symbol key, object v) =>
+        v is long l ? checked((int)l) : v is int i ? i : throw new ArgumentException($"{SExprPrinter.Prin1(key)} expects an integer, got {SExprPrinter.Prin1(v)}");
+
+    static Which ParseWhich(object v) => v is Symbol { IsKeyword: true, Name: var n } ? n switch
+    {
+        "FIRST" => Which.First,
+        "ALL" => Which.All,
+        "SHALLOWEST" => Which.Shallowest,
+        "ALL-SHALLOWEST" => Which.AllShallowest,
+        "ID-FIRST" => Which.IdFirst,
+        "ID-ALL" => Which.IdAll,
+        "RANDOM" => Which.Random,
+        _ => throw new ArgumentException($"unknown :which value :{n}"),
+    } : throw new ArgumentException($"bad :which value {SExprPrinter.Prin1(v)}");
+
+    static int ParseVerbose(object v) => v switch
+    {
+        _ when IsFalse(v) => 0,
+        Symbol { IsKeyword: true, Name: "STATS" } => 1,
+        Symbol { IsKeyword: true, Name: "PLANS" } => 2,
+        Symbol { IsKeyword: true, Name: "LONG-PLANS" } => 3,
+        long l => checked((int)l),
+        int i => i,
+        _ => throw new ArgumentException($"bad :verbose value {SExprPrinter.Prin1(v)}"),
+    };
+}

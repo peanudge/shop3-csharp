@@ -1,0 +1,60 @@
+;;; Oracle emitter used by scripts/oracle/generate.sh.
+;;; Loads a fixture, runs find-plans with the options plist, prints the oracle format
+;;; (docs: .superpowers shared-formats; C# twin: PlanFormatter.FormatOracle).
+;;;
+;;; Reads ORACLE_FIXTURE (.lisp file) and ORACLE_OPTIONS (.options file) from the environment.
+;;; Output (stdout):
+;;;   PLANS n / PLAN i COST c.cc / "%3d: step: cost" lines / [TREE ...] / END
+
+(defpackage :shop-oracle-emit
+  (:use :common-lisp))
+(in-package :shop-oracle-emit)
+
+(defun fail (fmt &rest args)
+  (format *error-output* "~&emit: ~?~%" fmt args)
+  (uiop:quit 1))
+
+(defun read-options (path)
+  (with-open-file (in path)
+    (let ((*package* (find-package :shop-user)))
+      (read in))))
+
+(defun strip-key (plist key)
+  (loop for (k v) on plist by #'cddr
+        unless (eq k key) append (list k v)))
+
+(defun main ()
+  (let* ((fixture (or (uiop:getenv "ORACLE_FIXTURE") (fail "ORACLE_FIXTURE not set")))
+         (options (read-options (or (uiop:getenv "ORACLE_OPTIONS") (fail "ORACLE_OPTIONS not set"))))
+         (problem-name (getf options :problem))
+         (shop::*define-silently* t))
+    (handler-bind ((error (lambda (c) (fail "~a" c))))
+      (let ((*package* (find-package :shop-user)))
+        (load fixture))
+      (let* ((problem (if problem-name
+                          (shop::find-problem problem-name)
+                          shop::*problem*))
+             (find-args (append (strip-key (strip-key options :problem) :verbose)
+                                (list :verbose 0))))
+        (unless problem (fail "no problem defined"))
+        (multiple-value-bind (plans time trees)
+            (apply #'shop:find-plans problem find-args)
+          (declare (ignore time))
+          (let ((*print-length* nil)
+                (*print-pretty* nil)
+                (*print-right-margin* 10000)
+                (*package* (symbol-package (shop::problem-name problem))))
+            (format t "PLANS ~d~%" (length plans))
+            (loop for plan in plans
+                  for n from 1
+                  do (format t "PLAN ~d COST ~,2f~%" n (shop::plan-cost plan))
+                     (loop with i = 0
+                           for (step cost) on plan by #'cddr
+                           unless (and (consp step) (string-equal (symbol-name (car step)) "!!INOP"))
+                             do (format t "~3d: ~a: ~,2f~%" (incf i) step cost))
+                     (when (and (getf options :plan-tree) trees)
+                       (format t "TREE ~a~%" (nth (1- n) trees))))
+            (format t "END~%")))))))
+
+(main)
+(uiop:quit 0)
