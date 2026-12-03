@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Shop3\Shop3.csproj" />
+    <ProjectReference Include="..\..\src\Shop3.Cli\Shop3.Cli.csproj" />
   </ItemGroup>
 
 </Project>
