@@ -14,9 +14,9 @@ public class PlanFormatterTests
         Assert.Equal(expected, PlanFormatter.FormatOracle(result));
     }
 
-    [Fact] public void FormatOracle_OmitsInopAndRenumbers_PrintsTreesAndFloatCosts()
+    [Fact] public void FormatOracle_NumbersSteps_PrintsTreesAndFloatCosts()
     {
-        var plan = new Plan([Step("(!!inop)", 0L), Step("(!a :k \"s\")", 1.5f), Step("(!!other 1)", 2L)], 3.5f);
+        var plan = new Plan([Step("(!a :k \"s\")", 1.5f), Step("(!!other 1)", 2L)], 3.5f);
         var result = new PlanResult([plan], TimeSpan.Zero, false, [TestPaths.R("((a (b)))")], null);
         Assert.Equal("PLANS 1\nPLAN 1 COST 3.50\n  1: (!A K s): 1.50\n  2: (!!OTHER 1): 2.00\nTREE ((A (B)))\nEND\n",
             PlanFormatter.FormatOracle(result));

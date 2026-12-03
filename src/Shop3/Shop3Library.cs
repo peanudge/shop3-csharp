@@ -21,6 +21,9 @@ public sealed class Shop3Library
     public IReadOnlyList<string> Warnings => warnings;
     public Problem? LastProblem { get; private set; }
 
+    /// <summary>The domain defined last (the Lisp <c>*domain*</c>): used for a problem that names no domain.</summary>
+    public Domain? LastDomain { get; private set; }
+
     public void LoadFile(string path)
     {
         var full = Path.GetFullPath(path);
@@ -55,6 +58,7 @@ public sealed class Shop3Library
         if (domains.ContainsKey(Key(domain.Name)) && !RedefineOk(domain.Options))
             warnings.Add($"{Where(form, null)}redefining domain {domain.Name}");
         domains[Key(domain.Name)] = domain;
+        LastDomain = domain;
     }
 
     void LoadProblem(object form)
@@ -77,7 +81,11 @@ public sealed class Shop3Library
     public ProblemSet GetProblemSet(string name) =>
         problemSets.TryGetValue(Key(name), out var s) ? s : throw new KeyNotFoundException($"No problem set named {Key(name)}");
 
-    public void AddDomain(Domain d) => domains[Key(d.Name)] = d;
+    public void AddDomain(Domain d)
+    {
+        domains[Key(d.Name)] = d;
+        LastDomain = d;
+    }
 
     public void AddProblem(Problem p)
     {
@@ -89,9 +97,17 @@ public sealed class Shop3Library
     public Problem CreateProblem(string domainName, IEnumerable<object> state, object tasks, string? name = null) =>
         new((name ?? "ANONYMOUS").ToUpperInvariant(), domainName.ToUpperInvariant(), [.. state], TaskNet.Normalize(tasks));
 
-    /// <summary>Finds plans for a problem (the analogue of <c>find-plans</c>). Implemented in Task 12.</summary>
-    public PlanResult FindPlans(Problem problem, PlanOptions? options = null, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+    /// <summary>
+    /// Finds plans for a problem (the analogue of <c>find-plans</c>, shop3.lisp:93). The domain is the one the problem
+    /// names, else the domain defined last. No plan is an empty <see cref="PlanResult.Plans"/>, not an exception.
+    /// </summary>
+    public PlanResult FindPlans(Problem problem, PlanOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        // shop3.lisp:186-195
+        var domain = problem.DomainName.Length > 0 ? GetDomain(problem.DomainName)
+            : LastDomain ?? throw new InvalidOperationException("Domain not supplied and problem does not specify domain.");
+        return new Planner(domain, new Evaluator(Functions), options ?? new PlanOptions(), cancellationToken).Run(problem);
+    }
 
     public PlanResult FindPlans(string problemName, PlanOptions? options = null, CancellationToken cancellationToken = default) =>
         FindPlans(GetProblem(problemName), options, cancellationToken);

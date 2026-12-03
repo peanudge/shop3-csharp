@@ -1,0 +1,180 @@
+using Shop3.Evaluation;
+using Shop3.Planning;
+using Shop3.Syntax;
+using static Shop3.Tests.TestPaths;
+
+namespace Shop3.Tests.Planning;
+
+/// <summary>
+/// Planner core (:which :first). Every expected plan below was produced by the Lisp oracle
+/// (scripts/lisp/plan.sh or scripts/lisp/run.sh, SBCL, SHOP3 4.3.1) before the C# code existed.
+/// </summary>
+public class PlannerTests
+{
+    static PlanResult RunFile(string relPath, PlanOptions? options = null)
+    {
+        var lib = new Shop3Library();
+        lib.LoadFile(Repo(relPath));
+        return lib.FindPlans(lib.LastProblem!, options);
+    }
+
+    static PlanResult RunText(string text, PlanOptions? options = null)
+    {
+        var lib = new Shop3Library();
+        lib.LoadText(text);
+        return lib.FindPlans(lib.LastProblem!, options);
+    }
+
+    static string[] Steps(PlanResult r, int plan = 0) => [.. r.Plans[plan].Steps.Select(s => P(s.Action))];
+
+    static string[] StepCosts(PlanResult r, int plan = 0) => [.. r.Plans[plan].Steps.Select(s => Numbers.FormatCost(s.Cost))];
+
+    [Fact] public void Basic_SwapBanjoKiwi()
+    {
+        var r = RunFile("tests/fixtures/toy/basic.lisp");
+        Assert.Single(r.Plans);
+        Assert.Equal(["(!DROP BANJO)", "(!PICKUP KIWI)"], Steps(r));
+        Assert.Equal("2.00", Numbers.FormatCost(r.Plans[0].Cost));
+        Assert.False(r.TimedOut);
+    }
+
+    [Fact] public void Delivery_First_MatchesOracleFixture()
+    {
+        var r = RunFile("tests/fixtures/getting-started/delivery.lisp");
+        Assert.Equal(File.ReadAllText(Repo("tests/fixtures/getting-started/delivery.first.expected")), PlanFormatter.FormatOracle(r));
+    }
+
+    // plan.sh on delivery.lisp with (destination letter roof): "plan: no plan for MORNING-MAIL".
+    [Fact] public void NoPlan_EmptyPlans()
+    {
+        var text = File.ReadAllText(Repo("tests/fixtures/getting-started/delivery.lisp"))
+            .Replace("(destination letter lab)", "(destination letter roof)");
+        var r = RunText(text);
+        Assert.Empty(r.Plans);
+        Assert.False(r.TimedOut);
+    }
+
+    [Fact] public void FindPlans_TwiceOnSameLibrary_SameResult()
+    {
+        var lib = new Shop3Library();
+        lib.LoadFile(Repo("tests/fixtures/getting-started/delivery.lisp"));
+        var first = PlanFormatter.FormatOracle(lib.FindPlans(lib.LastProblem!));
+        var second = PlanFormatter.FormatOracle(lib.FindPlans(lib.LastProblem!));
+        Assert.Equal(first, second);
+        Assert.Contains("PLANS 1\n", first);
+    }
+
+    // delivery's go-to "already-there" and deliver-all "done" branches have empty nets, i.e. (!!inop).
+    [Fact] public void Inop_IsStrippedFromPlanSteps()
+    {
+        var r = RunFile("tests/fixtures/getting-started/delivery.lisp");
+        Assert.DoesNotContain(r.Plans[0].Steps, s => s.Operator.Name == "!!INOP");
+        Assert.Equal(11, r.Plans[0].Steps.Count);
+    }
+
+    // run.sh: (find-plans 'empty-p) => (NIL): one plan with no steps.
+    [Fact] public void EmptyTaskList_OnePlanWithNoSteps()
+    {
+        var r = RunText("(defdomain costs ((:operator (!sym) () () () 'foo))) (defproblem empty-p () ())");
+        Assert.Single(r.Plans);
+        Assert.Empty(r.Plans[0].Steps);
+        Assert.Equal("0.00", Numbers.FormatCost(r.Plans[0].Cost));
+    }
+
+    // run.sh: COSTS (((!SYM) 1 (!NUM 3) 3 (!!MARK) 0)) — non-number cost becomes 1; other !! operators stay.
+    [Fact] public void Costs_NonNumberIsOne_VariableCostEvaluated_InternalOperatorKept()
+    {
+        var r = RunText("""
+            (defdomain costs (
+              (:operator (!sym) () () () 'foo)
+              (:operator (!num ?n) () () () ?n)
+              (:operator (!!mark) () () () 0)
+              (:method (top) () ((!sym) (!num 3) (!!mark)))))
+            (defproblem costs-p costs () ((top)))
+            """);
+        Assert.Equal(["(!SYM)", "(!NUM 3)", "(!!MARK)"], Steps(r));
+        Assert.Equal(["1.00", "3.00", "0.00"], StepCosts(r));
+        Assert.Equal(1L, r.Plans[0].Steps[0].Cost);
+        Assert.Equal(4L, r.Plans[0].Cost);
+    }
+
+    // plan.sh shop3/examples/toy/test-immediate.lisp (problem test-immediate-2): (!!OP2) (!!OP1).
+    [Fact] public void ImmediateTasks_InternalOperators_FromUpstreamExample()
+    {
+        var r = RunFile("shop3/examples/toy/test-immediate.lisp");
+        Assert.Equal(["(!!OP2)", "(!!OP1)"], Steps(r));
+    }
+
+    // plan.sh shop3/examples/toy/test-force-immediate.lisp: the :unordered reduction is split per first task.
+    [Fact] public void ForceImmediate_UnorderedSplit_FromUpstreamExample()
+    {
+        var r = RunFile("shop3/examples/toy/test-force-immediate.lisp");
+        Assert.Equal(["(!A1)", "(!C1)", "(!A2)", "(!C2)", "(!B1)", "(!D1)"], Steps(r));
+    }
+
+    // run.sh: MUT => NIL. The Lisp COMPOSE-SUBSTITUTIONS mutates binding cells in place: (pick a) binds the
+    // self-bound ?x of TOP's unifier to A, so (pick b) is later tried on (pick a) and fails.
+    [Fact] public void ComposeMutatesSharedBindings_AsInLisp()
+    {
+        var r = RunText("""
+            (defdomain mut (
+              (:operator (!ok ?v) () () ())
+              (:operator (!never) ((impossible)) () ())
+              (:method (top) ((or (p ?x) (q))) ((pick ?x)))
+              (:method (pick a) () ((!never)))
+              (:method (pick b) () ((!ok b)))))
+            (defproblem mut-p mut ((q)) ((top)))
+            """);
+        Assert.Empty(r.Plans);
+    }
+
+    // run.sh: MUT2 => (((!OK B) 1.0)): with no self-binding in TOP's unifier, backtracking reaches (pick b).
+    [Fact] public void BacktrackingOverMethods_WithoutSharedBinding_FindsSecondMethod()
+    {
+        var r = RunText("""
+            (defdomain mut2 (
+              (:operator (!ok ?v) () () ())
+              (:operator (!never) ((impossible)) () ())
+              (:method (top) () ((pick ?x)))
+              (:method (pick a) () ((!never)))
+              (:method (pick b) () ((!ok b)))))
+            (defproblem mut2-p mut2 ((q)) ((top)))
+            """);
+        Assert.Equal(["(!OK B)"], Steps(r));
+        Assert.Equal(1.0f, r.Plans[0].Steps[0].Cost);
+    }
+
+    // run.sh: "No method definition for task UNDEFINED-TASK" / "No operator for task (:TASK !UNDEFINED-OP)".
+    [Fact] public void MissingMethodOrOperator_Throws()
+    {
+        var lib = new Shop3Library();
+        lib.LoadText("(defdomain costs ((:operator (!sym) () () () 'foo))) (defproblem nm () ((undefined-task))) (defproblem no () ((!undefined-op)))");
+        Assert.Contains("UNDEFINED-TASK", Assert.Throws<ShopPlanningException>(() => lib.FindPlans("nm")).Message);
+        Assert.Contains("!UNDEFINED-OP", Assert.Throws<ShopPlanningException>(() => lib.FindPlans("no")).Message);
+    }
+
+    [Fact] public void CancelledToken_Throws()
+    {
+        var lib = new Shop3Library();
+        lib.LoadFile(Repo("tests/fixtures/toy/basic.lisp"));
+        Assert.ThrowsAny<OperationCanceledException>(() => lib.FindPlans(lib.LastProblem!, null, new CancellationToken(true)));
+    }
+
+    // force-immediate-reduction: the three examples in the Lisp comment (task-reductions.lisp:383-406).
+    [Theory]
+    [InlineData("(:ordered (:task a) (:task b))", "((:ordered (:task :immediate a) (:task b)))")]
+    [InlineData("(:unordered (:task x) (:task y))", "((:unordered (:task :immediate x) (:task y)) (:unordered (:task x) (:task :immediate y)))")]
+    [InlineData("(:unordered (:ordered (:task a) (:task b)) (:ordered (:task x) (:task y)))",
+        "((:unordered (:ordered (:task :immediate a) (:task b)) (:ordered (:task x) (:task y))) (:unordered (:ordered (:task a) (:task b)) (:ordered (:task :immediate x) (:task y))))")]
+    [InlineData("(:unordered (:ordered (:task a) (:task b)) (:ordered (:task :immediate x) (:task y)))",
+        "((:unordered (:ordered (:task a) (:task b)) (:ordered (:task :immediate x) (:task y))))")]
+    public void ForceImmediateReduction_LispExamples(string reduction, string expected) =>
+        Assert.Equal(SExprPrinter.Prin1(R(expected)), SExprPrinter.Prin1(TaskReduction.ForceImmediateReduction(R(reduction))));
+
+    [Fact] public void FormatOracle_StepsComeFromEngine_NoFormatterFilter()
+    {
+        // The formatter no longer drops !!INOP: stripping is the engine's job (strip-NOPs, search.lisp:320).
+        var plan = new Plan([new PlanStep(R("(!!inop)"), 0L)], 0L);
+        Assert.Contains("(!!INOP)", PlanFormatter.FormatOracle(new PlanResult([plan], TimeSpan.Zero, false, null, null)));
+    }
+}

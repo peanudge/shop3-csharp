@@ -35,13 +35,13 @@ public static class PlanFormatter
         return sb.ToString();
     }
 
-    // Lisp: (format t "~3d: ~a: ~,2f~%" i step cost); !!inop steps are omitted.
+    // Lisp: (format t "~3d: ~a: ~,2f~%" i step cost). !!inop steps never reach a Plan: the engine strips them
+    // (strip-NOPs, task-reductions.lisp:481, applied in search.lisp:320).
     static void AppendSteps(StringBuilder sb, Plan plan)
     {
         int i = 0;
         foreach (var step in plan.Steps)
         {
-            if (step.Action is Cons { Car: Symbol { Name: "!!INOP" } }) continue;
             sb.Append((++i).ToString().PadLeft(3)).Append(": ")
               .Append(SExprPrinter.Print(step.Action)).Append(": ")
               .Append(Numbers.FormatCost(step.Cost)).Append('\n');
