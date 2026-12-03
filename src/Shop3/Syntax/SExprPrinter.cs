@@ -48,7 +48,7 @@ public static class SExprPrinter
             case Symbol s:
                 // princ omits the package prefix, so keywords print without ':' (SBCL: (princ :kw) => KW).
                 if (prin1 && s.IsKeyword) sb.Append(':');
-                else if (prin1 && gensymPrefix && !s.IsInterned && !ReferenceEquals(s, Symbol.ShopInop)) sb.Append("#:");
+                else if (prin1 && gensymPrefix && !s.IsInterned) sb.Append("#:");
                 sb.Append(s.Name);
                 break;
             case string str:

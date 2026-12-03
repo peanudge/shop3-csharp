@@ -7,7 +7,9 @@
 ;;;   PLANS n / PLAN i COST c.cc / "%3d: step: cost" lines / [TREE ...] / END
 ;;; TREE lines are normalized (C# twin: PlanFormatter.NormalizeGenerated): every uninterned symbol -- the gensym'd
 ;;; method/branch labels and standardized variables, whose counters cannot match the port's -- is replaced by
-;;; #:G1, #:G2, ... in order of first appearance (depth first, car before cdr). Interned symbols are untouched.
+;;; #:<prefix>/G1, #:<prefix>/G2, ... where <prefix> is the symbol name up to its first digit (METH-DELIVER4840--485
+;;; -> #:METH-DELIVER/G1, ?Z123 -> #:?Z/G2) and the number counts distinct symbols in order of first appearance
+;;; (depth first, car before cdr). Interned symbols are untouched.
 
 (defpackage :shop-oracle-emit
   (:use :common-lisp))
@@ -31,7 +33,11 @@
                         (cons a (walk (cdr x)))))
                      ((and x (symbolp x) (null (symbol-package x)))
                       (or (gethash x names)
-                          (setf (gethash x names) (format nil "#:G~d" (incf n)))))
+                          (let ((name (symbol-name x)))
+                            (setf (gethash x names)
+                                  (format nil "#:~a/G~d"
+                                          (subseq name 0 (or (position-if #'digit-char-p name) (length name)))
+                                          (incf n))))))
                      (t x))))
       (walk tree))))
 

@@ -16,9 +16,10 @@ public sealed class Symbol
     /// SHOP3's own no-op <c>SHOP::!!INOP</c>, which <c>defdomain</c> defines (io/input.lisp:689), empty task networks
     /// expand to (:635), GET-IMMEDIATE-LIST treats as immediate (search.lisp:433) and STRIP-NOPS drops
     /// (task-reductions.lisp:485). Uninterned, so the reader never produces it: a domain's own <c>!!inop</c> is
-    /// <c>SHOP-USER::!!INOP</c> in the Lisp, an ordinary internal operator that stays in the plan.
+    /// <c>SHOP-USER::!!INOP</c> in the Lisp, an ordinary internal operator that stays in the plan. It is kept out of
+    /// the intern table but reports <see cref="IsInterned"/> true, because the Lisp symbol is interned (in SHOP).
     /// </summary>
-    internal static readonly Symbol ShopInop = MakeUninterned("!!INOP");
+    internal static readonly Symbol ShopInop = new("!!INOP", false, isInterned: true);
 
     Symbol(string name, bool isKeyword, bool isInterned = true)
     {
@@ -29,7 +30,10 @@ public sealed class Symbol
 
     public string Name { get; }
     public bool IsKeyword { get; }
-    /// <summary>False for <see cref="MakeUninterned"/> symbols (gensyms: generated labels, standardized variables).</summary>
+    /// <summary>
+    /// Whether the Lisp symbol is interned: false exactly for <see cref="MakeUninterned"/> symbols (gensyms: generated
+    /// method labels, standardized variables). True for reader symbols, keywords and SHOP3's own <c>!!inop</c>.
+    /// </summary>
     public bool IsInterned { get; }
     public bool IsVariable => !IsKeyword && Name.StartsWith('?');
     public bool IsAnonymousVariable => !IsKeyword && Name.StartsWith("?_", StringComparison.Ordinal);

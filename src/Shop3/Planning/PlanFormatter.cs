@@ -38,8 +38,10 @@ public static class PlanFormatter
     /// <summary>
     /// The oracle's normalization of a TREE (scripts/oracle/emit.lisp NORMALIZE-GENERATED): every uninterned symbol —
     /// gensym'd method/branch labels and standardized variables, whose counters differ between SBCL and the port —
-    /// becomes the string <c>#:G1</c>, <c>#:G2</c>, ... in order of first appearance (depth first, car before cdr).
-    /// Interned symbols are kept. Returns a copy; <paramref name="tree"/> is unchanged.
+    /// becomes the string <c>#:PREFIX/Gn</c>: PREFIX is the symbol's name up to its first digit (so
+    /// <c>METH-DELIVER4840--485</c> gives <c>#:METH-DELIVER/G1</c>, <c>?Z123</c> gives <c>#:?Z/G2</c>), n counts the
+    /// distinct symbols in order of first appearance (depth first, car before cdr). Interned symbols are kept.
+    /// Returns a copy; <paramref name="tree"/> is unchanged.
     /// </summary>
     public static object NormalizeGenerated(object tree)
     {
@@ -51,8 +53,12 @@ public static class PlanFormatter
                 case Cons c:
                     var a = Walk(c.Car);
                     return new Cons(a, Walk(c.Cdr));
-                case Symbol { IsInterned: false } s when !ReferenceEquals(s, Symbol.ShopInop): // SHOP::!!INOP is interned in the Lisp
-                    if (!names.TryGetValue(s, out var name)) names[s] = name = "#:G" + (names.Count + 1);
+                case Symbol { IsInterned: false } s:
+                    if (!names.TryGetValue(s, out var name))
+                    {
+                        int digit = s.Name.IndexOfAny("0123456789".ToCharArray());
+                        names[s] = name = $"#:{(digit < 0 ? s.Name : s.Name[..digit])}/G{names.Count + 1}";
+                    }
                     return name;
                 default:
                     return x;

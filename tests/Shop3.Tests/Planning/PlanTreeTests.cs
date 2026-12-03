@@ -42,7 +42,9 @@ public class PlanTreeTests
         var g1 = Symbol.MakeUninterned("METH-X12");
         var g2 = Symbol.MakeUninterned("?Y7");
         var tree = Lisp.List(Lisp.List(Symbol.Intern("A"), g2), g1, g2, Symbol.Intern("METH-X12"));
-        Assert.Equal("((A #:G1) #:G2 #:G1 METH-X12)", P(PlanFormatter.NormalizeGenerated(tree)));
+        Assert.Equal("((A #:?Y/G1) #:METH-X/G2 #:?Y/G1 METH-X12)", P(PlanFormatter.NormalizeGenerated(tree)));
+        var inop = Lisp.List(Symbol.ShopInop, Symbol.MakeUninterned("9LIVES"));
+        Assert.Equal("(!!INOP #:/G1)", P(PlanFormatter.NormalizeGenerated(inop)));
     }
 
     [Fact] public void CollectState_ReturnsFinalAtoms()
@@ -50,13 +52,12 @@ public class PlanTreeTests
         var r = RunDelivery(new PlanOptions { CollectState = true });
         Assert.Null(r.Trees);
         var state = Assert.Single(r.FinalStates!);
-        var atoms = state.Select(P).ToHashSet();
-        Assert.Contains("(AT LETTER LAB)", atoms);
-        Assert.Contains("(AT PARCEL OFFICE)", atoms);
-        Assert.Contains("(AT R1 OFFICE)", atoms);
-        Assert.Contains("(HAND-EMPTY R1)", atoms);
-        Assert.DoesNotContain("(AT R1 HALL)", atoms);
-        Assert.Equal(13, atoms.Count);
+        // SBCL: (state-atoms (first states)) of (find-plans 'morning-mail :collect-state t), in this order.
+        Assert.Equal(
+            "(DESTINATION PARCEL OFFICE) (DESTINATION LETTER LAB) (CONNECTED KITCHEN HALL) (CONNECTED HALL KITCHEN) "
+            + "(CONNECTED LAB HALL) (CONNECTED HALL LAB) (CONNECTED OFFICE HALL) (CONNECTED HALL OFFICE) (HAND-EMPTY R1) "
+            + "(AT PARCEL OFFICE) (AT R1 OFFICE) (AT LETTER LAB) (ROBOT R1)",
+            string.Join(" ", state.Select(P)));
     }
 
     [Fact] public void PlanTree_ImpliesCollectState()
@@ -90,7 +91,8 @@ public class PlanTreeTests
         lib.LoadFile(Repo("tests/fixtures/examples/protection-test.lisp"));
         var e = Assert.Throws<ShopPlanningException>(() =>
             lib.FindPlans("p-backtrack-unordered", new PlanOptions { Which = Which.All, PlanTree = true }));
-        Assert.Equal("The index 0 is too large for a list of length 0.", e.Message);
+        Assert.Equal("The index 0 is too large for a list of length 0. "
+            + "(SBCL's STRIP-TREE-TAGS fails on an empty plan tree: no plan step comes from a nonprimitive task.)", e.Message);
     }
 
     [Fact] public void AllOptimizeCost_WithPlanTree_KeepsEqualCostPlans()

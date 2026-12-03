@@ -72,7 +72,9 @@ internal sealed class PlanTree
         foreach (var root in children.Roots) roots.Add(ExtractSubtree(root, children.Table));
         // STRIP-TREE-TAGS takes an empty forest, NIL, for a COMPLEX-NODE and fails setting its task (SBCL:
         // (setf (elt nil 0) ...)). That happens when no plan step descends from a nonprimitive task.
-        if (roots.Count == 0) throw new ShopPlanningException("The index 0 is too large for a list of length 0.");
+        if (roots.Count == 0)
+            throw new ShopPlanningException("The index 0 is too large for a list of length 0. "
+                + "(SBCL's STRIP-TREE-TAGS fails on an empty plan tree: no plan step comes from a nonprimitive task.)");
         foreach (var root in roots) StripTags(root);
         return Lisp.List([.. roots.Select(ToSExpr)]);
     }

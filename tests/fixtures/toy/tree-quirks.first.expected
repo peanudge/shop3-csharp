@@ -3,5 +3,5 @@ PLAN 1 COST 3.00
   1: (!OP B): 1.00
   2: (!OP HELD): 1.00
   3: (!OP LAST): 1.00
-TREE (((TOP) #:G1 (((SUB B) #:G2 (((DEEP B) NIL NIL) (1.0 (!OP B) 0))) ((LOOSE) #:G3 (((HOLD #:G4) #:G5 ((1.0 (!OP HELD) 1))))))))
+TREE (((TOP) #:METH-TOP/G1 (((SUB B) SUB-VIA-DEEP (((DEEP B) NIL NIL) (1.0 (!OP B) 0))) ((LOOSE) #:METH-LOOSE/G2 (((HOLD #:?Z/G3) #:METH-HOLD/G4 ((1.0 (!OP HELD) 1))))))))
 END
