@@ -15,8 +15,8 @@ public sealed class ShopPlanningException(string message) : Exception(message);
 /// The classic SHOP3 depth-first planner: port of SEEK-PLANS and its helpers (shop3/planning-engine/search.lisp) as
 /// driven by FIND-PLANS / FIND-PLANS-1 / ID-SEARCH (shop3/shop3.lisp:93-360). One instance runs one search; not
 /// thread-safe. Implements every <see cref="Which"/> mode, <c>:optimize-cost</c> (T or a numeric bound),
-/// <c>:plan-num-limit</c>, <c>:depth-cutoff</c>, <c>:tasks</c>, a wall-clock time limit and cancellation. Protections,
-/// plan trees and collected states come in later tasks and are rejected with <see cref="NotSupportedException"/>.
+/// <c>:plan-num-limit</c>, <c>:depth-cutoff</c>, <c>:tasks</c>, protections, a wall-clock time limit and cancellation. Plan
+/// trees and collected states come in a later task and are rejected with <see cref="NotSupportedException"/>.
 /// </summary>
 /// <remarks>
 /// Granularity of the limits: the time limit and the cancellation token are checked on entry to every SEEK-PLANS call
@@ -108,7 +108,7 @@ public sealed class Planner
             var topTasks = TaskReduction.GetTopTasks(tasks); // shop3.lisp:239
             bool timedOut = Which is Which.IdFirst or Which.IdAll
                 ? IdSearch(tasks, topTasks)
-                : CatchInternalTime(() => SeekPlans(tasks, topTasks, null, 0L, 0, null)); // :262 (seek-plans ... nil 0 0 which nil nil)
+                : CatchInternalTime(() => SeekPlans(tasks, topTasks, null, 0L, 0, ProtectionList.Empty, null)); // :262 (seek-plans ... nil 0 0 which nil nil)
             // :269 a numeric :optimize-cost bound drops every plan that costs more
             if (options.OptimizeCost && options.CostBound is { } bound)
                 plansFound.RemoveAll(p => Numbers.Compare(p.Cost, bound) > 0);
@@ -152,7 +152,7 @@ public sealed class Planner
             if (plansFound.Count > 0 && !(OptimizeContinueP(Which == Which.IdFirst ? Which.First : Which.All) || Which == Which.IdAll))
                 return timedOut;
             int startExpansions = expansions, startInferences = prover.Inferences;
-            timedOut |= CatchInternalTime(() => SeekPlans(tasks, topTasks, null, 0L, 0, null));
+            timedOut |= CatchInternalTime(() => SeekPlans(tasks, topTasks, null, 0L, 0, ProtectionList.Empty, null));
             int iterExpansions = expansions - startExpansions, iterInferences = prover.Inferences - startInferences;
             if (iterExpansions == oldExpansions && iterInferences == oldInferences) return timedOut; // nothing new
             oldExpansions = iterExpansions;
@@ -206,7 +206,7 @@ public sealed class Planner
     }
 
     /// <summary>SEEK-PLANS (search.lisp:89-153).</summary>
-    void SeekPlans(object tasks, object topTasks, PartialPlan? partialPlan, object partialPlanCost, int depth, Substitution? unifier)
+    void SeekPlans(object tasks, object topTasks, PartialPlan? partialPlan, object partialPlanCost, int depth, ProtectionList protections, Substitution? unifier)
     {
         CheckLimits(); // :93 time-expired-p (and cancellation)
         expansions++;
@@ -223,7 +223,7 @@ public sealed class Planner
         if (immediateTasks is Cons { Car: var task1 })
         {
             // :116 choose-immediate-task = (car immediate-tasks)
-            if (!Lisp.IsNil(task1)) SeekPlansTask(task1, tasks, topTasks, partialPlan, partialPlanCost, depth, unifier);
+            if (!Lisp.IsNil(task1)) SeekPlansTask(task1, tasks, topTasks, partialPlan, partialPlanCost, depth, protections, unifier);
             return;
         }
         // :136 sort-tasks: the identity (task-sorter), shuffled for :random
@@ -236,31 +236,31 @@ public sealed class Planner
             {
                 bool saved = moreTasksP;
                 moreTasksP = true; // (let ((*more-tasks-p* t)) ...)
-                try { SeekPlansTask(t, tasks, topTasks, partialPlan, partialPlanCost, depth, unifier); }
+                try { SeekPlansTask(t, tasks, topTasks, partialPlan, partialPlanCost, depth, protections, unifier); }
                 finally { moreTasksP = saved; }
                 if (Done) return;
             }
             return;
         }
-        SeekPlansTask(((Cons)remainingTasks).Car, tasks, topTasks, partialPlan, partialPlanCost, depth, unifier);
+        SeekPlansTask(((Cons)remainingTasks).Car, tasks, topTasks, partialPlan, partialPlanCost, depth, protections, unifier);
     }
 
     /// <summary>SEEK-PLANS-TASK (search.lisp:188).</summary>
-    void SeekPlansTask(object task1, object tasks, object topTasks, PartialPlan? partialPlan, object partialPlanCost, int depth, Substitution? unifier)
+    void SeekPlansTask(object task1, object tasks, object topTasks, PartialPlan? partialPlan, object partialPlanCost, int depth, ProtectionList protections, Substitution? unifier)
     {
         if (TaskReduction.GetTaskName(task1) is Symbol { IsPrimitive: true }) // primitivep
-            SeekPlansPrimitive(task1, tasks, topTasks, partialPlan, partialPlanCost, depth, unifier);
+            SeekPlansPrimitive(task1, tasks, topTasks, partialPlan, partialPlanCost, depth, protections, unifier);
         else
-            SeekPlansNonprimitive(task1, tasks, topTasks, partialPlan, partialPlanCost, depth, unifier);
+            SeekPlansNonprimitive(task1, tasks, topTasks, partialPlan, partialPlanCost, depth, protections, unifier);
     }
 
     /// <summary>SEEK-PLANS-PRIMITIVE (search.lisp:204) with SEEK-PLANS-PRIMITIVE-1 (:235).</summary>
-    void SeekPlansPrimitive(object task1, object tasks, object topTasks, PartialPlan? partialPlan, object partialPlanCost, int depth, Substitution? unifier)
+    void SeekPlansPrimitive(object task1, object tasks, object topTasks, PartialPlan? partialPlan, object partialPlanCost, int depth, ProtectionList protections, Substitution? unifier)
     {
         var taskName = (Symbol)TaskReduction.GetTaskName(task1);
         if (!domain.Operators.TryGetValue(taskName, out var op))
             throw new ShopPlanningException($"No operator for task {SExprPrinter.Prin1(task1)}");
-        var applied = OperatorApplication.Apply(prover, state, TaskReduction.GetTaskBody(task1), op, unifier);
+        var applied = OperatorApplication.Apply(prover, state, TaskReduction.GetTaskBody(task1), op, unifier, protections);
         if (applied is null) return; // FAIL
         var (topTasks1, tasks1) = TaskReduction.DeleteTaskTopList(topTasks, tasks, task1); // :266
 
@@ -273,15 +273,15 @@ public sealed class Planner
         var plan1 = new PartialPlan(applied.Action, applied.Cost, partialPlan);
         if (moreTasksP)
         {
-            SeekPlans(tasks1, topTasks1, plan1, newCost, depth + 1, applied.Unifier);
+            SeekPlans(tasks1, topTasks1, plan1, newCost, depth + 1, applied.Protections, applied.Unifier);
             state.RetractTo(applied.Tag); // :230 retract-state-changes
         }
         else
-            SeekPlans(tasks1, topTasks1, plan1, newCost, depth + 1, applied.Unifier);
+            SeekPlans(tasks1, topTasks1, plan1, newCost, depth + 1, applied.Protections, applied.Unifier);
     }
 
     /// <summary>SEEK-PLANS-NONPRIMITIVE (search.lisp:270-303) with APPLY-METHOD-BINDINGS (:305).</summary>
-    void SeekPlansNonprimitive(object task1, object tasks, object topTasks, PartialPlan? partialPlan, object partialPlanCost, int depth, Substitution? inUnifier)
+    void SeekPlansNonprimitive(object task1, object tasks, object topTasks, PartialPlan? partialPlan, object partialPlanCost, int depth, ProtectionList protections, Substitution? inUnifier)
     {
         var taskName = TaskReduction.GetTaskName(task1);
         var taskBody = TaskReduction.GetTaskBody(task1);
@@ -313,13 +313,13 @@ public sealed class Planner
                 {
                     bool saved = moreTasksP;
                     moreTasksP = true;
-                    try { SeekPlans(tasks1, topTasks1, partialPlan, partialPlanCost, depth + 1, u1); }
+                    try { SeekPlans(tasks1, topTasks1, partialPlan, partialPlanCost, depth + 1, protections, u1); }
                     finally { moreTasksP = saved; }
                     if (Done) return;
                 }
                 else
                 {
-                    SeekPlans(tasks1, topTasks1, partialPlan, partialPlanCost, depth + 1, u1); // tail call
+                    SeekPlans(tasks1, topTasks1, partialPlan, partialPlanCost, depth + 1, protections, u1); // tail call
                     return;
                 }
             }

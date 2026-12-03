@@ -40,7 +40,9 @@
                                 (list :verbose 0))))
         (unless problem (fail "no problem defined"))
         (multiple-value-bind (plans time trees)
-            (apply #'shop:find-plans problem find-args)
+            ;; Domains may print while planning (e.g. a precondition calling PPRINT): keep it out too.
+            (let ((*standard-output* (make-broadcast-stream)))
+              (apply #'shop:find-plans problem find-args))
           (declare (ignore time))
           (let ((*print-length* nil)
                 (*print-pretty* nil)
@@ -52,7 +54,9 @@
                   do (format t "PLAN ~d COST ~,2f~%" n (shop::plan-cost plan))
                      (loop with i = 0
                            for (step cost) on plan by #'cddr
-                           unless (and (consp step) (string-equal (symbol-name (car step)) "!!INOP"))
+                           ;; Only SHOP3's own no-op (SHOP::!!INOP, which strip-NOPs already removes); a
+                           ;; domain's own SHOP-USER::!!INOP is an ordinary internal operator and is kept.
+                           unless (and (consp step) (eq (car step) 'shop::!!inop))
                              do (format t "~3d: ~a: ~,2f~%" (incf i) step cost))
                      (when (and (getf options :plan-tree) trees)
                        (format t "TREE ~a~%" (nth (1- n) trees))))

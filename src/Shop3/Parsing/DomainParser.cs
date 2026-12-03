@@ -11,8 +11,6 @@ namespace Shop3.Parsing;
 /// </summary>
 public static class DomainParser
 {
-    static readonly Symbol Inop = Symbol.Intern("!!INOP");
-
     public static Domain Parse(object defdomainForm, Evaluator validator, Func<object, IReadOnlyList<object>>? includeResolver = null)
     {
         if (defdomainForm is not Cons { Car: Symbol { IsKeyword: false, Name: "DEFDOMAIN" } } form || Lisp.Length(form) != 3)
@@ -28,8 +26,9 @@ public static class DomainParser
 
         if (!Lisp.IsList(parts[2])) throw Fail(form, "the domain items must be a list");
         var items = Lisp.Iterate(parts[2]).ToList();
-        // (pushnew '(:operator (!!inop) () () () 0) items :test 'equalp)
-        object inop = Lisp.List(Symbol.Keyword("OPERATOR"), Lisp.List(Inop), Symbol.Nil, Symbol.Nil, Symbol.Nil, 0L);
+        // (pushnew '(:operator (!!inop) () () () 0) items :test 'equalp), read in package SHOP: SHOP::!!INOP, never
+        // EQUALP to a domain's own (!!inop) operator.
+        object inop = Lisp.List(Symbol.Keyword("OPERATOR"), Lisp.List(Symbol.ShopInop), Symbol.Nil, Symbol.Nil, Symbol.Nil, 0L);
         if (!items.Any(i => Lisp.EqualP(inop, i))) items.Insert(0, inop);
 
         var ctx = new Context(new Domain(name.Name, options), validator, UniqueMethodNames(options));

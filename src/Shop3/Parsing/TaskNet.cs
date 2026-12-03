@@ -21,11 +21,10 @@ public static class TaskNet
     static readonly Symbol Task = Symbol.Keyword("TASK");
     static readonly Symbol Ordered = Symbol.Keyword("ORDERED");
     static readonly Symbol Unordered = Symbol.Keyword("UNORDERED");
-    static readonly Symbol Inop = Symbol.Intern("!!INOP");
 
     public static object Normalize(object taskList)
     {
-        if (Lisp.IsNil(taskList)) return Lisp.List(Ordered, Lisp.List(Task, Inop));
+        if (Lisp.IsNil(taskList)) return Lisp.List(Ordered, Lisp.List(Task, Symbol.ShopInop)); // SHOP::!!INOP
         if (taskList is not Cons c)
             throw new DomainParseException($"ill-formed task list: {SExprPrinter.Prin1(taskList)}", null, 0);
         var first = c.Car;

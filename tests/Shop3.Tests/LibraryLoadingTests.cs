@@ -116,6 +116,10 @@ public class LibraryLoadingTests
             var lib = new Shop3Library();
             // sort.lisp names the Lisp helper TEST-COMPARE in a :sort-by; the loader checks that it exists.
             lib.Functions.Register("test-compare", (Func<object, object, bool>)((_, _) => false));
+            // examples/apply-operator-bug.lisp and test-assign-star.lisp call these Lisp functions.
+            lib.Functions.Register("pprint-t", (Func<object, bool>)(_ => true));
+            lib.Functions.Register("variablep", (Func<object, bool>)(_ => false));
+            lib.Functions.Register("print-current-state", (Func<bool>)(() => true));
             lib.LoadFile(f);
         }
     }

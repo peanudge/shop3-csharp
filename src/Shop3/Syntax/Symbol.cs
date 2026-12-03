@@ -12,6 +12,14 @@ public sealed class Symbol
     public static readonly Symbol Nil = Intern("NIL");
     public static readonly Symbol T = Intern("T");
 
+    /// <summary>
+    /// SHOP3's own no-op <c>SHOP::!!INOP</c>, which <c>defdomain</c> defines (io/input.lisp:689), empty task networks
+    /// expand to (:635), GET-IMMEDIATE-LIST treats as immediate (search.lisp:433) and STRIP-NOPS drops
+    /// (task-reductions.lisp:485). Uninterned, so the reader never produces it: a domain's own <c>!!inop</c> is
+    /// <c>SHOP-USER::!!INOP</c> in the Lisp, an ordinary internal operator that stays in the plan.
+    /// </summary>
+    internal static readonly Symbol ShopInop = MakeUninterned("!!INOP");
+
     Symbol(string name, bool isKeyword)
     {
         Name = name;

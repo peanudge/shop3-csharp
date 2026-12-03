@@ -7,12 +7,15 @@ using Shop3.Unification;
 
 namespace Shop3.Planning;
 
-/// <summary>The outcome of a successful APPLY-OPERATOR: the planned action, the state tag to retract to, its cost and unifier.</summary>
-internal sealed record AppliedOperator(object Action, int Tag, object Cost, Substitution? Unifier);
+/// <summary>
+/// The outcome of a successful APPLY-OPERATOR: the planned action, the state tag to retract to, the new protections,
+/// its cost and unifier.
+/// </summary>
+internal sealed record AppliedOperator(object Action, int Tag, ProtectionList Protections, object Cost, Substitution? Unifier);
 
 /// <summary>
-/// Port of APPLY-OPERATOR and its effect helpers (shop3/planning-engine/task-reductions.lisp:68-254). Protections
-/// (<c>(:protection ...)</c> effects) are Task 16 and rejected with <see cref="NotSupportedException"/>.
+/// Port of APPLY-OPERATOR and its effect helpers (shop3/planning-engine/task-reductions.lisp:68-254), including
+/// <c>(:protection a)</c> effects (protections.lisp:62-112).
 /// </summary>
 internal static class OperatorApplication
 {
@@ -20,9 +23,11 @@ internal static class OperatorApplication
 
     /// <summary>
     /// APPLY-OPERATOR (:68). Returns null for FAIL. On success the state has been changed (deletions, then additions)
-    /// and <see cref="AppliedOperator.Tag"/> undoes exactly those changes.
+    /// and <see cref="AppliedOperator.Tag"/> undoes exactly those changes. Returns null, with the state unchanged, also
+    /// when the changes violate one of <paramref name="protections"/>.
     /// </summary>
-    public static AppliedOperator? Apply(TheoremProver prover, MixedState state, object taskBody, OperatorDef op, Substitution? inUnifier)
+    public static AppliedOperator? Apply(TheoremProver prover, MixedState state, object taskBody, OperatorDef op,
+        Substitution? inUnifier, ProtectionList protections)
     {
         // :79 (standardize operator): one renaming for every part of the operator.
         var std = Lisp.Iterate(Unifier.Standardize(Lisp.List(op.Head, op.Precondition, op.Delete, op.Add, op.Cost))).ToList();
@@ -60,22 +65,49 @@ internal static class OperatorApplication
 
         var tempdel = ProcessEffectList(prover, state, delsSubbed); // :160 process-delete-list
         var tempadd = ProcessEffectList(prover, state, addsSubbed); // :163 process-add-list
-        if (tempdel.Concat(tempadd).Any(IsProtection))
-            throw new NotSupportedException("(:protection ...) effects are not supported yet (planned: Task 16)");
 
         var tag = state.Tag(); // :165, before any change
-        foreach (var d in tempdel) state.Delete(d); // :170 delete-protections → delete-atom-from-state
-        foreach (var a in tempadd)                  // :172
+
+        // :170 DELETE-PROTECTIONS: a (:protection a) deletion lowers a's count, any other one leaves the state.
+        var protections1 = protections;
+        foreach (var d in tempdel)
         {
+            if (IsProtection(d)) protections1 = protections1.Delete(Second(d));
+            else state.Delete(d);
+        }
+        foreach (var a in tempadd) // :172
+        {
+            if (IsProtection(a)) continue;
             if (!Unifier.IsGround(a))
                 throw new ShopEvaluationException($"Attempting to add non-ground literal {SExprPrinter.Prin1(a)} to state.");
             state.Add(a);
         }
-        // :184 protection-ok holds trivially without protections; :190 adds none.
-        return new AppliedOperator(headSubbed, tag, cost, unifier);
+
+        // :184 PROTECTION-OK, after the deletions and additions: a violated protection undoes them and fails.
+        foreach (var p in protections1.Entries)
+        {
+            if (prover.FindSatisfiers(p.Atom, state, Bindings.Empty, justOne: true).Count == 0)
+            {
+                state.RetractTo(tag);
+                return null;
+            }
+        }
+        protections = protections1;
+
+        // :190 the protections this operator adds must hold in the new state.
+        foreach (var a in tempadd)
+        {
+            if (!IsProtection(a)) continue;
+            if (prover.FindSatisfiers(Lisp.List(Second(a)), state, Bindings.Empty, justOne: true).Count == 0)
+                throw new ShopPlanningException($"Adding a protection {SExprPrinter.Print(a)} that is violated in state.");
+            protections = protections.Add(Second(a));
+        }
+        return new AppliedOperator(headSubbed, tag, protections, cost, unifier);
     }
 
     static bool IsProtection(object effect) => effect is Cons { Car: var h } && ReferenceEquals(h, Protection);
+
+    static object Second(object x) => x is Cons { Cdr: Cons c } ? c.Car : Symbol.Nil;
 
     /// <summary>
     /// PROCESS-DELETE-LIST (:214) / PROCESS-ADD-LIST (:230) — the two are identical: FAIL entries are skipped,
@@ -89,6 +121,9 @@ internal static class OperatorApplication
         foreach (var e in Lisp.Iterate(effects))
         {
             if (ReferenceEquals(e, Fail)) continue;
+            // (eql (car d) 'forall) on an entry that is not a list: SBCL signals a TYPE-ERROR.
+            if (e is not Cons && !Lisp.IsNil(e))
+                throw new ShopPlanningException($"The value {SExprPrinter.Print(e)} is not of type LIST (in effect list {SExprPrinter.Print(effects)})");
             if (e is Cons { Car: var h } && ReferenceEquals(h, Forall))
             {
                 var parts = Lisp.Iterate(e).ToList();

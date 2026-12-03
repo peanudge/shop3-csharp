@@ -26,7 +26,7 @@ public class DomainParserTests
         Assert.Equal("1.0", P(d.Operators[S("!A")].Cost));
         Assert.Equal("5", P(d.Operators[S("!B")].Cost));
         Assert.Equal("(* 2 ?X)", P(d.Operators[S("!D")].Cost));
-        Assert.True(d.Operators.ContainsKey(S("!!INOP")));
+        Assert.True(d.Operators.ContainsKey(Symbol.ShopInop));
     }
 
     [Fact] public void OperatorShapes()
@@ -46,8 +46,8 @@ public class DomainParserTests
     [Fact] public void InopCostIsIntegerZero()
     {
         var d = Parse("(defdomain d ())");
-        Assert.Equal(0L, d.Operators[S("!!INOP")].Cost);
-        Assert.Equal("(!!INOP)", P(d.Operators[S("!!INOP")].Head));
+        Assert.Equal(0L, d.Operators[Symbol.ShopInop].Cost);
+        Assert.Equal("(!!INOP)", P(d.Operators[Symbol.ShopInop].Head));
     }
 
     [Fact] public void OpKeywordForm()

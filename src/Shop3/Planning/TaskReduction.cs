@@ -18,7 +18,7 @@ internal static class TaskReduction
 {
     static readonly Symbol TaskKw = Symbol.Keyword("TASK"), Immediate = Symbol.Keyword("IMMEDIATE"),
         Ordered = Symbol.Keyword("ORDERED"), Unordered = Symbol.Keyword("UNORDERED");
-    static readonly Symbol Inop = Symbol.Intern("!!INOP"), Call = Symbol.Intern("CALL"), EvalSym = Symbol.Intern("EVAL"),
+    static readonly Symbol Inop = Symbol.ShopInop, Call = Symbol.Intern("CALL"), EvalSym = Symbol.Intern("EVAL"),
         Unquote = Symbol.Intern("UNQUOTE"), UnquoteSplicing = Symbol.Intern("UNQUOTE-SPLICING"), Backquote = Symbol.Intern("BACKQUOTE");
 
     static object Nil => Symbol.Nil;
@@ -67,8 +67,9 @@ internal static class TaskReduction
     // ---- search.lisp:431 get-immediate-list ----
 
     /// <summary>
-    /// GET-IMMEDIATE-LIST (search.lisp:431): the first top task marked <c>:immediate</c> or that is <c>!!inop</c>,
-    /// as a one-element list; else NIL.
+    /// GET-IMMEDIATE-LIST (search.lisp:431): the first top task marked <c>:immediate</c> or that is SHOP3's own
+    /// <c>!!inop</c> (<see cref="Symbol.ShopInop"/>; a domain's own <c>!!inop</c> is not immediate), as a one-element
+    /// list; else NIL.
     /// </summary>
     public static object GetImmediateList(object topTasks)
     {
@@ -128,7 +129,10 @@ internal static class TaskReduction
 
     // ---- strip-NOPs (:481) ----
 
-    /// <summary>STRIP-NOPS (:481): drops <c>!!inop</c> steps (and their costs) from a plan.</summary>
+    /// <summary>
+    /// STRIP-NOPS (:481): drops SHOP3's own <c>!!inop</c> steps (and their costs) from a plan; a domain's own
+    /// <c>!!inop</c> operator is kept.
+    /// </summary>
     public static List<PlanStep> StripNops(IEnumerable<PlanStep> plan) =>
         [.. plan.Where(s => !(s.Action is Cons { Car: var head } && ReferenceEquals(head, Inop)))];
 

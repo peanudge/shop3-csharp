@@ -15,7 +15,22 @@ static class FixtureFunctions
             case "optimize":
             case "ordering":
             case "unbound":
+            case "effects":
+            case "protection-test":
+            case "user-inop":
+            case "axiom-else-bug": // its (eval error ...) branches are never reached by the problems used
+            case "umt-domain":
                 break; // these fixtures call no Lisp functions
+            case "apply-operator-bug":
+                // (defun pprint-t (x) (pprint x) t): the printing is irrelevant to the plan.
+                functions.Register("pprint-t", (Func<object, bool>)(_ => true));
+                // SHOP3's VARIABLEP (unification/unify.lisp): a symbol whose name starts with ?.
+                functions.Register("variablep", (Func<object, bool>)(x => x is Symbol { IsVariable: true }));
+                break;
+            case "test-assign-star":
+                // SHOP3's PRINT-CURRENT-STATE (io/output.lisp:149) prints the state and returns T.
+                functions.Register("print-current-state", (Func<bool>)(() => true));
+                break;
             case "sort":
                 // (defun test-compare (x1 x2) ...) in sort.lisp (shop3/examples/toy/sort-example.lisp); the domain names
                 // it in a :sort-by, so it must exist at load time even though the problems used (p2-reverse, p3) never call it.
