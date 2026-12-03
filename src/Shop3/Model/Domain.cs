@@ -22,7 +22,8 @@ public sealed class Domain(string name, object options)
 
     /// <summary>
     /// Domain-local C# functions (the builder's lambdas and named functions). Planning resolves function names here
-    /// first, then in the library's <see cref="Shop3Library.Functions"/>.
+    /// first, then in the library's <see cref="Shop3Library.Functions"/>. Read-only (<see cref="FunctionRegistry.IsReadOnly"/>)
+    /// for a domain made by <c>DomainBuilder.Build</c>.
     /// </summary>
     public FunctionRegistry LocalFunctions { get; } = new();
 

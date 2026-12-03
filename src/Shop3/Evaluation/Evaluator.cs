@@ -16,6 +16,11 @@ public sealed class Evaluator(FunctionRegistry functions)
 
     public FunctionRegistry Functions { get; } = functions;
 
+    /// <summary>Names the evaluator handles itself (built-ins, special and forbidden forms): a registered function by that name is never called.</summary>
+    internal static bool IsReservedName(string upperName) =>
+        Builtins.ContainsKey(upperName) || SpecialForms.Contains(upperName) || Forbidden.Contains(upperName)
+        || upperName is "FUNCALL" or "APPLY";
+
     static object Truth(bool b) => b ? Symbol.T : Symbol.Nil;
     static bool IsTrue(object x) => !ReferenceEquals(x, Symbol.Nil);
 

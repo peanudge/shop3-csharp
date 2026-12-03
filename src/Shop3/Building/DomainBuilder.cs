@@ -53,11 +53,17 @@ public sealed class DomainBuilder
     /// <summary>
     /// A named C# function for this domain, callable from <c>Call</c>/<c>Invoke</c>/<c>Function</c> like a function
     /// registered on the library. Supported types are those of <see cref="FunctionRegistry.Register(string, Delegate)"/>.
+    /// Names of Lisp built-ins (<c>max</c>, <c>+</c>, <c>list</c>, ...) and <c>%LAMBDA-</c> names are rejected: the
+    /// evaluator would never call such a function.
     /// </summary>
     public DomainBuilder Function(string name, Delegate fn)
     {
         ArgumentNullException.ThrowIfNull(fn);
-        Dsl.ToSymbol(name, "function name");
+        var sym = Dsl.ToSymbol(name, "function name");
+        if (sym.IsKeyword || Evaluator.IsReservedName(sym.Name))
+            throw new ArgumentException($"function name '{name}' is a Lisp built-in or special form; a C# function by that name would never be called", nameof(name));
+        if (sym.Name.StartsWith("%LAMBDA-", StringComparison.Ordinal))
+            throw new ArgumentException($"function name '{name}' is reserved for builder lambdas", nameof(name));
         new FunctionRegistry().Register(name, fn); // check the signature now
         functions.Add((name, fn));
         return this;
@@ -131,43 +137,106 @@ public sealed class DomainBuilder
 
     /// <summary>
     /// Builds the domain: the same <see cref="Domain"/> the parser makes from the equivalent text (same normalization
-    /// and validation; errors are <see cref="DomainParseException"/>). C# lambdas are registered in
-    /// <see cref="Domain.LocalFunctions"/> under process-unique names <c>%LAMBDA-n</c>, together with the
-    /// <see cref="Function"/>s. Expressions are validated against those and <paramref name="functions"/> — pass the
-    /// library's <see cref="Shop3Library.Functions"/> when the domain calls functions registered there (as with
-    /// <see cref="Shop3Library.LoadFile"/>, unknown functions are rejected now, not at plan time). The builder can
+    /// and validation; errors are <see cref="DomainParseException"/> or <see cref="UnsupportedLispException"/>,
+    /// naming the offending operator/method/axiom). C# lambdas are registered in <see cref="Domain.LocalFunctions"/>
+    /// under process-unique names <c>%LAMBDA-n</c>, together with the <see cref="Function"/>s; the registry is then
+    /// read-only. Expressions are validated against those and <paramref name="functions"/> — pass the library's
+    /// <see cref="Shop3Library.Functions"/> when the domain calls functions registered there (as with
+    /// <see cref="Shop3Library.LoadFile"/>, unknown functions are rejected now, not at plan time). An exception a
+    /// lambda throws while planning (including an argument it cannot take) becomes a
+    /// <see cref="ShopEvaluationException"/> naming the lambda's source line and the item it is in. The builder can
     /// be reused; each call returns a new, independent domain.
+    /// <para>Limitation: <c>%LAMBDA-n</c> symbols are interned and never released, so building domains with
+    /// lambdas in a loop grows the symbol table by one symbol per lambda per build.</para>
     /// </summary>
     public Domain Build(FunctionRegistry? functions = null)
     {
-        var lambdas = new Dictionary<LambdaRef, Symbol>(ReferenceEqualityComparer.Instance);
-        var copied = items.Select(i => NameLambdas(i, lambdas)).ToArray();
+        var lambdas = new Dictionary<LambdaRef, (Symbol Name, string Item)>(ReferenceEqualityComparer.Instance);
+        var copied = items.Select(i => NameLambdas(i, lambdas, Describe(i))).ToArray();
+
+        var local = new List<(string Name, LispFunction Fn)>();
+        foreach (var (n, f) in this.functions) local.Add((n, Wrap(n, f)));
+        foreach (var (l, (s, item)) in lambdas) local.Add((s.Name, WrapLambda(s.Name, l, item)));
 
         var validation = new FunctionRegistry { Parent = functions };
-        foreach (var (n, f) in this.functions) validation.Register(n, f);
-        foreach (var (l, s) in lambdas) validation.Register(s.Name, l.Fn);
+        foreach (var (n, f) in local) validation.Register(n, f);
+        var evaluator = new Evaluator(validation);
 
         var form = Lisp.List(DefdomainS, new Cons(name, Lisp.List([.. options])), Lisp.List(copied));
-        var domain = DomainParser.Parse(form, new Evaluator(validation));
-        foreach (var (n, f) in this.functions) domain.LocalFunctions.Register(n, f);
-        foreach (var (l, s) in lambdas) domain.LocalFunctions.Register(s.Name, l.Fn);
+        Domain domain;
+        try { domain = DomainParser.Parse(form, evaluator); }
+        catch (Exception e) when (e is DomainParseException or UnsupportedLispException)
+        {
+            throw WithItemContext(e, copied, evaluator);
+        }
+        foreach (var (n, f) in local) domain.LocalFunctions.Register(n, f);
+        domain.LocalFunctions.Freeze();
         return domain;
     }
 
+    static LispFunction Wrap(string name, Delegate fn)
+    {
+        var r = new FunctionRegistry();
+        r.Register(name, fn);
+        r.TryGet(Symbol.Intern(name.ToUpperInvariant()), out var f);
+        return f;
+    }
+
+    /// <summary>The lambda as a Lisp function whose failures name where it was written and used.</summary>
+    static LispFunction WrapLambda(string name, LambdaRef l, string item)
+    {
+        var inner = Wrap(name, l.Fn);
+        return args =>
+        {
+            try { return inner(args); }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                throw new ShopEvaluationException($"C# lambda at {l.Location} (in {item}): {e.Message}", e);
+            }
+        };
+    }
+
+    /// <summary>"operator (!MOVE ?R ?A ?B)", "method (GO ?R ?X)", "axiom (NEAR ?A ?B)".</summary>
+    static string Describe(object item)
+    {
+        var parts = Lisp.Iterate(item).ToList();
+        var kind = ReferenceEquals(parts[0], OperatorK) ? "operator" : ReferenceEquals(parts[0], MethodK) ? "method" : "axiom";
+        var head = parts.Skip(1).FirstOrDefault(p => p is Cons) ?? Symbol.Nil;
+        return $"{kind} {SExprPrinter.Prin1(head)}";
+    }
+
+    /// <summary>
+    /// Built items have no source positions, so a parse/validation error is attributed by re-parsing each item on its
+    /// own; the first that fails names the item. Errors that need several items (duplicates) keep their message.
+    /// </summary>
+    static Exception WithItemContext(Exception e, object[] copied, Evaluator evaluator)
+    {
+        foreach (var item in copied)
+        {
+            try { DomainParser.Parse(Lisp.List(DefdomainS, Symbol.Intern("PROBE"), Lisp.List(item)), evaluator); }
+            catch (Exception probe) when (probe is DomainParseException or UnsupportedLispException)
+            {
+                var message = $"{probe.Message} (in {Describe(item)})";
+                return probe is UnsupportedLispException ? new UnsupportedLispException(message, null, 0) : new DomainParseException(message, null, 0);
+            }
+        }
+        return e;
+    }
+
     /// <summary>A fresh copy of the item with every C# lambda replaced by its <c>%LAMBDA-n</c> symbol.</summary>
-    static object NameLambdas(object x, Dictionary<LambdaRef, Symbol> names)
+    static object NameLambdas(object x, Dictionary<LambdaRef, (Symbol Name, string Item)> names, string item)
     {
         switch (x)
         {
             case LambdaRef l:
-                if (!names.TryGetValue(l, out var s))
-                    names[l] = s = Symbol.Intern("%LAMBDA-" + Interlocked.Increment(ref lambdaCounter));
-                return s;
+                if (!names.TryGetValue(l, out var entry))
+                    names[l] = entry = (Symbol.Intern("%LAMBDA-" + Interlocked.Increment(ref lambdaCounter)), item);
+                return entry.Name;
             case Cons c:
                 var parts = new List<object>();
                 object t = c;
-                for (; t is Cons n; t = n.Cdr) parts.Add(NameLambdas(n.Car, names));
-                return Lisp.ListStar([.. parts, NameLambdas(t, names)]);
+                for (; t is Cons n; t = n.Cdr) parts.Add(NameLambdas(n.Car, names, item));
+                return Lisp.ListStar([.. parts, NameLambdas(t, names, item)]);
             default:
                 return x;
         }

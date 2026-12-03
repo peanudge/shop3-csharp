@@ -15,6 +15,9 @@ namespace Shop3.Building;
 /// a leading <c>:</c> makes a keyword), <c>int</c>/<c>long</c> → Lisp integer, <c>float</c> (<c>1f</c>) → Lisp
 /// single-float (the text <c>1.0</c>), <c>double</c> (<c>1.0</c>) → Lisp double-float (the text <c>1.0d0</c>).
 /// Use <see cref="Dsl.Var"/> for variables and <see cref="Dsl.Str"/> for Lisp strings.
+/// <para>Limitation: an unsuffixed C# literal such as <c>2.5</c> is a <c>double</c>, i.e. the text <c>2.5d0</c>, not
+/// the text <c>2.5</c>; costs and comparisons then differ in precision from a .lisp domain that writes <c>2.5</c>.
+/// Write <c>2.5f</c> to mirror the text.</para>
 /// </summary>
 public readonly record struct Term(object Sexpr)
 {
@@ -49,10 +52,16 @@ public readonly record struct TaskExpr(object Sexpr);
 /// </summary>
 public readonly record struct Expr(object Sexpr)
 {
+    /// <summary>
+    /// True when the expression came from a <see cref="Term"/> (a variable, symbol or list written as data), not
+    /// from a function application. Lambda arguments that are terms are passed as data (see <see cref="Dsl.Test{T1}"/>).
+    /// </summary>
+    public bool IsTerm { get; init; }
+
     /// <summary>The term as an expression (variables are substituted before evaluation).</summary>
-    public static implicit operator Expr(Term t) => new(t.Sexpr);
+    public static implicit operator Expr(Term t) => new(t.Sexpr) { IsTerm = true };
     /// <summary>A symbol (see <see cref="Term"/>).</summary>
-    public static implicit operator Expr(string symbol) => new(Dsl.ToSymbol(symbol, "symbol"));
+    public static implicit operator Expr(string symbol) => new(Dsl.ToSymbol(symbol, "symbol")) { IsTerm = true };
     /// <summary>A Lisp integer.</summary>
     public static implicit operator Expr(long n) => new(n);
     /// <summary>A Lisp integer.</summary>
@@ -137,9 +146,12 @@ public sealed class AxiomBranchSpec
 }
 
 /// <summary>A C# lambda inside an S-expression; <see cref="DomainBuilder.Build"/> names it <c>%LAMBDA-n</c>.</summary>
-internal sealed class LambdaRef(Delegate fn)
+internal sealed class LambdaRef(Delegate fn, string file, int line)
 {
     public Delegate Fn { get; } = fn;
+
+    /// <summary>Where the lambda was written (<c>File.cs:42</c>), for error messages.</summary>
+    public string Location { get; } = $"{Path.GetFileName(file)}:{line}";
 
     public override string ToString() => "#<C# lambda>";
 }
@@ -197,34 +209,34 @@ public static class Dsl
     /// <summary><c>(and c...)</c>. As a whole precondition it is written as the text's plain list <c>(c1 c2 ...)</c>.</summary>
     public static Cond And(params Cond[] conds)
     {
-        var parts = conds.Select(c => Req(c.Sexpr, "condition")).Where(c => !L.IsNil(c)).ToList();
+        var parts = conds.Select(c => Nested(c, "And")).Where(c => !L.IsNil(c)).ToList();
         return parts.Count == 0 ? Always : new(new Cons(AndS, ListOf(parts)));
     }
 
     /// <summary><c>(or c...)</c>.</summary>
-    public static Cond Or(params Cond[] conds) => new(new Cons(OrS, ListOf(conds.Select(c => Req(c.Sexpr, "condition")))));
+    public static Cond Or(params Cond[] conds) => new(new Cons(OrS, ListOf(conds.Select(c => Nested(c, "Or")))));
 
     /// <summary><c>(not c)</c>.</summary>
-    public static Cond Not(Cond c) => new(L.List(NotS, Req(c.Sexpr, "condition")));
+    public static Cond Not(Cond c) => new(L.List(NotS, Nested(c, "Not")));
 
     /// <summary><c>(imply a b)</c>: if <paramref name="a"/> holds then <paramref name="b"/> must (a must be ground).</summary>
-    public static Cond Imply(Cond a, Cond b) => new(L.List(ImplyS, Req(a.Sexpr, "condition"), Req(b.Sexpr, "condition")));
+    public static Cond Imply(Cond a, Cond b) => new(L.List(ImplyS, Nested(a, "Imply"), Nested(b, "Imply")));
 
     /// <summary><c>(forall (vars) bounds cond)</c>: every binding of <paramref name="bounds"/> satisfies <paramref name="cond"/>.</summary>
     public static Cond Forall(Term[] vars, Cond bounds, Cond cond) =>
-        new(L.List(ForallS, VarList(vars, "forall"), GoalList(bounds), GoalList(cond)));
+        new(L.List(ForallS, VarList(vars, "forall"), GoalList(bounds), GoalList(new(Nested(cond, "Forall")))));
 
     /// <summary><c>(exists (vars) bounds cond)</c>: some binding of <paramref name="bounds"/> satisfies <paramref name="cond"/>.</summary>
     public static Cond Exists(Term[] vars, Cond bounds, Cond cond) =>
-        new(L.List(ExistsS, VarList(vars, "exists"), GoalList(bounds), GoalList(cond)));
+        new(L.List(ExistsS, VarList(vars, "exists"), GoalList(bounds), GoalList(new(Nested(cond, "Exists")))));
 
     /// <summary><c>(setof term cond result)</c>: binds <paramref name="result"/> to the distinct values of <paramref name="term"/>.</summary>
     public static Cond SetOf(Term term, Cond cond, Term result) =>
-        new(L.List(SetofS, Req(term.Sexpr, "term"), Req(cond.Sexpr, "condition"), RequireVariable(result, "setof result")));
+        new(L.List(SetofS, Req(term.Sexpr, "term"), Nested(cond, "SetOf"), RequireVariable(result, "setof result")));
 
     /// <summary><c>(bagof term cond result)</c>: like <see cref="SetOf"/>, keeping duplicates.</summary>
     public static Cond BagOf(Term term, Cond cond, Term result) =>
-        new(L.List(BagofS, Req(term.Sexpr, "term"), Req(cond.Sexpr, "condition"), RequireVariable(result, "bagof result")));
+        new(L.List(BagofS, Req(term.Sexpr, "term"), Nested(cond, "BagOf"), RequireVariable(result, "bagof result")));
 
     /// <summary><c>(assign ?v expr)</c>: binds the variable to the value of the expression.</summary>
     public static Cond Assign(Term variable, Expr value) =>
@@ -243,49 +255,70 @@ public static class Dsl
 
     /// <summary><c>(enforce goal error-args...)</c>: like <paramref name="goal"/>, but signals an error when it has no answer.</summary>
     public static Cond Enforce(Cond goal, params Expr[] errorArgs) =>
-        new(new Cons(EnforceS, new Cons(Req(goal.Sexpr, "condition"), Exprs(errorArgs))));
+        new(new Cons(EnforceS, new Cons(Nested(goal, "Enforce"), Exprs(errorArgs))));
 
     /// <summary><c>(:first ...)</c>: only the first answer of the precondition. Use as a whole precondition.</summary>
-    public static Cond First(Cond cond) => new(new Cons(FirstK, GoalList(cond)));
+    public static Cond First(Cond cond) => new(new Cons(FirstK, GoalList(new(Nested(cond, "First")))));
 
     /// <summary><c>(:sort-by key [#'&gt;] goals)</c>: answers sorted by <paramref name="key"/>, ascending (#'&lt;) or descending (#'&gt;). Use as a whole precondition.</summary>
     public static Cond SortBy(Expr key, Cond cond, bool descending = false) =>
         new(descending
-            ? L.List(SortByK, Req(key.Sexpr, "key"), L.List(FunctionS, Symbol.Intern(">")), GoalList(cond))
-            : L.List(SortByK, Req(key.Sexpr, "key"), GoalList(cond)));
+            ? L.List(SortByK, Req(key.Sexpr, "key"), L.List(FunctionS, Symbol.Intern(">")), GoalList(new(Nested(cond, "SortBy"))))
+            : L.List(SortByK, Req(key.Sexpr, "key"), GoalList(new(Nested(cond, "SortBy")))));
 
     /// <summary><c>(:sort-by key comparator goals)</c> with a comparator such as <c>Function("&gt;")</c> or a lambda <see cref="Function{T1,T2}"/>.</summary>
     public static Cond SortBy(Expr key, Expr comparator, Cond cond) =>
-        new(L.List(SortByK, Req(key.Sexpr, "key"), Req(comparator.Sexpr, "comparator"), GoalList(cond)));
+        new(L.List(SortByK, Req(key.Sexpr, "key"), Req(comparator.Sexpr, "comparator"), GoalList(new(Nested(cond, "SortBy")))));
 
     /// <summary><c>(:random goal)</c>: one answer chosen at random. Use as a whole precondition.</summary>
-    public static Cond PickRandom(Cond cond) => new(L.List(RandomK, Req(cond.Sexpr, "condition")));
+    public static Cond PickRandom(Cond cond) => new(L.List(RandomK, Nested(cond, "PickRandom")));
 
     /// <summary><c>(:external goals)</c>: proven like the goals (the port has no external query source).</summary>
-    public static Cond External(Cond cond) => new(new Cons(ExternalK, GoalList(cond)));
+    public static Cond External(Cond cond) => new(new Cons(ExternalK, GoalList(new(Nested(cond, "External")))));
 
-    /// <summary>A C# predicate as a condition (<c>(call %LAMBDA-n a)</c>); registered with the domain at build time.</summary>
-    public static Cond Test<T1>(Func<T1, bool> predicate, Expr a) => LambdaCall(predicate, a);
+    // Lambda arguments: a term argument (variable, symbol or list — anything written with Var/strings/List) is
+    // passed as data, i.e. quoted after variable substitution, so a lambda over ?robot bound to R1 receives the
+    // symbol R1 (as a string or Symbol parameter) instead of Lisp evaluating R1 as a variable. Numbers, strings
+    // and keywords are passed as they are. Function applications (Fn, Invoke, Add, LispExpr, ...) are evaluated
+    // and the lambda receives their value. Unlike call/eval in the text syntax (which evaluate their arguments),
+    // this has no Lisp twin. The caller's file and line are recorded for error messages.
 
-    /// <summary>A two-argument C# predicate as a condition.</summary>
-    public static Cond Test<T1, T2>(Func<T1, T2, bool> predicate, Expr a, Expr b) => LambdaCall(predicate, a, b);
+    /// <summary>
+    /// A C# predicate as a condition (<c>(call %LAMBDA-n 'a)</c>); registered with the domain at build time. Term
+    /// arguments reach the lambda as data (a symbol-valued variable as its name or <see cref="Syntax.Symbol"/>);
+    /// function applications are evaluated first. Exceptions it throws during planning name this call site.
+    /// </summary>
+    public static Cond Test<T1>(Func<T1, bool> predicate, Expr a,
+        [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) => LambdaCall(Lambda(predicate, file, line), a);
 
-    /// <summary>A three-argument C# predicate as a condition.</summary>
-    public static Cond Test<T1, T2, T3>(Func<T1, T2, T3, bool> predicate, Expr a, Expr b, Expr c) => LambdaCall(predicate, a, b, c);
+    /// <summary>A two-argument C# predicate as a condition (arguments as in <see cref="Test{T1}"/>).</summary>
+    public static Cond Test<T1, T2>(Func<T1, T2, bool> predicate, Expr a, Expr b,
+        [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) => LambdaCall(Lambda(predicate, file, line), a, b);
+
+    /// <summary>A three-argument C# predicate as a condition (arguments as in <see cref="Test{T1}"/>).</summary>
+    public static Cond Test<T1, T2, T3>(Func<T1, T2, T3, bool> predicate, Expr a, Expr b, Expr c,
+        [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) => LambdaCall(Lambda(predicate, file, line), a, b, c);
 
     // ---- expressions ----
 
     /// <summary>A C# function as an expression (<c>(%LAMBDA-n)</c>), e.g. a cost.</summary>
-    public static Expr Fn<TR>(Func<TR> f) => LambdaApply(f);
+    public static Expr Fn<TR>(Func<TR> f, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) =>
+        LambdaApply(Lambda(f, file, line));
 
-    /// <summary>A one-argument C# function applied to <paramref name="a"/>, e.g. <c>cost: Fn((long d) =&gt; d * 2, dist)</c>.</summary>
-    public static Expr Fn<T1, TR>(Func<T1, TR> f, Expr a) => LambdaApply(f, a);
+    /// <summary>
+    /// A one-argument C# function applied to <paramref name="a"/>, e.g. <c>cost: Fn((long d) =&gt; d * 2, dist)</c>.
+    /// Arguments as in <see cref="Test{T1}"/>: terms as data, applications evaluated.
+    /// </summary>
+    public static Expr Fn<T1, TR>(Func<T1, TR> f, Expr a, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) =>
+        LambdaApply(Lambda(f, file, line), a);
 
     /// <summary>A two-argument C# function as an expression.</summary>
-    public static Expr Fn<T1, T2, TR>(Func<T1, T2, TR> f, Expr a, Expr b) => LambdaApply(f, a, b);
+    public static Expr Fn<T1, T2, TR>(Func<T1, T2, TR> f, Expr a, Expr b,
+        [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) => LambdaApply(Lambda(f, file, line), a, b);
 
     /// <summary>A three-argument C# function as an expression.</summary>
-    public static Expr Fn<T1, T2, T3, TR>(Func<T1, T2, T3, TR> f, Expr a, Expr b, Expr c) => LambdaApply(f, a, b, c);
+    public static Expr Fn<T1, T2, T3, TR>(Func<T1, T2, T3, TR> f, Expr a, Expr b, Expr c,
+        [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) => LambdaApply(Lambda(f, file, line), a, b, c);
 
     /// <summary><c>(fn args...)</c>: a built-in Lisp function or a function registered by name.</summary>
     public static Expr Invoke(string function, params Expr[] args) => new(new Cons(Name(function, "function name"), Exprs(args)));
@@ -309,7 +342,8 @@ public static class Dsl
     public static Expr Function(string name) => new(L.List(FunctionS, Name(name, "function name")));
 
     /// <summary><c>#'%LAMBDA-n</c>: a C# comparator for <see cref="SortBy(Expr, Expr, Cond)"/> (true when a sorts before b).</summary>
-    public static Expr Function<T1, T2>(Func<T1, T2, bool> less) => new(L.List(FunctionS, Lambda(less)));
+    public static Expr Function<T1, T2>(Func<T1, T2, bool> less, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) =>
+        new(L.List(FunctionS, Lambda(less, file, line)));
 
     /// <summary>Escape hatch: one S-expression in SHOP3 text syntax, as an expression. Validated when the domain is built.</summary>
     public static Expr LispExpr(string text) => new(ReadOne(text));
@@ -377,7 +411,7 @@ public static class Dsl
     // ---- effects ----
 
     /// <summary><c>(:protection c)</c>: in an add list, protects the condition from later operators; in a delete list, removes the protection.</summary>
-    public static Effect Protect(Cond c) => new(L.List(ProtectionK, Req(c.Sexpr, "condition")));
+    public static Effect Protect(Cond c) => new(L.List(ProtectionK, Nested(c, "Protect")));
 
     /// <summary><c>(forall (vars) bounds (effects...))</c>: the effects once for every binding of <paramref name="bounds"/>.</summary>
     public static Effect ForallEffect(Term[] vars, Cond bounds, params Atom[] effects) =>
@@ -468,14 +502,40 @@ public static class Dsl
     }
 
     /// <summary>Wraps a C# function, checking now that its parameter and return types are supported.</summary>
-    static LambdaRef Lambda(Delegate f)
+    static LambdaRef Lambda(Delegate f, string file, int line)
     {
         ArgumentNullException.ThrowIfNull(f);
         new FunctionRegistry().Register("LAMBDA", f); // throws ArgumentException for unsupported types
-        return new LambdaRef(f);
+        return new LambdaRef(f, file, line);
     }
 
-    static Cond LambdaCall(Delegate f, params Expr[] args) => new(new Cons(CallS, new Cons(Lambda(f), Exprs(args))));
+    static Cond LambdaCall(LambdaRef f, params Expr[] args) => new(new Cons(CallS, new Cons(f, LambdaArgs(args))));
 
-    static Expr LambdaApply(Delegate f, params Expr[] args) => new(new Cons(Lambda(f), Exprs(args)));
+    static Expr LambdaApply(LambdaRef f, params Expr[] args) => new(new Cons(f, LambdaArgs(args)));
+
+    static object LambdaArgs(Expr[] args) => ListOf(args.Select(LambdaArg));
+
+    /// <summary>A term argument as data: <c>(quote x)</c> for symbols (incl. variables) and lists; see the rule above <see cref="Test{T1}"/>.</summary>
+    static object LambdaArg(Expr e)
+    {
+        var x = Req(e.Sexpr, "argument");
+        if (!e.IsTerm) return x;
+        return x switch
+        {
+            Symbol { IsKeyword: false } => L.List(QuoteS, x),
+            Cons { Car: Symbol { IsKeyword: false, Name: "CALL" } } => x, // Computed(...): an application
+            Cons => L.List(QuoteS, x),
+            _ => x,
+        };
+    }
+
+    /// <summary>M5: a query prefix (:first, :sort-by, :random) only works as a whole precondition.</summary>
+    static object Nested(Cond c, string where)
+    {
+        var x = Req(c.Sexpr, "condition");
+        if (x is Cons { Car: var h } && (ReferenceEquals(h, FirstK) || ReferenceEquals(h, SortByK) || ReferenceEquals(h, RandomK)))
+            throw new ArgumentException(
+                $"{((Symbol)h).Name} (First/SortBy/PickRandom) must be a whole precondition; it cannot be nested inside {where}");
+        return x;
+    }
 }

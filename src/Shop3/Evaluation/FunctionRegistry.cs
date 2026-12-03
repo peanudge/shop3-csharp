@@ -24,12 +24,39 @@ public sealed class FunctionRegistry
     /// </summary>
     internal FunctionRegistry Over(FunctionRegistry parent) => new(functions) { Parent = parent };
 
-    public FunctionRegistry? Parent { get; set; }
+    /// <summary>Registry consulted when a name is not found here. Fixed once the registry is read-only.</summary>
+    public FunctionRegistry? Parent
+    {
+        get => parent;
+        set
+        {
+            ThrowIfReadOnly("a parent");
+            parent = value;
+        }
+    }
 
-    public void Register(string name, LispFunction fn) => functions[Symbol.Intern(name.ToUpperInvariant())] = fn;
+    FunctionRegistry? parent;
+
+    /// <summary>True once frozen (a built domain's <c>LocalFunctions</c>): <c>Register</c> then throws.</summary>
+    public bool IsReadOnly { get; private set; }
+
+    internal void Freeze() => IsReadOnly = true;
+
+    public void Register(string name, LispFunction fn)
+    {
+        ThrowIfReadOnly(name);
+        functions[Symbol.Intern(name.ToUpperInvariant())] = fn;
+    }
+
+    void ThrowIfReadOnly(string name)
+    {
+        if (IsReadOnly)
+            throw new InvalidOperationException($"cannot register {name}: this function registry is read-only (a built domain's functions are fixed by Build)");
+    }
 
     public void Register(string name, Delegate fn)
     {
+        ThrowIfReadOnly(name);
         if (fn is LispFunction lf) { Register(name, lf); return; }
         var method = fn.Method;
         var ps = method.GetParameters();

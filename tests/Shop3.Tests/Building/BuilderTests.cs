@@ -194,6 +194,152 @@ public class BuilderTests
     [Fact] public void Lambda_UnsupportedParameterType_ThrowsArgumentException() =>
         Assert.Throws<ArgumentException>(() => Test((DateTime t) => true, Var("x")));
 
+    // ---- fix round 1, I-1: lambda arguments are data ----
+
+    [Fact] public void Lambda_OverSymbolValuedVariable_StringParameter()
+    {
+        var lw = Var("lw");
+        var d = new DomainBuilder("d")
+            .Operator(Task("!grip", lw), pre: And(Fact("n", lw), Test((string id) => id.StartsWith("PLATE"), lw)))
+            .Build();
+        var p = new ProblemBuilder("p", "d").Facts(Fact("n", "tube1"), Fact("n", "plate1")).Tasks(Task("!grip", lw)).Build();
+        Assert.Equal(["(!GRIP PLATE1)"], FirstPlan(d, p));
+    }
+
+    [Fact] public void Lambda_OverSymbolValuedVariables_SymbolParameters()
+    {
+        var robot = Var("robot");
+        var pos = Var("pos");
+        var d = new DomainBuilder("d")
+            .Operator(Task("!go", robot, pos),
+                pre: And(Fact("robot", robot), Fact("pos", pos), Test((Symbol r, Symbol q) => r.Name == "R2" && q.Name == "DECK3", robot, pos)))
+            .Build();
+        var p = new ProblemBuilder("p", "d")
+            .Facts(Fact("robot", "r1"), Fact("robot", "r2"), Fact("pos", "deck1"), Fact("pos", "deck3"))
+            .Tasks(Task("!go", robot, pos)).Build();
+        Assert.Equal(["(!GO R2 DECK3)"], FirstPlan(d, p));
+    }
+
+    [Fact] public void Lambda_OverNumberValuedVariable_AndSymbolLiteral()
+    {
+        var x = Var("x");
+        var d = new DomainBuilder("d")
+            .Operator(Task("!ok", x), pre: And(Fact("n", x), Test((long v, string tag) => v > 2 && tag == "BIG", x, "big")))
+            .Build();
+        var p = new ProblemBuilder("p", "d").Facts(Fact("n", 1), Fact("n", 5)).Tasks(Task("!ok", x)).Build();
+        Assert.Equal(["(!OK 5)"], FirstPlan(d, p));
+    }
+
+    [Fact] public void Lambda_OverNestedFnExpression_IsEvaluated()
+    {
+        var x = Var("x");
+        var name = Var("name");
+        var d = new DomainBuilder("d")
+            .Operator(Task("!ok", name, x),
+                pre: And(Fact("n", name, x), Test((long v) => v == 12, Fn((long a, string label) => a * label.Length, x, name))))
+            .Build();
+        var p = new ProblemBuilder("p", "d").Facts(Fact("n", "ab", 5), Fact("n", "abc", 4)).Tasks(Task("!ok", name, x)).Build();
+        Assert.Equal(["(!OK ABC 4)"], FirstPlan(d, p));
+    }
+
+    [Fact] public void Lambda_TermArgumentsAreQuoted_ApplicationsAreNot()
+    {
+        var x = Var("x");
+        var d = new DomainBuilder("d").Operator(Task("!ok", x), pre: Test((long a, long b) => a < b, x, Add(x, 1))).Build();
+        var pre = P(d.Operators[Symbol.Intern("!OK")].Precondition);
+        Assert.Matches(@"^\(\(CALL %LAMBDA-\d+ \(QUOTE \?X\) \(\+ \?X 1\)\)\)$", pre);
+    }
+
+    // ---- fix round 1, M1: error locations ----
+
+    [Fact] public void Lambda_ThrowingDuringPlanning_NamesSourceLineAndOperator()
+    {
+        var x = Var("x");
+        var d = new DomainBuilder("d")
+            .Operator(Task("!ok", x), pre: And(Fact("n", x), Test((long v) => throw new InvalidOperationException("sensor offline"), x)))
+            .Build();
+        var p = new ProblemBuilder("p", "d").Facts(Fact("n", 1)).Tasks(Task("!ok", x)).Build();
+        var e = Assert.Throws<ShopEvaluationException>(() => FirstPlan(d, p));
+        Assert.Matches(@"C# lambda at BuilderTests\.cs:\d+ \(in operator \(!OK \?X\)\): sensor offline", e.Message);
+        Assert.IsType<InvalidOperationException>(e.InnerException);
+    }
+
+    [Fact] public void Lambda_ArgumentConversionError_NamesSourceLine()
+    {
+        var x = Var("x");
+        var d = new DomainBuilder("d").Operator(Task("!ok", x), pre: And(Fact("n", x), Test((long v) => v > 0, x))).Build();
+        var p = new ProblemBuilder("p", "d").Facts(Fact("n", "plate1")).Tasks(Task("!ok", x)).Build();
+        var e = Assert.Throws<ShopEvaluationException>(() => FirstPlan(d, p));
+        Assert.Matches(@"C# lambda at BuilderTests\.cs:\d+ \(in operator \(!OK \?X\)\): %LAMBDA-\d+: argument PLATE1 is not a number", e.Message);
+    }
+
+    [Fact] public void UnknownFunction_BuildError_NamesItem()
+    {
+        var e = Assert.ThrowsAny<Exception>(() => new DomainBuilder("d")
+            .Operator(Task("!fine"))
+            .Method(Task("go"), Branch("b", Eval(Invoke("no-such-fn", 1)), Task("!fine")))
+            .Build());
+        Assert.Contains("unknown function: NO-SUCH-FN", e.Message);
+        Assert.Contains("(in method (GO))", e.Message);
+        var c = Assert.ThrowsAny<Exception>(() => new DomainBuilder("d").Operator(Task("!go"), cost: Invoke("my-fn", 1)).Build());
+        Assert.Contains("(in operator (!GO))", c.Message);
+    }
+
+    // ---- fix round 1, M2-M5 ----
+
+    [Fact] public void LocalFunctions_ReadOnlyAfterBuild()
+    {
+        var x = Var("x");
+        var d = new DomainBuilder("d").Operator(Task("!ok", x), pre: Test((long v) => v > 2, x)).Build();
+        Assert.True(d.LocalFunctions.IsReadOnly);
+        var name = LambdaNames(d).Single();
+        Assert.Throws<InvalidOperationException>(() => d.LocalFunctions.Register(name, (Func<long, bool>)(_ => true)));
+        Assert.Throws<InvalidOperationException>(() => d.LocalFunctions.Register("other", (Func<long, bool>)(_ => true)));
+        Assert.Throws<InvalidOperationException>(() => d.LocalFunctions.Parent = new FunctionRegistry());
+    }
+
+    [Theory]
+    [InlineData("max")]
+    [InlineData("+")]
+    [InlineData("list")]
+    [InlineData("call")]
+    [InlineData("funcall")]
+    [InlineData("%lambda-7")]
+    public void DomainFunction_ReservedName_Throws(string name) =>
+        Assert.Throws<ArgumentException>(() => new DomainBuilder("d").Function(name, (Func<long, long>)(v => v)));
+
+    [Fact] public void DomainFunction_OwnName_Works()
+    {
+        var x = Var("x");
+        var d = new DomainBuilder("d").Function("triple", (Func<long, long>)(v => v * 3))
+            .Operator(Task("!go", x), cost: Invoke("triple", x)).Build();
+        var lib = new Shop3Library();
+        lib.AddDomain(d);
+        Assert.Equal("6.00", Numbers.FormatCost(lib.FindPlans(new ProblemBuilder("p", "d").Tasks(Task("!go", 2)).Build()).Plans[0].Cost));
+    }
+
+    [Fact] public void ProblemBuilder_RejectsLambdas()
+    {
+        Assert.Throws<ArgumentException>(() => new ProblemBuilder("p", "d").Tasks(Task("!a", Computed(Fn((long v) => v + 1, 1)))));
+        Assert.Throws<ArgumentException>(() => new ProblemBuilder("p", "d").Tasks(Ordered(Task("!b"), Task("!a", Computed(Fn(() => 1L))))));
+        Assert.Throws<ArgumentException>(() => new ProblemBuilder("p", "d").Facts(Fact("n", Computed(Fn(() => 1L)))));
+    }
+
+    [Fact] public void QueryPrefixes_NestedInsideConnectives_Throw()
+    {
+        var x = Var("x");
+        var a = Fact("a", x);
+        Assert.Throws<ArgumentException>(() => And(First(a), Fact("b", x)));
+        Assert.Throws<ArgumentException>(() => And(SortBy(x, a)));
+        Assert.Throws<ArgumentException>(() => Or(PickRandom(a), a));
+        Assert.Throws<ArgumentException>(() => Not(First(a)));
+        Assert.Throws<ArgumentException>(() => First(SortBy(x, a)));
+        Assert.Throws<ArgumentException>(() => SetOf(x, First(a), Var("l")));
+        // as a whole precondition they are fine
+        var d = new DomainBuilder("d").Operator(Task("!ok", x), pre: SortBy(x, a, descending: true)).Build();
+        Assert.Equal("(:SORT-BY ?X (FUNCTION >) ((A ?X)))", SExprPrinter.Prin1(d.Operators[Symbol.Intern("!OK")].Precondition));
+    }
+
     // ---- numbers ----
 
     [Fact] public void Numbers_MapToLispTypes()

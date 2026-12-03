@@ -8,4 +8,7 @@ public sealed class UnsupportedLispException(string message, string? file, int l
 }
 
 /// <summary>Raised when evaluating a Lisp expression fails (the analogue of a Lisp ERROR).</summary>
-public sealed class ShopEvaluationException(string message) : Exception(message);
+public sealed class ShopEvaluationException(string message, Exception? inner) : Exception(message, inner)
+{
+    public ShopEvaluationException(string message) : this(message, null) { }
+}
