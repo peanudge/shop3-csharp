@@ -3,7 +3,7 @@
 설계 문서 §10의 평가 기준 세 가지를 마일스톤마다 갱신한다.
 
 - 상태 값: `미구현` / `구현됨`(C# 단위 테스트 통과) / `원본 비교 통과`(oracle fixture 통과)
-- 마지막 갱신: M6 (2026-12-04) — 커밋 `6d661e9`, 단위 테스트 348개 통과, 원본 비교 fixture 166/166
+- 마지막 갱신: M7 (2026-12-04) — 커밋 `75fd53b`, 단위 테스트 427개, 원본 비교 fixture 173/173, 시나리오 15개 통과
 - 성능 (M5, `docs/evaluation/benchmark.md`): 위치 16,384개·32단계 계획에서 원본 1.17초, C# 0.14초, 같은 계획 (되돌아가기 있는 `--hard` 기준)
 
 ## 1. 원본 기능 충실도
@@ -87,7 +87,7 @@
 
 ## 2. 결과 동일성
 
-원본 비교 fixture: **166 / 166** (toy 예제, 시작 가이드 배달 예제, 원본 examples 7개, umt 테스트 도메인)
+원본 비교 fixture: **173 / 173** (toy 예제, 시작 가이드 배달 예제, 원본 examples 7개, umt 테스트 도메인)
 
 추가 확인 (fixture 외): 원본 예제 13개 문제의 첫 계획이 원본과 글자 단위로 같음 — ordering p1–p3, unbound p1, optimize-example 6개, depots pfile01–03 (211/409/625단계). C# CLI와 `plan.sh` 출력 비교(`scripts/compare-cli.sh`)는 delivery, basic-example에서 MATCH.
 
@@ -97,13 +97,49 @@
 
 ## 3. C# 표현력 (§10.3)
 
-| 기준 | 상태 |
+| 기준 | 상태 | 근거 |
+|---|---|---|
+| 텍스트 문법 모든 구성 요소에 대응하는 빌더 함수 | 충족 (일부 예외, 아래 표) | `src/Shop3/Building/Dsl.cs` |
+| C# 도메인이 같은 `.lisp` 도메인과 똑같은 계획을 냄 | 원본 비교 통과 | `BuilderTests` 26개 fixture 경우, `lab-robot` 쌍둥이 7개 경우 |
+| 전제조건·비용에 C# 람다 | 충족 | `Test(...)`, `Fn(...)`; 이름은 대문자 문자열로 전달 |
+| 변수 이름 오타가 컴파일 오류 | 충족 | 변수가 C# 지역 변수 (아래 예) |
+| 실험실 로봇 도메인을 C#으로 읽기 쉽게 작성 | 충족 | `tests/Shop3.Scenarios/Domains/LabRobotDomain.cs`, 시나리오 15개 |
+
+```csharp
+var robot = Var("robot");
+.Operator(Task("!pick", robot, plate),
+    pre: And(Fact("hand-empty", robto), ...))   // CS0103: 'robto' 이름이 없음 → 컴파일 오류
+```
+텍스트 문법에서는 `?robto`가 조용히 새 변수가 되어 아무 로봇이나 맞는다.
+
+### 텍스트 문법 ↔ 빌더 대응표
+
+| 텍스트 | 빌더 |
 |---|---|
-| 텍스트 문법 모든 구성 요소에 대응하는 빌더 함수 | 미구현 (Task 18) |
-| C# 도메인이 같은 `.lisp` 도메인과 똑같은 계획을 냄 | 미구현 (Task 18) |
-| 전제조건·비용에 C# 람다 | 미구현 (Task 18) |
-| 변수 이름 오타가 컴파일 오류 | 미구현 (Task 18) |
-| 실험실 로봇 도메인을 C#으로 읽기 쉽게 작성 | 미구현 (Task 19) |
+| `(defdomain name (...))`, 옵션 | `new DomainBuilder("name") ... .Build()`, `.Option(":unique-method-names", "t")` |
+| `(:operator head pre del add [cost])`, `:op` | `.Operator(Task("!op", ...), pre:, delete:, add:, cost:)` |
+| `?var`, `?_` | `Var("name")`, `AnonVar()` |
+| 기호·숫자·문자열·리스트 | C# `string`→기호, `int`/`long`→정수, `1f`→`1.0`(단정밀도), `1.0`→`1.0d0`, `Str("..")`, `List(..)`, `Nil` |
+| `(:method head label pre net ...)`, `(:method id head ...)` | `.Method(Task(..), Branch("label", pre, subtasks...))`, `.Method("id", head, ...)` |
+| `:ordered` / `:unordered` / `:immediate` | `Ordered(..)`, `Unordered(..)`, `Immediate(task)` |
+| 작업망 `call` / quote | `Computed(..)` / 인자는 원래 데이터, `Quote(..)` |
+| 효과 원자, `forall`, `:protection`, 변수 효과 목록 | `add: [Fact(..)]`, `ForallEffect(..)`, `Protect(..)`, `add: g` |
+| 공리 `(:- head label body ...)` | `.Axiom(Fact(..), AxiomBranch("label", body))` |
+| `defproblem`, `make-problem` | `new ProblemBuilder("name", "domain").Facts(..).Tasks(..).Build()` |
+| `and`/`or`/`not`/`imply` | `And`, `Or`, `Not`, `Imply`, `Always` |
+| `forall`/`exists`, `setof`/`bagof` | `Forall`, `Exists`, `SetOf`, `BagOf` |
+| `assign`/`assign*`, `call`, `eval`, `enforce` | `Assign`, `AssignStar`, `Call` / `Test(lambda, ..)`, `Eval`, `Enforce` |
+| `:first`, `:sort-by`, `:random`, `:external` | `First`, `SortBy(key, cond, descending)` / `SortBy(key, Function((long a, long b) => a < b), cond)`, `PickRandom`, `External` |
+| 식 (비용, assign) | `Add/Sub/Mul/Div`, `Invoke("fn", ..)`, `Fn(lambda, ..)`, `Function("name")` |
+| Lisp 함수 (`defun`) | `.Function("name", delegate)`, `lib.Functions.Register(..)` |
+
+빌더 함수가 없는 것 (실험실 도메인 작성에는 불필요): 작업망 backquote/unquote(`Computed`나 `LispExpr`로 대체), 효과의 `fail` 토큰(`new Effect(..)`), `:include`(C# 메서드로 조합), `def-problem-set`(C# 리스트), 그 밖의 식은 `LispCond`/`LispExpr`(빌드 시 검증).
+
+### 도메인 작성 시 주의 (예제에서 얻은 교훈)
+
+- 요청들을 아무 순서로나 처리하게 두면, 불가능한 요청이 하나만 있어도 "계획 없음"까지 순서 조합 전체를 탐색한다(요청 9건에서 1분 초과, 원본도 같음). 예제는 `First(...)`로 지금 가능한 요청을 하나씩 고르고, 남은 요청이 있으면 완료로 보지 않는 조건을 둔다. 안전한 조건 4가지는 `LabRobotDomain.cs` 주석에 있다.
+- 플래너는 실패 이유를 설명하지 못한다. 예제의 `FindBlockedRequests`처럼 C#에서 막힌 이유를 따로 확인한다.
+- 기호는 대문자 문자열로 람다에 들어온다(`"R1"`). C# `2.5`는 Lisp `2.5d0`이므로 `.lisp`의 `2.5`와 맞추려면 `2.5f`.
 
 ### 텍스트 front end 외 차이 (의도)
 
