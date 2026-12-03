@@ -15,6 +15,7 @@ scripts/lisp/test.sh test-shop-unifier.lisp              # 스위트 하나만
 | 스크립트 | 하는 일 |
 |---|---|
 | `scripts/lisp/setup.sh` | Homebrew로 `sbcl`, `bison`, `flex`, `bash` 설치 → `jenkins/ext/*` submodule 초기화 → VAL 계획 검증기 빌드. 재실행해도 안전 |
+| `scripts/lisp/plan.sh` | CLI. 파일들을 로드하고 마지막 문제의 첫 계획을 원본 CLI(`shop`/`ess-shop`)와 같은 형식으로 출력. 사용법: [Getting Started](getting-started/README.md) |
 | `scripts/lisp/run.sh` | SBCL에 `shop3` 시스템을 로드하고 `shop-user` 패키지에서 주어진 `.lisp` 파일을 차례로 `load`. 컴파일러 노트(`;` 줄)는 걸러냄 |
 | `scripts/lisp/test.sh` | `jenkins/run-tests.sh sbcl`을 bash 5로 실행. 로그는 `jenkins/tmp/results/sbcl.text` |
 

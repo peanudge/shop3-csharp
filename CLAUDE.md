@@ -4,13 +4,14 @@ This repo is the upstream Common Lisp **SHOP3** HTN planner (`shop3/`), used her
 
 ## Running the Lisp oracle
 
-Use the scripts; they encode macOS-specific workarounds. Details and gotchas: `docs/lisp-reference-setup.md` — read it before changing the scripts or when setup/tests fail.
+Use the scripts; they encode macOS-specific workarounds. Usage tutorial: `docs/getting-started/README.md`. Details and gotchas: `docs/lisp-reference-setup.md` — read it before changing the scripts or when setup/tests fail.
 
 - `scripts/lisp/setup.sh` — one-time setup (SBCL, submodules, VAL validator). Idempotent.
-- `scripts/lisp/run.sh <file.lisp>...` — load SHOP3 and run domain/problem files in `shop-user`.
+- `scripts/lisp/plan.sh [--ess] [--tree] <file.lisp>...` — CLI: solve the last defined problem, print the first plan (same output as upstream `shop`/`ess-shop`). Use this to get expected plans.
+- `scripts/lisp/run.sh <file.lisp>...` — load SHOP3 and run files in `shop-user`; for `find-plans` options (`:which :all`, `:optimize-cost`).
 - `scripts/lisp/test.sh [suite.lisp]` — upstream test suites. The main suite exceeds 10 minutes: run it in the background.
 
-To check C# behavior against the oracle, write the domain + problem as a `.lisp` file using `defdomain`/`defproblem`/`find-plans` (see `shop3/examples/toy/`) and compare plans, costs, and expansion counts.
+To check C# behavior against the oracle, write the domain + problem as a `.lisp` file using `defdomain`/`defproblem` (see `docs/getting-started/delivery.lisp`), get the expected plan with `plan.sh`, and compare as ADR-001 specifies.
 
 ## Architecture decisions (ADR)
 
