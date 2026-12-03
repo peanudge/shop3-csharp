@@ -97,6 +97,48 @@ public class MixedStateTests
         Assert.Equal(new[] { "(P (F A))", "(P 1)", "(P Ab)" }, C(s, "(p ?x)"));
     }
 
+    // SBCL-confirmed (report, Fix round 1): insert-atom is pushnew :test equalp.
+    [Fact] public void EqualpDuplicate_NotStored_ButNotContainedEither()
+    {
+        var s = Make("(p \"Ab\")", "(p 1)", "(p (f a))");
+        s.Add(R("(p \"ab\")")); s.Add(R("(p 1.0)")); s.Add(R("(p 2/2)")); s.Add(R("(p (F A))"));
+        Assert.Equal(new[] { "(P (F A))", "(P 1)", "(P Ab)" }, C(s, "(p ?x)"));
+        Assert.False(s.Contains(R("(p \"ab\")")));
+    }
+
+    [Fact] public void Constructor_DedupesEqualp()
+    {
+        var s = Make("(q \"Ab\")", "(q \"ab\")", "(q 1)", "(q 1.0d0)");
+        Assert.Equal(new[] { "(Q 1)", "(Q Ab)" }, C(s, "(q ?x)"));
+    }
+
+    [Fact] public void UndoOfDroppedEqualpAdd_RemovesNothing()
+    {
+        var s = Make("(p \"Ab\")", "(p 1)");
+        var tag = s.Tag();
+        s.Add(R("(p \"ab\")")); s.Add(R("(p 1.0)"));
+        Assert.Equal(new[] { "(P 1)", "(P Ab)" }, C(s, "(p ?x)"));
+        s.RetractTo(tag);
+        Assert.Equal(new[] { "(P 1)", "(P Ab)" }, C(s, "(p ?x)"));
+    }
+
+    [Fact] public void EqualpVariantAfterDeleteOfOriginal_ThenUndo()
+    {
+        var s = Make("(p \"Ab\")");
+        var tag = s.Tag();
+        s.Add(R("(p \"ab\")")); s.Delete(R("(p \"Ab\")")); s.Add(R("(p \"ab\")"));
+        Assert.Equal(new[] { "(P ab)" }, C(s, "(p ?x)"));
+        s.RetractTo(tag);
+        Assert.Equal(new[] { "(P Ab)" }, C(s, "(p ?x)"));
+    }
+
+    [Fact] public void DeleteOfEqualpVariant_IsNoOp()
+    {
+        var s = Make("(p \"Ab\")");
+        s.Delete(R("(p \"ab\")"));
+        Assert.Equal(new[] { "(P Ab)" }, C(s, "(p ?x)"));
+    }
+
     [Fact] public void Candidates_SafeAgainstMutationDuringEnumeration()
     {
         var s = Make("(p a)", "(p b)", "(p c)");
