@@ -3,7 +3,7 @@
 설계 문서 §10의 평가 기준 세 가지를 마일스톤마다 갱신한다.
 
 - 상태 값: `미구현` / `구현됨`(C# 단위 테스트 통과) / `원본 비교 통과`(oracle fixture 통과)
-- 마지막 갱신: M3 (2026-12-03) — 커밋 `03cd9bc`, 단위 테스트 277개 통과
+- 마지막 갱신: M4 (2026-12-03) — 커밋 `8e38b72`, 단위 테스트 302개 통과, 원본 비교 fixture 2/4
 
 ## 1. 원본 기능 충실도
 
@@ -50,7 +50,7 @@
 
 | 기능 | 원본 위치 | 상태 | 테스트 |
 |---|---|---|---|
-| `:which :first` / `:all` | `search.lisp` | 미구현 | |
+| `:which :first` / `:all` | `search.lisp` | `:first` 원본 비교 통과, `:all`은 Task 15 | `basic.first`, `delivery.first` |
 | `:shallowest` / `:all-shallowest` | `search.lisp:371,384` | 미구현 | |
 | `:id-first` / `:id-all` | `shop3.lisp:318-360` | 미구현 | |
 | `:random` | `decls.lisp:490-597` | 미구현 | |
@@ -64,10 +64,10 @@
 |---|---|---|---|
 | `shop-union` 순서 | `unify.lisp:130` 및 호출부 | 구현됨 (증명기 호출부; 플래너 호출부는 Task 12) | `TheoremProverTests` |
 | `:mixed` 상태 순서·되돌리기 | `state-utils.lisp:244`, `tagged-state.lisp:139` | 구현됨 (equalp 중복 제거 포함) | `MixedStateTests` |
-| 메서드 분기 선택·만족자별 축약·중복 제거 | `task-reductions.lisp:262-372` | 미구현 | |
-| `force-immediate-reduction`, `:unordered` 분리 | `search.lisp:407-448` | 미구현 | |
-| 오퍼레이터 적용 순서, protection | `task-reductions.lisp:68-207`, `protections.lisp` | 미구현 | |
-| `!!inop` 제거, 계획 비용 합 | `task-reductions.lisp:481` | 미구현 | |
+| 메서드 분기 선택·만족자별 축약·중복 제거 | `task-reductions.lisp:262-372` | 원본 비교 통과 | `PlannerTests`, oracle fixtures |
+| `force-immediate-reduction`, `:unordered` 분리 | `search.lisp:407-448` | 구현됨 (리뷰어 차등 실행으로 원본과 일치 확인, fixture는 Task 20) | `PlannerTests` |
+| 오퍼레이터 적용 순서, protection | `task-reductions.lisp:68-207`, `protections.lisp` | 오퍼레이터 적용 구현됨 (`forall` 효과 포함), protection은 Task 16 | `PlannerTests` |
+| `!!inop` 제거, 계획 비용 합 | `task-reductions.lisp:481` | 원본 비교 통과 | `PlannerTests`, oracle fixtures |
 
 ### 5.5 계획 트리
 
@@ -82,10 +82,14 @@
 | 식 안의 값 없는 변수(`?x`)를 원본은 오류로, C#은 변수 자체로 평가 | 원본에서 계획이 나오는 도메인은 결과 같음. 잘못된 도메인만 C#에서 계속 진행 | 최종 리뷰에서 결정 |
 | 패키지를 붙여 쓴 `shop3:shop-forall`은 원본에서 forall 구문, C#은 일반 사실 | 사용자 도메인에서 거의 쓰지 않음. 붙이지 않은 `shop-forall`은 원본과 같음 | 최종 리뷰에서 ADR 여부 결정 |
 | 문자 비교 `equalp`가 대소문자 구분 (`#\a` ≠ `#\A`) | 문자 리터럴을 쓰는 도메인만 해당 | 최종 리뷰에서 수정 |
+| 도메인에 직접 쓴 `(!!inop)`을 원본은 계획에 남기고 C#은 제거 | 직접 쓰는 도메인만 해당 | 최종 리뷰에서 수정 또는 ADR |
+| 파일의 모르는 최상위 구문을 경고만 하고 무시 (오타 난 `defproblem` 포함) | 오타 시 앞 문제를 풀 수 있음 | 최종 리뷰에서 `def*` 오타 거부 검토 |
 
 ## 2. 결과 동일성
 
-원본 비교 fixture: **0 / 0** (harness는 Task 11에서 생김)
+원본 비교 fixture: **2 / 4** (`delivery.all`, `delivery.optimize`는 Task 15 탐색 옵션 대기)
+
+추가 확인 (fixture 외): 원본 예제 13개 문제의 첫 계획이 원본과 글자 단위로 같음 — ordering p1–p3, unbound p1, optimize-example 6개, depots pfile01–03 (211/409/625단계). C# CLI와 `plan.sh` 출력 비교(`scripts/compare-cli.sh`)는 delivery, basic-example에서 MATCH.
 
 | 실패 fixture | 원인 | ADR |
 |---|---|---|
