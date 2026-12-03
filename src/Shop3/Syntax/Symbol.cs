@@ -27,6 +27,9 @@ public sealed class Symbol
 
     public static Symbol Intern(string name) => Table.GetOrAdd(name, n => new Symbol(n, false));
 
+    /// <summary>A fresh symbol not entered in the intern table (like GENSYM); flags derive from the name.</summary>
+    public static Symbol MakeUninterned(string name) => new(name, false);
+
     public static Symbol Keyword(string name) => KeywordTable.GetOrAdd(name, n => new Symbol(n, true));
 
     public override string ToString() => IsKeyword ? ":" + Name : Name;

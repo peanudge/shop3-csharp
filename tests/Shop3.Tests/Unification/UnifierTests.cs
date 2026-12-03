@@ -17,12 +17,26 @@ public class UnifierTests
         var b = Unifier.Unify(R("(?g . ?rest)"), R("(a b c)"), Bindings.Empty)!;
         Assert.Equal("(B C)", P(Unifier.Substitute(R("?rest"), b)));
     }
-    [Fact] public void Standardize_SameNameSameFreshVar_AnonymousDistinct()
+    [Fact] public void Standardize_SameNameSameFreshVar_IncludingAnonymous()
     {
-        var s = (Cons)Unifier.Standardize(R("(p ?x ?x ?_ ?_)"));
-        var items = Lisp.Iterate(s).ToArray();
-        Assert.Same(items[1], items[2]); Assert.NotSame(items[3], items[4]); Assert.NotSame(R("?x"), items[1]);
-        Assert.True(((Symbol)items[1]).IsVariable);
+        var items = Lisp.Iterate(Unifier.Standardize(R("(p ?x ?x ?_ ?_)"))).ToArray();
+        Assert.Same(items[1], items[2]); Assert.Same(items[3], items[4]);
+        Assert.NotSame(R("?x"), items[1]);
+        var fresh = (Symbol)items[1];
+        Assert.True(fresh.IsVariable);
+        Assert.False(ReferenceEquals(fresh, Symbol.Intern(fresh.Name)));
+    }
+    [Fact] public void UniquifyAnonymousVariables_EachOccurrenceDistinct()
+    {
+        var items = Lisp.Iterate(Unifier.UniquifyAnonymousVariables(R("(p ?_ ?_ ?y)"))).ToArray();
+        Assert.NotSame(items[1], items[2]);
+        Assert.True(((Symbol)items[1]).IsAnonymousVariable);
+        Assert.Same(R("?y"), items[3]);
+    }
+    [Fact] public void Unify_PairsOrderMatchesLisp()
+    {
+        var b = Unifier.Unify(R("(p ?x ?y)"), R("(p a b)"), Bindings.Empty)!;
+        Assert.Equal("?X=A ?Y=B", string.Join(" ", b.Pairs.Select(p => p.Item1.Name + "=" + P(p.Item2))));
     }
     [Fact] public void TwoVariables_FirstBoundToSecond()
     {

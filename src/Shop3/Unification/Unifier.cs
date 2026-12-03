@@ -19,7 +19,14 @@ public static class Unifier
         var sb = bindings.IsEmpty ? b : Substitute(b, bindings);
         var u = UnifyRaw(sa, sb);
         if (u is null) return null;
-        return Compose(bindings, u);
+        if (bindings.IsEmpty) return u; // Lisp UNIFY result as-is
+        // Incremental extension (no Lisp counterpart): old values get u applied, u's pairs go in front in order.
+        var result = Bindings.Empty;
+        foreach (var (v, val) in bindings.Pairs.Reverse())
+            result = result.Bind(v, Substitute(val, u));
+        foreach (var (v, val) in u.Pairs.Reverse())
+            result = result.Bind(v, val);
+        return result;
     }
 
     // Pair lists are kept newest-first, like the Lisp list.
@@ -61,7 +68,7 @@ public static class Unifier
         var result = Bindings.Empty;
         for (var i = olds.Count - 1; i >= 0; i--)
             result = result.Bind(olds[i].Item1, Substitute(olds[i].Item2, sub2));
-        foreach (var (v, val) in sub2.Pairs.Reverse()) // pushed in sub2 order
+        foreach (var (v, val) in sub2.Pairs) // (dolist (pair sub2) (push pair sub1)): last sub2 pair ends at head
             result = result.Bind(v, val);
         return result;
     }
@@ -83,7 +90,7 @@ public static class Unifier
         }
     }
 
-    /// <summary>STANDARDIZE: fresh variable per distinct variable; each anonymous variable gets its own.</summary>
+    /// <summary>STANDARDIZE: every distinct variable (anonymous ones included, by name) maps to one fresh uninterned variable.</summary>
     public static object Standardize(object expr)
     {
         var map = new Dictionary<Symbol, Symbol>();
@@ -99,7 +106,6 @@ public static class Unifier
                 var cdr = Std(c.Cdr, map);
                 return new Cons(car, cdr);
             case Symbol { IsVariable: true } s:
-                if (s.IsAnonymousVariable) return Fresh(s);
                 if (!map.TryGetValue(s, out var nv)) map[s] = nv = Fresh(s);
                 return nv;
             default:
@@ -107,8 +113,17 @@ public static class Unifier
         }
     }
 
+    /// <summary>UNIQUIFY-ANONYMOUS-VARIABLES: each anonymous-variable occurrence becomes its own fresh variable.</summary>
+    public static object UniquifyAnonymousVariables(object expr) => expr switch
+    {
+        Symbol { IsAnonymousVariable: true } s => Fresh(s),
+        Cons c => new Cons(UniquifyAnonymousVariables(c.Car), UniquifyAnonymousVariables(c.Cdr)),
+        _ => expr,
+    };
+
+    // VARIABLE-GENSYM: uninterned, name = base + counter.
     static Symbol Fresh(Symbol baseVar) =>
-        Symbol.Intern(baseVar.Name + Interlocked.Increment(ref _counter));
+        Symbol.MakeUninterned(baseVar.Name + Interlocked.Increment(ref _counter));
 
     public static bool IsGround(object expr) => expr switch
     {
