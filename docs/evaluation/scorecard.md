@@ -3,7 +3,7 @@
 설계 문서 §10의 평가 기준 세 가지를 마일스톤마다 갱신한다.
 
 - 상태 값: `미구현` / `구현됨`(C# 단위 테스트 통과) / `원본 비교 통과`(oracle fixture 통과)
-- 마지막 갱신: M5 (2026-12-03) — 커밋 `9305c3a`, 단위 테스트 302개 통과, 원본 비교 fixture 2/4
+- 마지막 갱신: M6 (2026-12-04) — 커밋 `6d661e9`, 단위 테스트 348개 통과, 원본 비교 fixture 166/166
 - 성능 (M5, `docs/evaluation/benchmark.md`): 위치 16,384개·32단계 계획에서 원본 1.17초, C# 0.14초, 같은 계획 (되돌아가기 있는 `--hard` 기준)
 
 ## 1. 원본 기능 충실도
@@ -29,8 +29,8 @@
 | `:operator` 4가지 형식, 기본 비용 1.0 | `input.lisp:506-537` | 구현됨 | `DomainParserTests.OperatorForms` |
 | `:op` 키워드 형식 | `input.lisp:539-574` | 구현됨 | `DomainParserTests` |
 | `:method` 분기·이름·작업망(`:ordered`/`:unordered`/`:immediate`) | `input.lisp:381-473, 633-645` | 구현됨 | `DomainParserTests`, `TaskNetTests` |
-| 작업망 안 quote/backquote/`call` 평가 | `input.lisp:400-414` | 구현됨 (해석·검증만, 실행은 Task 12) | `TaskNetTests.EvaluationKinds` |
-| 효과: `forall`, `:protection`, 변수 리스트, `fail` | `task-reductions.lisp:214-254` | 미구현 | |
+| 작업망 안 quote/backquote/`call` 평가 | `input.lisp:400-414` | 구현됨 | `TaskNetTests.EvaluationKinds` |
+| 효과: `forall`, `:protection`, 변수 리스트, `fail`, `nil` 원소 | `task-reductions.lisp:214-254` | 원본 비교 통과 | `OperatorApplicationTests`, `examples/effects`, `examples/nil-effects` |
 | 공리 `:-` | `input.lisp:89-115, 945-969` | 구현됨 | `DomainParserTests` |
 | `:include` | `input.lisp:831-898` | 구현됨 | `LibraryLoadingTests.Include_SplicesItems` |
 | `defproblem` 신·구 형식, `make-problem`, problem set | `input.lisp:128-200, 654-668` | 구현됨 | `ProblemParserTests`, `LibraryLoadingTests` |
@@ -43,38 +43,38 @@
 | 공리 평가 (분기 cut, 여러 정의 합집합) | `theorem-prover.lisp:958-1020` | 구현됨 (중첩 cut의 원본 동작까지 재현) | `TheoremProverTests.Axiom_*` |
 | `forall`, `exists` | `:693, :728` | 구현됨 | `TheoremProverFormsTests` |
 | `setof`, `bagof` | `:765` | 구현됨 | `TheoremProverFormsTests` |
-| `assign`, `assign*`, `call`, `eval`, `enforce` | `:538-614` | 구현됨 | `TheoremProverFormsTests` |
-| `:first`, `:sort-by`, `:random` | `:176-182` | 구현됨 (`:random`은 고정 시드, Task 15에서 옵션화) | `TheoremProverFormsTests` |
+| `assign`, `assign*`, `call`, `eval`, `enforce` | `:538-614` | 원본 비교 통과 (`assign*`) / 구현됨 | `TheoremProverFormsTests`, `examples/test-assign-star` |
+| `:first`, `:sort-by`, `:random` | `:176-182` | 원본 비교 통과 (`:sort-by`) / 구현됨 (`:random`은 `RandomSeed`) | `TheoremProverFormsTests`, `toy/sort` |
 | `:external` (일반 증명으로 대체) | `:791` | 구현됨 | `TheoremProverFormsTests` |
 
 ### 5.3 탐색 옵션
 
 | 기능 | 원본 위치 | 상태 | 테스트 |
 |---|---|---|---|
-| `:which :first` / `:all` | `search.lisp` | `:first` 원본 비교 통과, `:all`은 Task 15 | `basic.first`, `delivery.first` |
-| `:shallowest` / `:all-shallowest` | `search.lisp:371,384` | 미구현 | |
-| `:id-first` / `:id-all` | `shop3.lisp:318-360` | 미구현 | |
-| `:random` | `decls.lisp:490-597` | 미구현 | |
-| `:optimize-cost` (t / 숫자) | `search.lisp:214,462,475`, `shop3.lisp:268` | 미구현 | |
-| `:plan-num-limit`, `:depth-cutoff`, `:time-limit`, 취소 | `search.lisp:63-110` | 미구현 | |
-| `:tasks`, `:collect-state`, `:explanation`, `:verbose` | `shop3.lisp:93-311` | 미구현 | |
+| `:which :first` / `:all` | `search.lisp` | 원본 비교 통과 | oracle fixtures 다수 |
+| `:shallowest` / `:all-shallowest` | `search.lisp:371,384` | 원본 비교 통과 | `toy/optimize` |
+| `:id-first` / `:id-all` | `shop3.lisp:318-360` | 원본 비교 통과 (반복 사이 상태 유지까지 재현) | `delivery.idfirst`, `toy/optimize`, `toy/ordering` |
+| `:random` | `decls.lisp:490-597` | 구현됨 (원본 난수와는 비교 불가, 같은 시드 같은 결과) | `SearchModesTests` |
+| `:optimize-cost` (t / 숫자) | `search.lisp:214,462,475`, `shop3.lisp:268` | 원본 비교 통과 (`:all`과 함께 쓸 때 마지막 계획만 남는 원본 동작 포함) | `toy/optimize` 12개 호출 전부 |
+| `:plan-num-limit`, `:depth-cutoff`, `:time-limit`, 취소 | `search.lisp:63-110` | 구현됨 (시간 제한·취소는 증명 도중에도 확인) | `SearchModesTests` |
+| `:tasks`, `:collect-state`, `:explanation`, `:verbose` | `shop3.lisp:93-311` | `:explanation` 원본 비교 통과, `:collect-state`·`:tasks` 구현됨, `:verbose` 출력 미구현 | `PlanTreeTests`, `SearchModesTests` |
 
 ### 5.4 엔진 의미론 (순서 재현)
 
 | 기능 | 원본 위치 | 상태 | 테스트 |
 |---|---|---|---|
-| `shop-union` 순서 | `unify.lisp:130` 및 호출부 | 구현됨 (증명기 호출부; 플래너 호출부는 Task 12) | `TheoremProverTests` |
-| `:mixed` 상태 순서·되돌리기 | `state-utils.lisp:244`, `tagged-state.lisp:139` | 구현됨 (equalp 중복 제거 포함) | `MixedStateTests` |
+| `shop-union` 순서 | `unify.lisp:130` 및 호출부 | 원본 비교 통과 | `TheoremProverTests`, oracle fixtures |
+| `:mixed` 상태 순서·되돌리기 | `state-utils.lisp:244`, `tagged-state.lisp:139` | 원본 비교 통과 (equalp 중복 제거, `nil` 원소 포함) | `MixedStateTests`, oracle fixtures |
 | 메서드 분기 선택·만족자별 축약·중복 제거 | `task-reductions.lisp:262-372` | 원본 비교 통과 | `PlannerTests`, oracle fixtures |
-| `force-immediate-reduction`, `:unordered` 분리 | `search.lisp:407-448` | 구현됨 (리뷰어 차등 실행으로 원본과 일치 확인, fixture는 Task 20) | `PlannerTests` |
-| 오퍼레이터 적용 순서, protection | `task-reductions.lisp:68-207`, `protections.lisp` | 오퍼레이터 적용 구현됨 (`forall` 효과 포함), protection은 Task 16 | `PlannerTests` |
+| `force-immediate-reduction`, `:unordered` 분리 | `search.lisp:407-448` | 원본 비교 통과 | `toy/ordering`, `umt`, `examples/user-inop` |
+| 오퍼레이터 적용 순서, protection | `task-reductions.lisp:68-207`, `protections.lisp` | 원본 비교 통과 | `examples/protection-test`, `OperatorApplicationTests` |
 | `!!inop` 제거, 계획 비용 합 | `task-reductions.lisp:481` | 원본 비교 통과 | `PlannerTests`, oracle fixtures |
 
 ### 5.5 계획 트리
 
 | 기능 | 원본 위치 | 상태 | 테스트 |
 |---|---|---|---|
-| 계획 트리 (숲, 기본·복합 노드) | `planning-tree/` | 미구현 | |
+| 계획 트리 (숲, 기본·복합 노드) | `planning-tree/` | 원본 비교 통과 (자동 생성 이름은 번호만 정규화) | `PlanTreeTests`, `examples/test-plan-tree`, `toy/tree-quirks` |
 
 ### 알려진 차이 (원본과 결과가 다를 수 있는 곳)
 
@@ -83,12 +83,11 @@
 | 식 안의 값 없는 변수(`?x`)를 원본은 오류로, C#은 변수 자체로 평가 | 원본에서 계획이 나오는 도메인은 결과 같음. 잘못된 도메인만 C#에서 계속 진행 | 최종 리뷰에서 결정 |
 | 패키지를 붙여 쓴 `shop3:shop-forall`은 원본에서 forall 구문, C#은 일반 사실 | 사용자 도메인에서 거의 쓰지 않음. 붙이지 않은 `shop-forall`은 원본과 같음 | 최종 리뷰에서 ADR 여부 결정 |
 | 문자 비교 `equalp`가 대소문자 구분 (`#\a` ≠ `#\A`) | 문자 리터럴을 쓰는 도메인만 해당 | 최종 리뷰에서 수정 |
-| 도메인에 직접 쓴 `(!!inop)`을 원본은 계획에 남기고 C#은 제거 | 직접 쓰는 도메인만 해당 | 최종 리뷰에서 수정 또는 ADR |
 | 파일의 모르는 최상위 구문을 경고만 하고 무시 (오타 난 `defproblem` 포함) | 오타 시 앞 문제를 풀 수 있음 | 최종 리뷰에서 `def*` 오타 거부 검토 |
 
 ## 2. 결과 동일성
 
-원본 비교 fixture: **2 / 4** (`delivery.all`, `delivery.optimize`는 Task 15 탐색 옵션 대기)
+원본 비교 fixture: **166 / 166** (toy 예제, 시작 가이드 배달 예제, 원본 examples 7개, umt 테스트 도메인)
 
 추가 확인 (fixture 외): 원본 예제 13개 문제의 첫 계획이 원본과 글자 단위로 같음 — ordering p1–p3, unbound p1, optimize-example 6개, depots pfile01–03 (211/409/625단계). C# CLI와 `plan.sh` 출력 비교(`scripts/compare-cli.sh`)는 delivery, basic-example에서 MATCH.
 
@@ -105,3 +104,10 @@
 | 전제조건·비용에 C# 람다 | 미구현 (Task 18) |
 | 변수 이름 오타가 컴파일 오류 | 미구현 (Task 18) |
 | 실험실 로봇 도메인을 C#으로 읽기 쉽게 작성 | 미구현 (Task 19) |
+
+### 텍스트 front end 외 차이 (의도)
+
+| 차이 | 이유 |
+|---|---|
+| CLI `--tree`는 한 줄 출력 (원본은 pprint 여러 줄) | 내용은 같음. pprint 배치 재현은 비용 대비 가치 낮음 |
+| Explicit-stack search(`--ess`)의 의존성 기록은 미이식 | 이식 범위는 기본 재귀 탐색. 기본 탐색에서는 원본도 기록하지 않음 |
