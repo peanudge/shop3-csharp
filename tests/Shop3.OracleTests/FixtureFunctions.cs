@@ -40,9 +40,27 @@ static class FixtureFunctions
                 // it in a :sort-by, so it must exist at load time even though the problems used (p2-reverse, p3) never call it.
                 functions.Register("test-compare", (Func<object, object, bool>)TestCompare);
                 break;
+            case "lab-robot":
+                // (defun can-reach (robot position) ...) in scenarios/lab-robot.lisp; the C# builder domain uses the
+                // same rule as a lambda (tests/Shop3.Scenarios/Domains/LabRobotDomain.cs, CanReach).
+                functions.Register("can-reach", (Func<Symbol, Symbol, bool>)LabCanReach);
+                break;
             default:
                 throw new ArgumentException($"no FixtureFunctions registration for fixture '{fixtureName}'");
         }
+    }
+
+    /// <summary>R1 serves racks 1-10, R2 racks 7-16; positions are P-&lt;rack&gt;-&lt;row&gt;-&lt;col&gt;-&lt;level&gt;-&lt;slot&gt;.</summary>
+    static bool LabCanReach(Symbol robot, Symbol position)
+    {
+        var parts = position.Name.Split('-');
+        if (parts.Length < 2 || parts[0] != "P" || !int.TryParse(parts[1], out var rack)) return false;
+        return robot.Name switch
+        {
+            "R1" => rack is >= 1 and <= 10,
+            "R2" => rack is >= 7 and <= 16,
+            _ => false,
+        };
     }
 
     static bool TestCompare(object x1, object x2)

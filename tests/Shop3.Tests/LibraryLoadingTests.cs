@@ -120,6 +120,8 @@ public class LibraryLoadingTests
             lib.Functions.Register("pprint-t", (Func<object, bool>)(_ => true));
             lib.Functions.Register("variablep", (Func<object, bool>)(_ => false));
             lib.Functions.Register("print-current-state", (Func<bool>)(() => true));
+            // scenarios/lab-robot.lisp: its own (defun can-reach ...), which the loader ignores.
+            lib.Functions.Register("can-reach", (Func<object, object, bool>)((_, _) => true));
             lib.LoadFile(f);
         }
     }
