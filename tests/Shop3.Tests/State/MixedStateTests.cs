@@ -1,0 +1,120 @@
+using Shop3.State;
+using static Shop3.Tests.TestPaths;
+
+namespace Shop3.Tests.State;
+
+// Expected orders were observed from the Lisp original (mixed-state, SBCL); see task-8 report.
+public class MixedStateTests
+{
+    static MixedState Make(params string[] atoms) => new(atoms.Select(R));
+    static string[] C(MixedState s, string goal) => s.Candidates(R(goal)).Select(P).ToArray();
+    static string[] A(MixedState s) => s.Atoms().Select(P).ToArray();
+
+    [Fact] public void Candidates_ReverseInsertionOrder()
+    {
+        var s = Make("(at a 1)", "(at b 2)", "(at c 3)");
+        Assert.Equal(new[] { "(AT C 3)", "(AT B 2)", "(AT A 1)" }, C(s, "(at ?x ?y)"));
+        Assert.Equal(new[] { "(AT C 3)", "(AT B 2)", "(AT A 1)" }, A(s));
+    }
+
+    [Fact] public void UndoDelete_ReinsertsAtFront()
+    {
+        var s = Make("(at a 1)", "(at b 2)");
+        var tag = s.Tag(); s.Delete(R("(at a 1)"));
+        Assert.Equal(new[] { "(AT B 2)" }, C(s, "(at ?x ?y)"));
+        s.RetractTo(tag);
+        Assert.Equal(new[] { "(AT A 1)", "(AT B 2)" }, C(s, "(at ?x ?y)"));
+    }
+
+    [Fact] public void Add_Existing_NoReorder()
+    {
+        var s = Make("(at a 1)", "(at b 2)", "(at c 3)");
+        s.Add(R("(at a 1)"));
+        Assert.Equal(new[] { "(AT C 3)", "(AT B 2)", "(AT A 1)" }, C(s, "(at ?x ?y)"));
+    }
+
+    [Fact] public void GroundGoal_HitAndMiss_PartialVarReturnsAll()
+    {
+        var s = Make("(at a 1)", "(at b 2)", "(at c 3)");
+        Assert.Equal(new[] { "(AT B 2)" }, C(s, "(at b 2)"));
+        Assert.Empty(C(s, "(at b 9)"));
+        Assert.Equal(new[] { "(AT C 3)", "(AT B 2)", "(AT A 1)" }, C(s, "(at b ?y)"));
+        Assert.True(s.Contains(R("(at b 2)")));
+        Assert.False(s.Contains(R("(at b 9)")));
+    }
+
+    [Fact] public void AddDeleteRetract_Mix()
+    {
+        var s = Make("(p a)", "(p b)", "(p c)");
+        var tag = s.Tag();
+        s.Delete(R("(p b)")); s.Add(R("(p d)"));
+        Assert.Equal(new[] { "(P D)", "(P C)", "(P A)" }, C(s, "(p ?x)"));
+        s.RetractTo(tag);
+        Assert.Equal(new[] { "(P B)", "(P C)", "(P A)" }, C(s, "(p ?x)"));
+    }
+
+    [Fact] public void MultipleDeletesUndoneInReverse()
+    {
+        var s = Make("(p a)", "(p b)", "(p c)", "(p d)");
+        var tag = s.Tag();
+        s.Delete(R("(p b)")); s.Delete(R("(p c)")); s.Add(R("(p e)")); s.Delete(R("(p d)"));
+        s.RetractTo(tag);
+        Assert.Equal(new[] { "(P B)", "(P C)", "(P D)", "(P A)" }, C(s, "(p ?x)"));
+    }
+
+    [Fact] public void NestedTags_RetractInnerThenOuter()
+    {
+        var s = Make("(p a)", "(p b)");
+        var t1 = s.Tag();
+        s.Delete(R("(p a)"));
+        var t2 = s.Tag();
+        s.Add(R("(p z)")); s.Delete(R("(p b)"));
+        s.RetractTo(t2);
+        Assert.Equal(new[] { "(P B)" }, C(s, "(p ?x)"));
+        s.RetractTo(t1);
+        Assert.Equal(new[] { "(P A)", "(P B)" }, C(s, "(p ?x)"));
+    }
+
+    [Fact] public void Atoms_LaterPredicatesFirst_EmptiedPredicateKeepsPosition()
+    {
+        var s = Make("(p a)", "(q 1)", "(p b)", "(r x y)", "(q 2)", "(s)");
+        Assert.Equal(new[] { "(S)", "(R X Y)", "(Q 2)", "(Q 1)", "(P B)", "(P A)" }, A(s));
+        s.Delete(R("(q 1)")); s.Delete(R("(q 2)")); s.Add(R("(q 3)"));
+        Assert.Equal(new[] { "(S)", "(R X Y)", "(Q 3)", "(P B)", "(P A)" }, A(s));
+
+        var s2 = Make("(p a)", "(q 1)");
+        s2.Delete(R("(p a)")); s2.Add(R("(r 1)")); s2.Add(R("(p b)"));
+        Assert.Equal(new[] { "(R 1)", "(Q 1)", "(P B)" }, A(s2));
+    }
+
+    [Fact] public void EqualSemantics_StringsCaseSensitive_NestedStructural()
+    {
+        var s = Make("(p \"Ab\")", "(p 1)", "(p (f a))");
+        Assert.Equal(new[] { "(P Ab)" }, C(s, "(p \"Ab\")"));
+        Assert.Empty(C(s, "(p \"ab\")"));
+        Assert.Equal(new[] { "(P (F A))", "(P 1)", "(P Ab)" }, C(s, "(p (f a))")); // compound arg counts as non-simple
+        Assert.Empty(C(s, "(p 1.0)"));
+        Assert.Equal(new[] { "(P (F A))", "(P 1)", "(P Ab)" }, C(s, "(p ?x)"));
+    }
+
+    [Fact] public void Candidates_SafeAgainstMutationDuringEnumeration()
+    {
+        var s = Make("(p a)", "(p b)", "(p c)");
+        var seen = new List<string>();
+        foreach (var c in s.Candidates(R("(p ?x)")))
+        {
+            seen.Add(P(c));
+            s.Delete(c); s.Add(R("(p new" + seen.Count + ")"));
+        }
+        Assert.Equal(new[] { "(P C)", "(P B)", "(P A)" }, seen);
+        Assert.Equal(new[] { "(P NEW3)", "(P NEW2)", "(P NEW1)" }, C(s, "(p ?x)"));
+    }
+
+    [Fact] public void LargeState_GroundMembershipIsFast()
+    {
+        var s = new MixedState(Enumerable.Range(0, 16384).Select(i => R($"(at box{i} loc{i % 7})")));
+        for (int i = 0; i < 16384; i++) Assert.True(s.Contains(R($"(at box{i} loc{i % 7})")));
+        Assert.Single(s.Candidates(R("(at box100 loc2)")));
+        Assert.Equal(16384, s.Atoms().Count);
+    }
+}
