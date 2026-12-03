@@ -1,0 +1,26 @@
+# CLAUDE.md
+
+This repo is the upstream Common Lisp **SHOP3** HTN planner (`shop3/`), used here as the **oracle** for a C# reimplementation meant to be embedded in an in-house .NET system. The C# port favors a usable .NET API over 1:1 parity with the Lisp internals.
+
+## Running the Lisp oracle
+
+Use the scripts; they encode macOS-specific workarounds. Usage tutorial: `docs/getting-started/README.md`. Details and gotchas: `docs/lisp-reference-setup.md` — read it before changing the scripts or when setup/tests fail.
+
+- `scripts/lisp/setup.sh` — one-time setup (SBCL, submodules, VAL validator). Idempotent.
+- `scripts/lisp/plan.sh [--ess] [--tree] <file.lisp>...` — CLI: solve the last defined problem, print the first plan (same output as upstream `shop`/`ess-shop`). Use this to get expected plans.
+- `scripts/lisp/run.sh <file.lisp>...` — load SHOP3 and run files in `shop-user`; for `find-plans` options (`:which :all`, `:optimize-cost`).
+- `scripts/lisp/test.sh [suite.lisp]` — upstream test suites. The main suite exceeds 10 minutes: run it in the background.
+
+To check C# behavior against the oracle, write the domain + problem as a `.lisp` file using `defdomain`/`defproblem` (see `docs/getting-started/delivery.lisp`), get the expected plan with `plan.sh`, and compare as ADR-001 specifies.
+
+## Architecture decisions (ADR)
+
+Decisions live in `docs/adr/` as binding constraints.
+
+- Before designing or changing C# code, read the ADRs in `docs/adr/README.md`'s list marked `APPROVED` and follow their **Constraint** sections. Skip `DEPRECATED` and `SUPERSEDED` ones; treat `PROPOSED` as context only.
+- When the user makes a design decision, record it: copy `docs/adr/TEMPLATE.md`, write the Constraint in the imperative, add code references, and add a row to the list. Authoring rules: `docs/adr/README.md`.
+- To change a decision, write a new ADR and mark the old one `SUPERSEDED by ADR-NNN`.
+
+## Upstream code
+
+Treat `shop3/` and `jenkins/` as upstream: leave them unmodified unless the user asks. Our additions live in `scripts/`, `docs/`, and the C# project.
