@@ -210,6 +210,8 @@ public sealed class Evaluator(FunctionRegistry functions)
         if (args.Count <= ci) throw Fail($"unsupported Lisp form: {name} needs a control string", context, form, enclosing);
         var ctl = args[ci];
         if (ctl is Symbol { IsVariable: true }) return;
+        // (error 'condition-type initargs...): a condition type designator instead of a control string.
+        if (name == "ERROR" && ctl is Cons { Car: Symbol { Name: "QUOTE" }, Cdr: Cons { Car: Symbol { IsKeyword: false } } }) return;
         if (ctl is not string fmt)
             throw Fail($"unsupported Lisp form: {name} control string must be a string literal", context, form, enclosing);
         int needed = 0;
@@ -341,6 +343,9 @@ public sealed class Evaluator(FunctionRegistry functions)
         Def("format", Format);
         Def("error", a =>
         {
+            // (error 'type ...) signals a condition of that type; its :report function is not run.
+            if (a.Length > 0 && a[0] is Symbol { IsKeyword: false } type && !ReferenceEquals(type, Symbol.Nil))
+                throw new ShopEvaluationException($"error of type {type.Name}");
             if (a.Length == 0 || a[0] is not string fmt) throw new ShopEvaluationException("ERROR");
             throw new ShopEvaluationException(FormatString(fmt, a[1..]));
         });

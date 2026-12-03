@@ -148,6 +148,14 @@ public class EvaluatorTests
     [InlineData("(format t \"~A ~s ~D ~% ~~\" 1 2 3)")] [InlineData("(format nil \"x\")")] [InlineData("(error \"bad ~a\" ?x)")]
     [InlineData("(format t ?ctl 1)")]
     public void Validate_AcceptsGoodFormatStrings(string s) => new Evaluator(new()).Validate(R(s), "t");
+    // shop3/tests/misc.lisp: (eval (error '%bad-backtrack-cond)) names a condition type instead of a control string.
+    [Fact] public void Error_WithConditionTypeSymbol_ValidatesAndThrows()
+    {
+        var ev = new Evaluator(new());
+        ev.Validate(R("(error '%bad-backtrack-cond)"), "t");
+        var ex = Assert.Throws<ShopEvaluationException>(() => ev.Eval(R("(error '%bad-backtrack-cond)")));
+        Assert.Contains("%BAD-BACKTRACK-COND", ex.Message);
+    }
     [Fact] public void Validate_AcceptsRegistered()
     {
         var reg = new FunctionRegistry(); reg.Register("dist", (Func<long, long, long>)((a, b) => a));
