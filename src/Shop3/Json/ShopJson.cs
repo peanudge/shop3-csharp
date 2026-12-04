@@ -18,23 +18,18 @@ public static partial class ShopJson
     public static string ProblemSchema => SchemaValidator.ProblemSchemaText;
 
     /// <summary>
-    /// Validates a domain or problem document (a top-level <c>"problem"</c> key makes it a problem) without throwing:
-    /// malformed JSON and schema violations come back as <see cref="JsonValidationResult.Errors"/>.
+    /// Validates a domain or problem document (a top-level <c>"problem"</c> key makes it a problem) through the same
+    /// stages as <see cref="ReadDomain"/> / <see cref="ReadProblem"/> (JSON syntax, schema, C# cross-check, conversion)
+    /// without throwing: every error and warning comes back in the result. A schema error stops validation before the
+    /// cross-check, so its errors and warnings are then absent.
     /// </summary>
     /// <param name="json">The document text.</param>
     /// <param name="functions">Registry to check a domain's declared <c>functions</c> against; <c>null</c> skips that check.</param>
-    /// <param name="domain">Domain to check a problem's tasks against; <c>null</c> skips that check.</param>
+    /// <param name="domain">Domain to check a problem's task names and arities against; <c>null</c> skips that check.</param>
     public static JsonValidationResult Validate(string json, FunctionRegistry? functions = null, Domain? domain = null)
     {
         ArgumentNullException.ThrowIfNull(json);
-        try
-        {
-            var doc = JsonDoc.Parse(json);
-            return new(SchemaValidator.Check(doc, JsonDoc.IsProblem(doc)), []);
-        }
-        catch (JsonFormatException e)
-        {
-            return new(e.Errors, []);
-        }
+        var staged = Stages(json, expected: null, functions, domain);
+        return new(staged.Errors, staged.Warnings);
     }
 }

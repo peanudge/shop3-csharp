@@ -365,7 +365,7 @@ public class ConversionTests
     [Fact] public void ToLisp_RoundTrips_EveryConstruct()
     {
         const string json = """
-            {"domain": "d", "options": {":unique-method-names": {"const": "t"}},
+            {"domain": "d", "options": {":unique-method-names": {"const": "t"}}, "functions": ["f", "g"],
              "operators": [{"task": ["!o", {"var": "x"}], "pre": {"sortBy": {"key": {"var": "x"}, "order": "desc", "cond": [["p", {"var": "x"}]]}},
                             "delete": [{"protect": ["p", {"var": "x"}]}], "add": [["q", {"var": "x"}, {"str": "Hi \"there\""}, 1.5, {"const": ":k"}]],
                             "cost": {"call": "+", "args": [{"var": "x"}, 0.25]}}],
