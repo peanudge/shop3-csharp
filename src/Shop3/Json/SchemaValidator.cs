@@ -8,7 +8,7 @@ namespace Shop3.Json;
 /// <summary>
 /// Stage 1 of JSON validation (spec §5.1): evaluates a document against the embedded JSON Schema (draft 2020-12,
 /// JsonSchema.Net) and turns the failures into <see cref="JsonDiagnostic"/>s at the most specific JSON location.
-/// The format rules live in the schema files only; this class just reports what the schema evaluation found.
+/// The format rules live in the schema files, except the integer-literal range (see <see cref="CheckIntegerRange"/>).
 /// </summary>
 internal static class SchemaValidator
 {
@@ -33,7 +33,9 @@ internal static class SchemaValidator
         ArgumentNullException.ThrowIfNull(doc);
         var loaded = isProblem ? Problem.Value : Domain.Value;
         var instance = JsonSerializer.SerializeToElement(doc);
-        if (loaded.Schema.Evaluate(instance, new EvaluationOptions { OutputFormat = OutputFormat.Flag }).IsValid) return [];
+        var outOfRange = new List<JsonDiagnostic>();
+        CheckIntegerRange(instance, "", outOfRange);
+        if (loaded.Schema.Evaluate(instance, new EvaluationOptions { OutputFormat = OutputFormat.Flag }).IsValid) return outOfRange;
 
         var results = loaded.Schema.Evaluate(instance, new EvaluationOptions { OutputFormat = OutputFormat.Hierarchical });
         var found = new List<(string Pointer, string Message)>();
@@ -44,7 +46,33 @@ internal static class SchemaValidator
         var diagnostics = new List<JsonDiagnostic>();
         foreach (var (pointer, message) in found)
             if (seen.Add((pointer, message))) diagnostics.Add(new(ToPath(Segments(pointer), doc), message));
+        diagnostics.AddRange(outOfRange);
         return diagnostics;
+    }
+
+    /// <summary>
+    /// The one format rule outside the schema files: spec §4.1 makes a number literal without '.', 'e' or 'E' an
+    /// integer (a Lisp <c>long</c>) and any other literal a single-float. JSON Schema sees only values, not literals
+    /// (<c>1e30</c> and <c>1000000000000000000000000000000</c> are the same integer to it), so the schemas just say
+    /// <c>number</c> and the <c>long</c> range of integer literals is checked here, on the raw token text.
+    /// </summary>
+    static void CheckIntegerRange(JsonElement element, string path, List<JsonDiagnostic> output)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Number:
+                var raw = element.GetRawText();
+                if (raw.IndexOfAny(['.', 'e', 'E']) < 0 && !element.TryGetInt64(out _))
+                    output.Add(new(path, $"integer {raw} is out of range (a 64-bit integer, -9223372036854775808 to 9223372036854775807); use a decimal for large numbers"));
+                break;
+            case JsonValueKind.Object:
+                foreach (var property in element.EnumerateObject()) CheckIntegerRange(property.Value, JsonDoc.Child(path, property.Name), output);
+                break;
+            case JsonValueKind.Array:
+                var i = 0;
+                foreach (var item in element.EnumerateArray()) CheckIntegerRange(item, JsonDoc.Index(path, i++), output);
+                break;
+        }
     }
 
     static string ReadResource(string fileName)

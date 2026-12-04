@@ -176,6 +176,31 @@ public class SchemaTests
     [Fact] public void Schema_RejectsIntegerOutOfLongRange() =>
         AssertRejectedAt(Op("""["!move", 9223372036854775808]"""), "operators[0].task[1]");
 
+    [Fact] public void Schema_RejectsIntegerOutOfLongRange_Negative() =>
+        AssertRejectedAt(Op("""["!move", [1, -9223372036854775809]]"""), "operators[0].task[1][1]");
+
+    [Fact] public void Schema_AcceptsHugeDecimalWithExponent() => AssertValid(Op("""["!move", 1e30, 1.5E40, 12345678901234567890.0]"""));
+
+    [Fact] public void Schema_Problem_RejectsIntegerOutOfLongRange() =>
+        AssertRejectedAt("""{"problem": "p", "facts": [["n", 99999999999999999999]]}""", "facts[0][1]");
+
+    [Fact] public void Schema_OperatorNameRejectsTrailingNewline() => AssertRejectedAt(Op("[\"!a\\n\"]"), "operators[0].task[0]");
+
+    [Fact] public void Schema_Problem_FactRejectsTrailingNewline() =>
+        AssertRejectedAt("{\"problem\": \"p\", \"facts\": [[\"a\\n\"]]}", "facts[0][0]");
+
+    [Fact] public void Validate_DuplicateKey_ReportsInsteadOfThrowing()
+    {
+        var result = AssertRejectedAt("""{"domain": "d", "domain": "e"}""", "");
+        Assert.Contains(result.Errors, e => e.Message.Contains("'domain'"));
+    }
+
+    [Fact] public void Validate_NestedDuplicateKey_ReportsObjectPath()
+    {
+        var result = AssertRejectedAt("""{"domain": "d", "operators": [{"task": ["!a"], "pre": [], "pre": []}]}""", "operators[0]");
+        Assert.Contains(result.Errors, e => e.Message.Contains("'pre'"));
+    }
+
     [Fact] public void Schema_AcceptsLongExtremes() =>
         AssertValid(Op("""["!move", 9223372036854775807, -9223372036854775808]"""));
 

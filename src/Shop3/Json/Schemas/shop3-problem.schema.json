@@ -16,16 +16,12 @@
     "symbolName": {
       "description": "a name: non-empty, not starting with '?', not ':' alone, and without whitespace or ( ) \" ; ' ` , | # \\",
       "type": "string",
-      "pattern": "^(?!\\?)(?!:$)[^\\s()\";'`,|#\\\\]+$"
+      "pattern": "^(?!\\?)(?!:$)[^\\s()\";'`,|#\\\\]+(?![\\s\\S])"
     },
     "taskName": {
       "description": "a task name ('!' prefix for an operator): non-empty, not starting with '?' or ':', and without whitespace or ( ) \" ; ' ` , | # \\",
       "type": "string",
-      "pattern": "^(?![?:])[^\\s()\";'`,|#\\\\]+$"
-    },
-    "integer": {
-      "if": { "type": "integer" },
-      "then": { "minimum": -9223372036854775808, "maximum": 9223372036854775807 }
+      "pattern": "^(?![?:])[^\\s()\";'`,|#\\\\]+(?![\\s\\S])"
     },
     "problemTerm": {
       "description": "a problem value: a constant name (bare string or {\"const\": name}), {\"str\": text}, a number or an array of values (no variables, no calls, no true/false/null)",
@@ -37,8 +33,7 @@
         "then": { "items": { "$ref": "#/$defs/problemTerm" } },
         "else": {
           "if": { "type": "string" },
-          "then": { "$ref": "#/$defs/symbolName" },
-          "else": { "$ref": "#/$defs/integer" }
+          "then": { "$ref": "#/$defs/symbolName" }
         }
       }
     },

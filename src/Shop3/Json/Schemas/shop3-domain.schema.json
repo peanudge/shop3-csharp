@@ -18,42 +18,42 @@
     "symbolName": {
       "description": "a name: non-empty, not starting with '?', not ':' alone, and without whitespace or ( ) \" ; ' ` , | # \\",
       "type": "string",
-      "pattern": "^(?!\\?)(?!:$)[^\\s()\";'`,|#\\\\]+$"
+      "pattern": "^(?!\\?)(?!:$)[^\\s()\";'`,|#\\\\]+(?![\\s\\S])"
     },
     "predicateName": {
       "description": "a predicate name: non-empty, not starting with '?', not ':' alone, and without whitespace or ( ) \" ; ' ` , | # \\",
       "type": "string",
-      "pattern": "^(?!\\?)(?!:$)[^\\s()\";'`,|#\\\\]+$"
+      "pattern": "^(?!\\?)(?!:$)[^\\s()\";'`,|#\\\\]+(?![\\s\\S])"
     },
     "functionName": {
       "description": "a function name: non-empty, not starting with '?' or ':', and without whitespace or ( ) \" ; ' ` , | # \\",
       "type": "string",
-      "pattern": "^(?![?:])[^\\s()\";'`,|#\\\\]+$"
+      "pattern": "^(?![?:])[^\\s()\";'`,|#\\\\]+(?![\\s\\S])"
     },
     "operatorName": {
       "description": "an operator name: '!' followed by a name without whitespace or ( ) \" ; ' ` , | # \\",
       "type": "string",
-      "pattern": "^![^\\s()\";'`,|#\\\\]+$"
+      "pattern": "^![^\\s()\";'`,|#\\\\]+(?![\\s\\S])"
     },
     "compoundName": {
       "description": "a method task or axiom name: non-empty, not starting with '!', '?' or ':', and without whitespace or ( ) \" ; ' ` , | # \\",
       "type": "string",
-      "pattern": "^(?![!?:])[^\\s()\";'`,|#\\\\]+$"
+      "pattern": "^(?![!?:])[^\\s()\";'`,|#\\\\]+(?![\\s\\S])"
     },
     "taskName": {
       "description": "a task name ('!' prefix for an operator): non-empty, not starting with '?' or ':', and without whitespace or ( ) \" ; ' ` , | # \\",
       "type": "string",
-      "pattern": "^(?![?:])[^\\s()\";'`,|#\\\\]+$"
+      "pattern": "^(?![?:])[^\\s()\";'`,|#\\\\]+(?![\\s\\S])"
     },
     "label": {
       "description": "a method id or branch name: a plain symbol (not starting with '?' or ':', not nil) without whitespace or ( ) \" ; ' ` , | # \\",
       "type": "string",
-      "pattern": "^(?![?:])(?![nN][iI][lL]$)[^\\s()\";'`,|#\\\\]+$"
+      "pattern": "^(?![?:])(?![nN][iI][lL]$)[^\\s()\";'`,|#\\\\]+(?![\\s\\S])"
     },
     "optionKey": {
       "description": "a domain option key: a keyword such as \":unique-method-names\"",
       "type": "string",
-      "pattern": "^:[^\\s()\";'`,|#\\\\]+$"
+      "pattern": "^:[^\\s()\";'`,|#\\\\]+(?![\\s\\S])"
     },
     "lispText": {
       "description": "SHOP3 text for the escape hatch",
@@ -92,10 +92,6 @@
       "properties": { "var": { "type": "string" } },
       "$ref": "#/$defs/markerNames"
     },
-    "integer": {
-      "if": { "type": "integer" },
-      "then": { "minimum": -9223372036854775808, "maximum": 9223372036854775807 }
-    },
     "term": {
       "description": "a domain value: {\"var\": name}, {\"const\": name}, {\"str\": text}, a number, or an array of values (a bare string, true, false or null is not a value)",
       "type": ["object", "array", "number"],
@@ -103,8 +99,7 @@
       "then": { "$ref": "#/$defs/termObject" },
       "else": {
         "if": { "type": "array" },
-        "then": { "items": { "$ref": "#/$defs/term" } },
-        "else": { "$ref": "#/$defs/integer" }
+        "then": { "items": { "$ref": "#/$defs/term" } }
       }
     },
     "termObject": {
@@ -127,8 +122,7 @@
       "then": { "$ref": "#/$defs/exprObject" },
       "else": {
         "if": { "type": "array" },
-        "then": { "items": { "$ref": "#/$defs/term" } },
-        "else": { "$ref": "#/$defs/integer" }
+        "then": { "items": { "$ref": "#/$defs/term" } }
       }
     },
     "exprObject": {
@@ -153,8 +147,7 @@
       "then": { "$ref": "#/$defs/taskArgObject" },
       "else": {
         "if": { "type": "array" },
-        "then": { "items": { "$ref": "#/$defs/term" } },
-        "else": { "$ref": "#/$defs/integer" }
+        "then": { "items": { "$ref": "#/$defs/term" } }
       }
     },
     "taskArgObject": {
