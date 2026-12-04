@@ -4,7 +4,7 @@ using Shop3.Syntax;
 namespace Shop3.Parsing;
 
 /// <summary>Parses <c>defproblem</c>, <c>make-problem</c> and <c>def-problem-set</c> forms (input.lisp :128-171, :654-668).</summary>
-public static class ProblemParser
+internal static class ProblemParser
 {
     public static Problem Parse(object form)
     {

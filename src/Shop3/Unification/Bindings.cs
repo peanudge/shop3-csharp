@@ -3,7 +3,7 @@ using Shop3.Syntax;
 namespace Shop3.Unification;
 
 /// <summary>Immutable binding list; newest binding first (as Lisp ACONS/PUSH).</summary>
-public sealed class Bindings
+internal sealed class Bindings
 {
     public static readonly Bindings Empty = new(null, null, null);
 

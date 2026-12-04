@@ -21,7 +21,8 @@ public sealed record PlanOptions
     public bool Explanation { get; init; }
     /// <summary>
     /// Replaces the problem's tasks (<c>:tasks</c>). Used as given, as in the Lisp: pass a normalized net such as
-    /// <c>(:ordered (:task deliver letter office))</c> (see <see cref="Parsing.TaskNet.Normalize"/>). Null: the problem's.
+    /// <c>(:ordered (:task deliver letter office))</c>, e.g. the <see cref="Model.Problem.Tasks"/> of a problem made by
+    /// <see cref="Building.ProblemBuilder"/> or <see cref="Shop3Library.CreateProblem"/>, which normalize. Null: the problem's.
     /// </summary>
     public object? Tasks { get; init; }
     /// <summary>

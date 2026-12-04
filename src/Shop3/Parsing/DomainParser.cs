@@ -9,7 +9,7 @@ namespace Shop3.Parsing;
 /// Turns a <c>defdomain</c> form into a <see cref="Domain"/>. Mirrors <c>make-domain</c>/<c>parse-domain-items</c>
 /// and the <c>process-*</c> functions of <c>shop3/io/input.lisp</c>.
 /// </summary>
-public static class DomainParser
+internal static class DomainParser
 {
     public static Domain Parse(object defdomainForm, Evaluator validator, Func<object, IReadOnlyList<object>>? includeResolver = null)
     {

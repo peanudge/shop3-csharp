@@ -2,6 +2,12 @@ using Shop3.Evaluation;
 
 namespace Shop3.Syntax;
 
+/// <summary>
+/// A Lisp cons cell. <see cref="Car"/> and <see cref="Cdr"/> are settable, as in Lisp, but the engine treats every
+/// cons it is given as immutable data: do not mutate a cons after passing it in, or one reachable from a loaded
+/// <see cref="Model.Domain"/> or <see cref="Model.Problem"/> (its operators, methods, state or tasks); that changes the
+/// domain or problem for every later and concurrent search. Build a new list instead (<see cref="Lisp.List"/>).
+/// </summary>
 public sealed class Cons(object car, object cdr)
 {
     public object Car { get; set; } = car;

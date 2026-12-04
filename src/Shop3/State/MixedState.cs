@@ -9,7 +9,7 @@ namespace Shop3.State;
 /// via a hash set using Lisp EQUAL semantics. Predicate buckets are never removed (as in the Lisp
 /// hash-table), which fixes the order in which <see cref="Atoms"/> reports predicates.
 /// </summary>
-public sealed class MixedState
+internal sealed class MixedState
 {
     /// <summary>Per-predicate list stored back-to-front: the logical front is the END of <see cref="Items"/>.</summary>
     sealed class Bucket

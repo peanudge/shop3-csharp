@@ -49,6 +49,9 @@ public readonly record struct TaskExpr(object Sexpr);
 /// <summary>
 /// A Lisp expression evaluated at plan time (cost, <c>assign</c>, <c>eval</c>, <c>call</c> arguments). Terms and
 /// C# literals convert to one, with the number mapping of <see cref="Term"/>.
+/// <para><c>new Expr(sexpr)</c> is always an evaluated expression: as a lambda argument its value is passed, so a
+/// symbol in it is a Lisp variable reference and a list a function call. To pass data, convert a <see cref="Term"/>
+/// (implicitly, or <c>(Expr)term</c>) or use <see cref="Dsl.Quote"/>.</para>
 /// </summary>
 public readonly record struct Expr(object Sexpr)
 {
@@ -56,7 +59,7 @@ public readonly record struct Expr(object Sexpr)
     /// True when the expression came from a <see cref="Term"/> (a variable, symbol or list written as data), not
     /// from a function application. Lambda arguments that are terms are passed as data (see <see cref="Dsl.Test{T1}"/>).
     /// </summary>
-    public bool IsTerm { get; init; }
+    internal bool IsTerm { get; init; }
 
     /// <summary>The term as an expression (variables are substituted before evaluation).</summary>
     public static implicit operator Expr(Term t) => new(t.Sexpr) { IsTerm = true };
@@ -305,7 +308,12 @@ public static class Dsl
     // Non-generic overloads over string parameters: a method group (Test(CanReach, robot, pos)) or an untyped
     // lambda (Test((r, p) => ..., robot, pos)) cannot infer the generic ones' type arguments, so these take them.
 
-    /// <summary>A C# predicate over a symbol's or string's name as a condition; a method group works (<c>Test(IsRack, pos)</c>). See <see cref="Test{T1}"/>.</summary>
+    /// <summary>
+    /// A C# predicate over a symbol's or string's name as a condition; a method group works (<c>Test(IsRack, pos)</c>).
+    /// See <see cref="Test{T1}"/>. An untyped lambda (<c>Test((a, b) =&gt; a == b, x, y)</c>) binds to these string
+    /// overloads, so a number argument fails at plan time (numbers are not names). For numbers, type the parameters:
+    /// <c>Test((long a, long b) =&gt; a == b, x, y)</c> (Lisp integers arrive as <c>long</c>).
+    /// </summary>
     public static Cond Test(Func<string, bool> predicate, Expr a,
         [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) => LambdaCall(Lambda(predicate, file, line), a);
 

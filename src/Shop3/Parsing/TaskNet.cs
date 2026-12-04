@@ -3,7 +3,7 @@ using Shop3.Syntax;
 namespace Shop3.Parsing;
 
 /// <summary>How a stored/raw task net must be treated when a method branch is expanded.</summary>
-public enum TaskNetEvaluation
+internal enum TaskNetEvaluation
 {
     /// <summary>Plain data: use the normalized net as is.</summary>
     None,
@@ -16,7 +16,7 @@ public enum TaskNetEvaluation
 }
 
 /// <summary>Task-network normalization (input.lisp <c>process-task-list</c>, :633-645).</summary>
-public static class TaskNet
+internal static class TaskNet
 {
     static readonly Symbol Task = Symbol.Keyword("TASK");
     static readonly Symbol Ordered = Symbol.Keyword("ORDERED");

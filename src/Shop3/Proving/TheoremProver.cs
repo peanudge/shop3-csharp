@@ -15,7 +15,7 @@ namespace Shop3.Proving;
 /// each new unifier, and every unification is against EMPTY bindings. Answer order reproduces the Lisp
 /// <c>shop-union</c> call sites exactly. Not thread-safe (the cut-handler stack is per instance).
 /// </summary>
-public sealed class TheoremProver(Domain domain, Evaluator evaluator)
+internal sealed class TheoremProver(Domain domain, Evaluator evaluator)
 {
     static readonly Symbol And = Symbol.Intern("AND"), Or = Symbol.Intern("OR"), Not = Symbol.Intern("NOT"),
         Imply = Symbol.Intern("IMPLY"), Cut = Symbol.Intern("%CUT%"), Forall = Symbol.Intern("FORALL"),
@@ -50,8 +50,14 @@ public sealed class TheoremProver(Domain domain, Evaluator evaluator)
     /// </summary>
     public Action? Check { get; set; }
 
-    /// <summary>How many inferences between calls of <see cref="Check"/> (positive).</summary>
-    public int CheckInterval { get; set; } = 256;
+    /// <summary>How many inferences between calls of <see cref="Check"/>. Must be positive.</summary>
+    public int CheckInterval
+    {
+        get => checkInterval;
+        set => checkInterval = value > 0 ? value : throw new ArgumentOutOfRangeException(nameof(CheckInterval), value, "must be positive");
+    }
+
+    int checkInterval = 256;
 
     static readonly Symbol[] Unexplained = [Symbol.Intern("SORT-BY"), Not, EvalOp, Call, Assign, Imply, Forall];
 

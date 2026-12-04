@@ -3,7 +3,7 @@ using Shop3.Syntax;
 namespace Shop3.Unification;
 
 /// <summary>Port of shop3/unification/unify.lisp.</summary>
-public static class Unifier
+internal static class Unifier
 {
     static long _counter;
 

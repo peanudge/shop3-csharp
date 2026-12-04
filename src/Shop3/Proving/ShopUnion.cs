@@ -9,7 +9,7 @@ namespace Shop3.Proving;
 /// <c>s1</c> only). Most Lisp call sites pass the NEW answers as <c>s1</c>, which is what puts later facts and
 /// later axioms first; every C# call site must pass arguments in the same order as the Lisp line it ports.
 /// </summary>
-public static class ShopUnion
+internal static class ShopUnion
 {
     public static List<T> Union<T>(IReadOnlyList<T> s1, IReadOnlyList<T> s2, Func<T, T, bool> test)
     {

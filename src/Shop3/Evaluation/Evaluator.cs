@@ -4,7 +4,7 @@ using Shop3.Syntax;
 namespace Shop3.Evaluation;
 
 /// <summary>Evaluates the supported Lisp subset; validates that domain expressions stay within it.</summary>
-public sealed class Evaluator(FunctionRegistry functions)
+internal sealed class Evaluator(FunctionRegistry functions)
 {
     static readonly HashSet<string> SpecialForms =
         ["QUOTE", "FUNCTION", "IF", "WHEN", "UNLESS", "AND", "OR", "PROGN", "CALL"];
