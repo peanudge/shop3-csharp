@@ -38,7 +38,10 @@ public sealed record PlanOptions
     /// (shop3.lisp:186-195). Null: the problem's.
     /// </summary>
     public string? Domain { get; init; }
-    /// <summary>0 = silent; &gt;= 1 writes a <c>Totals:</c> line to <see cref="Console.Out"/>.</summary>
+    /// <summary>
+    /// <c>:verbose</c> level, parsed and kept but ignored: the planner never writes to the console (a service has no
+    /// console to write to). Use <see cref="PlanResult"/>'s counters and elapsed time instead.
+    /// </summary>
     public int Verbose { get; init; }
 
     /// <summary>
