@@ -267,7 +267,7 @@ Lisp와 비교하면 다음과 같다.
 
 JSON 구조로 표현하지 않는 구문은 Lisp 원문을 문자열로 넣는다. 조건, 효과, 식, method의 `subtasks` 전체에서 쓸 수 있다. 도메인 항목(operator, method, axiom) 자리에서는 쓸 수 없다.
 
-쓰는 경우: backquote 작업망, double-float 리터럴(`"1.5d0"`), `#'함수` 식, Lisp 특수형식(`if`, `let`)이 들어간 식.
+쓰는 경우: backquote 작업망, double-float 리터럴(`"1.5d0"`), `#'함수` 식, Lisp 특수형식(`if`, `when`, `unless`, `progn`)이 들어간 식. `let`, `lambda`, `setf` 같은 형식은 C# 이식판이 지원하지 않아 3단계에서 거부된다.
 같은 구문을 자꾸 탈출구로 쓰게 되면 JSON 구조를 추가해야 한다는 신호다. 알려 준다.
 
 ## 검증
