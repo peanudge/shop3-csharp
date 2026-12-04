@@ -86,11 +86,11 @@ public static class Program
                 }
                 catch (JsonFormatException e)
                 {
-                    foreach (var w in jw) stderr.WriteLine($"plan: warning: {f}: {w.Path}: {w.Message}");
-                    foreach (var d in e.Errors) stderr.WriteLine($"plan: {f}: {d.Path}: {d.Message}");
+                    foreach (var w in jw) stderr.WriteLine($"plan: warning: {f}: {w.Path}: {w.Message}".ReplaceLineEndings(" "));
+                    foreach (var d in e.Errors) stderr.WriteLine($"plan: {f}: {d.Path}: {d.Message}".ReplaceLineEndings(" "));
                     return 1;
                 }
-                foreach (var w in jw) stderr.WriteLine($"plan: warning: {f}: {w.Path}: {w.Message}");
+                foreach (var w in jw) stderr.WriteLine($"plan: warning: {f}: {w.Path}: {w.Message}".ReplaceLineEndings(" "));
             }
             foreach (var w in lib.Warnings) stderr.WriteLine($"plan: warning: {w}");
             if (lib.LastProblem is not { } problem) return Fail(stderr, "no problem defined (use defproblem)");
@@ -118,6 +118,10 @@ public static class Program
         foreach (var f in files)
         {
             try { lines.Add(ShopJson.ToLisp(File.ReadAllText(f))); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return Fail(stderr, "to-lisp", $"{f}: {e.Message}".ReplaceLineEndings(" "));
+            }
             catch (JsonFormatException e)
             {
                 return Fail(stderr, "to-lisp", string.Join("; ", e.Errors.Select(d => $"{f}: {d.Path}: {d.Message}")).ReplaceLineEndings(" "));
@@ -132,12 +136,31 @@ public static class Program
         if (files.Length == 0) return Fail(stderr, "validate", "no input files");
         foreach (var f in files) if (!File.Exists(f)) return Fail(stderr, "validate", $"no such file: {f}");
         bool failed = false;
+        Shop3.Model.Domain? last = null;
+        var domains = new Dictionary<string, Shop3.Model.Domain>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in files)
         {
-            var text = File.ReadAllText(f);
-            // No registry and no domain: a domain's C# functions are not known here and files are checked on their own,
-            // so the registration and task cross-checks are skipped (as in to-lisp).
-            var r = ShopJson.Validate(text);
+            string text;
+            try { text = File.ReadAllText(f); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return Fail(stderr, "validate", $"{f}: {e.Message}".ReplaceLineEndings(" "));
+            }
+            // A domain's C# functions are not known here, so no registry is passed (registration check skipped).
+            // A problem is checked against the domain it names (or the last valid domain read so far), when the
+            // invocation has domain documents; a domain with errors is not remembered.
+            Shop3.Model.Domain? domain = null;
+            if (IsProblem(text))
+            {
+                var named = ProblemDomainName(text);
+                domain = named is null ? last : domains.GetValueOrDefault(named);
+            }
+            var r = ShopJson.Validate(text, null, domain);
+            if (!IsProblem(text) && r.Errors.Count == 0)
+            {
+                try { last = ShopJson.ReadDomain(text, null); domains[last.Name] = last; }
+                catch (JsonFormatException) { }
+            }
             foreach (var e in r.Errors) stdout.WriteLine($"{f}: error: {e.Path}: {e.Message.ReplaceLineEndings(" ")}");
             foreach (var w in r.Warnings) stdout.WriteLine($"{f}: warning: {w.Path}: {w.Message.ReplaceLineEndings(" ")}");
             if (r.Errors.Count == 0) stdout.WriteLine($"{f}: ok"); else failed = true;

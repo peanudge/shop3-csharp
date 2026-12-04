@@ -2,11 +2,12 @@
 # Oracle check of the JSON corpus: convert every tests/fixtures/json domain + each of its problems to Lisp with
 # `shop3 to-lisp`, then run scripts/compare-cli.sh (C# plan vs the Lisp oracle) on the generated .lisp files.
 # Usage: scripts/json/oracle-check.sh [OUTDIR]   (default: a temp dir)   Exit: 0 = all MATCH or BOTH-NOPLAN.
-# Needs SBCL (scripts/lisp/setup.sh). lab-robot gets the can-reach defun, which its domain calls via `call`.
+# Needs SBCL (scripts/lisp/setup.sh) and python3 (reads the "domain"/"problem" keys of the JSON files). lab-robot gets the can-reach defun, which its domain calls via `call`.
 # The C# CLI cannot run Lisp defuns (can-reach, print-current-state), so for those fixtures (lab-robot,
 # test-assign-star) the generated file is instead run on the oracle and compared with the oracle's result for
 # the original fixture's problem (SAME / DIFF).
 set -uo pipefail
+shopt -s nullglob
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="${1:-$(mktemp -d)}"; mkdir -p "$OUT"
 dotnet build "$ROOT/src/Shop3.Cli" -c Release -v quiet -nologo >&2 || exit 1

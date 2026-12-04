@@ -126,4 +126,84 @@ public class CliTests
         var (_, o, _) = Run("--help");
         Assert.Contains("shop3 plan", o); Assert.Contains("shop3 to-lisp", o); Assert.Contains("shop3 validate", o);
     }
+
+    const string WarnDomain = """{"domain":"w","operators":[{"task":["!a",{"const":"x"}],"add":[["f"]]}],"methods":[{"task":["m"],"branches":[{"subtasks":[["!a",{"const":"x"}]]}]}]}""";
+
+    static string Temp(string text, string name)
+    {
+        var f = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}-{name}.json");
+        File.WriteAllText(f, text);
+        return f;
+    }
+
+    [Fact] public void Plan_JsonDomainWarning_PrintedToStderr()
+    {
+        var d = Temp(WarnDomain, "d"); var p = Temp("""{"problem":"p","domain":"w","facts":[],"tasks":[["m"]]}""", "p");
+        try
+        {
+            var (code, o, e) = Run("plan", d, p);
+            Assert.Equal(0, code);
+            Assert.Contains($"plan: warning: {d}: ", e);
+            Assert.Contains("is a constant", e);
+        }
+        finally { File.Delete(d); File.Delete(p); }
+    }
+
+    [Fact] public void Validate_PrintsWarningLine()
+    {
+        var d = Temp(WarnDomain, "d");
+        try
+        {
+            var (code, o, _) = Run("validate", d);
+            Assert.Equal(0, code);
+            Assert.Contains($"{d}: warning: ", o);
+            Assert.EndsWith($"{d}: ok\n", o);
+        }
+        finally { File.Delete(d); }
+    }
+
+    [Fact] public void Validate_ProblemCheckedAgainstDomainInInvocation()
+    {
+        var d = Json("delivery.domain.json");
+        var p = Temp("""{"problem":"p","domain":"delivery","facts":[],"tasks":[["no-such-task"]]}""", "p");
+        try
+        {
+            var (code, o, _) = Run("validate", d, p);
+            Assert.Equal(1, code);
+            Assert.Contains($"{p}: error: ", o);
+            Assert.Contains("no-such-task", o);
+            // Without a domain document the task check is skipped.
+            Assert.Equal(0, Run("validate", p).Code);
+        }
+        finally { File.Delete(p); }
+    }
+
+    [Fact] public void Validate_ProblemWithoutDomainKey_UsesLastValidDomain()
+    {
+        var d = Json("delivery.domain.json");
+        var p = Temp("""{"problem":"p","facts":[],"tasks":[["no-such-task"]]}""", "p");
+        try { Assert.Equal(1, Run("validate", d, p).Code); }
+        finally { File.Delete(p); }
+    }
+
+    [Fact] public void Validate_InvalidDomain_SkipsTaskCheckForProblems()
+    {
+        var bad = Temp("""{"domain":"delivery","operators":3}""", "d");
+        var p = Temp("""{"problem":"p","domain":"delivery","facts":[],"tasks":[["no-such-task"]]}""", "p");
+        try
+        {
+            var (code, o, _) = Run("validate", bad, p);
+            Assert.Equal(1, code);
+            Assert.Contains($"{p}: ok", o);
+        }
+        finally { File.Delete(bad); File.Delete(p); }
+    }
+
+    [Fact] public void ValidateAndToLisp_MissingFile_Exit1()
+    {
+        var (c1, _, e1) = Run("validate", "/nonexistent/x.json");
+        Assert.Equal(1, c1); Assert.StartsWith("validate: no such file", e1);
+        var (c2, _, e2) = Run("to-lisp", "/nonexistent/x.json");
+        Assert.Equal(1, c2); Assert.StartsWith("to-lisp: no such file", e2);
+    }
 }
