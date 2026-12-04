@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Shop3.Planning;
 using Shop3.Syntax;
 
@@ -6,9 +7,41 @@ namespace Shop3.OracleTests;
 /// <summary>
 /// Compares the port against fixtures generated from the Lisp oracle (scripts/oracle/generate.sh).
 /// Every tests/fixtures/**/&lt;name&gt;.&lt;case&gt;.options has a sibling &lt;name&gt;.lisp and &lt;name&gt;.&lt;case&gt;.expected.
+/// The slow fixtures listed in tests/fixtures/large.txt run in <see cref="OracleLargeFixtureTests"/> instead
+/// (xUnit traits attach to methods, not to theory rows), so the inner loop can skip them with
+/// <c>dotnet test --filter "Category!=OracleLarge"</c>.
 /// </summary>
 [Trait("Category", "Oracle")]
 public class OracleFixtureTests
+{
+    public static IEnumerable<object[]> Cases() => OracleFixtures.Cases(large: false);
+
+    [Theory, MemberData(nameof(Cases))]
+    public void MatchesOracle(string optionsRelPath) => OracleFixtures.AssertMatches(optionsRelPath);
+
+    /// <summary>A stale pattern in large.txt would silently move nothing; each must match at least one fixture.</summary>
+    [Fact]
+    public void LargeList_EveryPatternMatches()
+    {
+        var all = OracleFixtures.AllOptions().ToList();
+        foreach (var pattern in OracleFixtures.LargePatterns())
+            Assert.True(all.Any(pattern.IsMatch), $"tests/fixtures/large.txt: pattern {pattern} matches no fixture");
+    }
+}
+
+/// <summary>
+/// The oracle fixtures listed in tests/fixtures/large.txt: about 2 s or more each in Debug.
+/// </summary>
+[Trait("Category", "OracleLarge")]
+public class OracleLargeFixtureTests
+{
+    public static IEnumerable<object[]> Cases() => OracleFixtures.Cases(large: true);
+
+    [Theory, MemberData(nameof(Cases))]
+    public void MatchesOracle(string optionsRelPath) => OracleFixtures.AssertMatches(optionsRelPath);
+}
+
+static class OracleFixtures
 {
     static string RepoRoot()
     {
@@ -17,18 +50,31 @@ public class OracleFixtureTests
         return dir?.FullName ?? throw new InvalidOperationException("Shop3.slnx not found above " + AppContext.BaseDirectory);
     }
 
-    public static IEnumerable<object[]> Cases()
+    static string FixtureRoot => Path.Combine(RepoRoot(), "tests", "fixtures");
+
+    public static IEnumerable<string> AllOptions() =>
+        Directory.EnumerateFiles(FixtureRoot, "*.options", SearchOption.AllDirectories)
+            .Select(f => Path.GetRelativePath(FixtureRoot, f).Replace('\\', '/'))
+            .OrderBy(f => f, StringComparer.Ordinal);
+
+    public static IReadOnlyList<Regex> LargePatterns() =>
+        File.ReadAllLines(Path.Combine(FixtureRoot, "large.txt"))
+            .Select(l => l.Trim())
+            .Where(l => l.Length > 0 && !l.StartsWith('#'))
+            .Select(l => new Regex("^" + Regex.Escape(l).Replace(@"\*", "[^/]*") + "$"))
+            .ToList();
+
+    public static IEnumerable<object[]> Cases(bool large)
     {
-        var root = Path.Combine(RepoRoot(), "tests", "fixtures");
-        foreach (var opts in Directory.EnumerateFiles(root, "*.options", SearchOption.AllDirectories).OrderBy(f => f, StringComparer.Ordinal))
-            yield return [Path.GetRelativePath(root, opts).Replace('\\', '/')];
+        var patterns = LargePatterns();
+        foreach (var rel in AllOptions())
+            if (patterns.Any(p => p.IsMatch(rel)) == large)
+                yield return [rel];
     }
 
-    [Theory, MemberData(nameof(Cases))]
-    public void MatchesOracle(string optionsRelPath)
+    public static void AssertMatches(string optionsRelPath)
     {
-        var root = Path.Combine(RepoRoot(), "tests", "fixtures");
-        var optionsFile = Path.Combine(root, optionsRelPath);
+        var optionsFile = Path.Combine(FixtureRoot, optionsRelPath);
         var stem = optionsFile[..^".options".Length];                 // dir/name.case
         var fixtureName = Path.GetFileName(stem).Split('.')[0];       // name
         var lispFile = Path.Combine(Path.GetDirectoryName(optionsFile)!, fixtureName + ".lisp");

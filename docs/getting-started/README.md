@@ -177,6 +177,17 @@ SHOP3는 메서드에 적힌 순서대로 탐색하므로, 좋은 계획을 먼�
 3. 그 `.lisp` 파일과 기대 출력을 C# 테스트의 fixture로 함께 커밋한다.
 4. 계획 목록(행동, 인자, 순서)과 비용을 비교한다.
 
+### C# 테스트 실행
+
+| 용도 | 명령 | 시간 (Apple M2 Pro) |
+|---|---|---|
+| 개발 중 반복 (큰 원본 비교 제외) | `dotnet test --filter "Category!=OracleLarge"` | 원본 비교 약 35초 (Debug), 약 13초 (Release) |
+| 병합 전·CI (전체) | `dotnet test -c Release` | 약 1분 15초 |
+
+- 큰 원본 비교 fixture(Debug에서 하나에 약 2초 이상: blocks p200/p300, depots pfile5·6·15–22, logistic-45–60)는 `tests/fixtures/large.txt`에 적혀 있고 `OracleLargeFixtureTests`(`Category=OracleLarge`)에서 돈다. 필터 없이 돌리면 모두 포함된다.
+- 전체 실행은 **Release**로 한다. 테스트 프로젝트가 쓰는 Debug 빌드는 큰 탐색에서 약 4배 느리다(blocks p300: Debug 18초, Release 4.5초).
+- 새 fixture가 Debug에서 2초 이상 걸리면 `large.txt`에 패턴을 추가한다.
+
 ## 7. 참고
 
 - **원본 CLI를 쓰지 않는 이유** — 원본 저장소의 CLI(`shop3/buildapp/`)는 빌드에 buildapp과 Quicklisp(`clingon` 라이브러리)가 필요하다.
