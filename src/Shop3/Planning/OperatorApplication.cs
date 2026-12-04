@@ -82,7 +82,7 @@ internal static class OperatorApplication
         {
             if (IsProtection(a)) continue;
             if (!Unifier.IsGround(a))
-                throw new ShopEvaluationException($"Attempting to add non-ground literal {SExprPrinter.Prin1(a)} to state.");
+                throw new ShopPlanningException($"Attempting to add non-ground literal {SExprPrinter.Prin1(a)} to state.");
             state.Add(a);
         }
 

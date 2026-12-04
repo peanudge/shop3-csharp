@@ -551,7 +551,7 @@ internal sealed class TheoremProver(Domain domain, Evaluator evaluator)
 }
 
 /// <summary>Base of the theorem prover's errors (the Lisp THEOREM-PROVER-CONDITION errors).</summary>
-public class TheoremProverException(string message) : Exception(message);
+public class TheoremProverException(string message) : Shop3Exception(message);
 
 /// <summary>NON-GROUND-ERROR (decls.lisp:224): a variable where a ground expression is required.</summary>
 public sealed class NonGroundException(Symbol variable, object expression)

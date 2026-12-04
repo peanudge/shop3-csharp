@@ -144,7 +144,7 @@ public class OperatorApplicationTests
     // SBCL: "Attempting to add non-ground literal (P ?Y) to state."
     [Fact] public void NonGroundAdd_Throws()
     {
-        var e = Assert.Throws<ShopEvaluationException>(() => RunText(
+        var e = Assert.Throws<ShopPlanningException>(() => RunText(
             "(defdomain nonground ((:operator (!bad ?x) () () ((p ?x))))) (defproblem e nonground () ((!bad ?y)))"));
         Assert.Equal("Attempting to add non-ground literal (P ?Y) to state.", e.Message);
     }

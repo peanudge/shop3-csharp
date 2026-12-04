@@ -9,7 +9,7 @@ using Shop3.Syntax;
 namespace Shop3.Planning;
 
 /// <summary>Raised for errors the Lisp planner signals while searching (missing method/operator, arity mismatch).</summary>
-public sealed class ShopPlanningException(string message) : Exception(message);
+public sealed class ShopPlanningException(string message) : Shop3Exception(message);
 
 /// <summary>
 /// The classic SHOP3 depth-first planner: port of SEEK-PLANS and its helpers (shop3/planning-engine/search.lisp) as

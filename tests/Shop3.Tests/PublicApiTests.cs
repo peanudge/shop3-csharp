@@ -45,4 +45,11 @@ public class PublicApiTests
     [Theory, InlineData(0), InlineData(-1)]
     public void CheckInterval_NotPositive_Throws(int value) =>
         Assert.Throws<ArgumentOutOfRangeException>(() => new TheoremProver(new Domain("D", Symbol.Nil), new Evaluator(new FunctionRegistry())) { CheckInterval = value });
+
+    // Final review M3 (ledger 133): one catch for every error the library raises about domains, problems and planning.
+    [Theory]
+    [InlineData(typeof(DomainParseException))] [InlineData(typeof(UnsupportedLispException))] [InlineData(typeof(ReaderException))]
+    [InlineData(typeof(ShopEvaluationException))] [InlineData(typeof(ShopPlanningException))] [InlineData(typeof(TheoremProverException))]
+    [InlineData(typeof(NonGroundException))] [InlineData(typeof(IncorrectArityException))]
+    public void Exception_DerivesFromShop3Exception(Type type) => Assert.True(typeof(Shop3Exception).IsAssignableFrom(type));
 }

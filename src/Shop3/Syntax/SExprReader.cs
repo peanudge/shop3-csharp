@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace Shop3.Syntax;
 
 public sealed class ReaderException(string message, string? file, int line, int column)
-    : Exception($"{file ?? "<string>"}:{line}:{column}: {message}")
+    : Shop3Exception($"{file ?? "<string>"}:{line}:{column}: {message}")
 {
     public string? File { get; } = file;
     public int Line { get; } = line;
