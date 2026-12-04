@@ -1,0 +1,32 @@
+{
+  "domain": "unord",
+  "operators": [
+    { "task": ["!put", {"var": "x"}], "pre": [["free", {"var": "x"}]], "delete": [["free", {"var": "x"}]], "add": [["placed", {"var": "x"}]] },
+    { "task": ["!need", {"var": "x"}, {"var": "y"}], "pre": [["placed", {"var": "x"}], ["placed", {"var": "y"}]], "delete": [], "add": [["ok", {"var": "x"}, {"var": "y"}]] },
+    { "task": ["!mark", {"var": "x"}], "pre": [], "delete": [], "add": [["marked", {"var": "x"}]], "cost": 2 },
+    { "task": ["!!inop"], "pre": [], "delete": [], "add": [], "cost": 0 }
+  ],
+  "methods": [
+    { "task": ["top"],
+      "branches": [{ "pre": [],
+        "subtasks": [{"unordered": [["pair", {"const": "a"}, {"const": "b"}],
+                                    {"ordered": [["single", {"const": "c"}], ["pair", {"const": "c"}, {"const": "d"}]]},
+                                    {"immediate": ["single", {"const": "e"}]}]}] }] },
+    { "task": ["pair", {"var": "x"}, {"var": "y"}],
+      "branches": [
+        { "pre": [["free", {"var": "x"}]], "subtasks": [{"ordered": [["!put", {"var": "x"}], ["finish", {"var": "x"}, {"var": "y"}]]}] },
+        { "pre": [["placed", {"var": "x"}]], "subtasks": [{"unordered": [["!mark", {"var": "x"}], ["finish", {"var": "x"}, {"var": "y"}]]}] }] },
+    { "task": ["finish", {"var": "x"}, {"var": "y"}],
+      "branches": [
+        { "pre": [["free", {"var": "y"}]], "subtasks": [["!put", {"var": "y"}], ["!need", {"var": "x"}, {"var": "y"}]] },
+        { "pre": [], "subtasks": [["!!inop"]] }] },
+    { "task": ["single", {"var": "x"}],
+      "branches": [
+        { "pre": [["free", {"var": "x"}]], "subtasks": [["!put", {"var": "x"}]] },
+        { "pre": [], "subtasks": [["!mark", {"var": "x"}]] }] },
+    { "task": ["choose"],
+      "branches": [{ "pre": [["cand", {"var": "z"}]], "subtasks": [{"unordered": [["!mark", {"var": "z"}], ["single", {"var": "z"}]]}] }] },
+    { "task": ["two"],
+      "branches": [{ "pre": [], "subtasks": [{"unordered": [["choose"], ["choose"], ["pair", {"const": "b"}, {"const": "c"}]]}] }] }
+  ]
+}

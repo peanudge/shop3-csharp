@@ -1,0 +1,6 @@
+{
+  "problem": "p-add-remove",
+  "domain": "protection-test-domain",
+  "facts": [],
+  "tasks": [["!positive-op"], ["!add-protect"], ["!remove-protect"], ["!negative-op"]]
+}

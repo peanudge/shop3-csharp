@@ -1,0 +1,29 @@
+{
+  "domain": "effects",
+  "operators": [
+    { "task": ["!clear-all", {"var": "x"}],
+      "pre": [],
+      "delete": [{"forall": {"vars": [{"var": "b"}], "bounds": [["on", {"var": "b"}, {"var": "x"}]],
+                             "effects": [["on", {"var": "b"}, {"var": "x"}]]}}],
+      "add": [{"forall": {"vars": [{"var": "b"}], "bounds": [["on", {"var": "b"}, {"var": "x"}]],
+                          "effects": [["clear", {"var": "b"}], ["was-on", {"var": "b"}, {"var": "x"}]]}}] },
+    { "task": ["!with-fail", {"var": "x"}],
+      "pre": [],
+      "delete": [{"lisp": "fail"}, ["old", {"var": "x"}]],
+      "add": [{"lisp": "fail"}, ["new", {"var": "x"}], {"lisp": "fail"}] },
+    { "task": ["!!assert", {"var": "g"}], "pre": [], "delete": [], "add": {"var": "g"} },
+    { "task": ["!!retract", {"var": "g"}], "pre": [], "delete": {"var": "g"}, "add": [] },
+    { "task": ["!check", {"var": "x"}], "pre": [["clear", {"var": "x"}]], "delete": [], "add": [["checked", {"var": "x"}]] },
+    { "task": ["!report", {"var": "x"}, {"var": "y"}], "pre": [["was-on", {"var": "x"}, {"var": "y"}]], "delete": [], "add": [] },
+    { "task": ["!need-new", {"var": "x"}], "pre": [["new", {"var": "x"}], {"not": ["old", {"var": "x"}]}], "delete": [], "add": [] }
+  ],
+  "methods": [
+    { "task": ["sweep", {"var": "x"}],
+      "branches": [{ "pre": [["on", {"var": "b"}, {"var": "x"}]],
+        "subtasks": [{"ordered": [["!clear-all", {"var": "x"}], ["!check", {"var": "b"}], ["!report", {"var": "b"}, {"var": "x"}]]}] }] },
+    { "task": ["assert-then-check", {"var": "atoms"}, {"var": "x"}],
+      "branches": [{ "pre": [], "subtasks": [{"ordered": [["!!assert", {"var": "atoms"}], ["!check", {"var": "x"}]]}] }] },
+    { "task": ["assert-retract", {"var": "atoms"}, {"var": "x"}],
+      "branches": [{ "pre": [], "subtasks": [{"ordered": [["!!assert", {"var": "atoms"}], ["!!retract", {"var": "atoms"}], ["!check", {"var": "x"}]]}] }] }
+  ]
+}

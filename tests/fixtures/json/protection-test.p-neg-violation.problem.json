@@ -1,0 +1,6 @@
+{
+  "problem": "p-neg-violation",
+  "domain": "protection-test-domain",
+  "facts": [],
+  "tasks": [["!add-neg-protect"], ["!positive-op"]]
+}

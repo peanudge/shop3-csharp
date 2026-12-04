@@ -1,0 +1,12 @@
+{
+  "domain": "sort-by",
+  "operators": [
+    { "task": ["!choose-alt", {"var": "x"}], "add": [["chosen", {"var": "x"}]] }
+  ],
+  "methods": [
+    { "task": ["sorting"],
+      "branches": [{
+        "pre": {"sortBy": {"key": {"var": "v"}, "cond": [["alt", {"var": "x"}, {"var": "v"}]]}},
+        "subtasks": [["!choose-alt", {"var": "x"}]] }] }
+  ]
+}

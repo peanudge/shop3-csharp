@@ -1,0 +1,36 @@
+{
+  "domain": "test-axiom-else-branch",
+  "operators": [
+    { "task": ["!operator"], "pre": [], "delete": [], "add": [] },
+    { "task": ["!establish-bad-axiom"], "pre": [], "delete": [],
+      "add": [{"lisp": "bad-axiom"}, {"lisp": "22"}] },
+    { "task": ["!check-bad-axiom"], "pre": [["bad-axiom", 22]], "delete": [], "add": [] }
+  ],
+  "methods": [
+    { "task": ["simple-test"], "branches": [{ "pre": [["ok-precondition", 12]], "subtasks": [["!operator"]] }] },
+    { "task": ["test"], "branches": [{ "pre": [["labeled-precondition", 12]], "subtasks": [["!operator"]] }] },
+    { "task": ["second-test"],
+      "branches": [{
+        "pre": [["check-constraint", [{"const": "<="}, {"const": ":unbound"}, {"const": ":unbound"}]], [":unbound", 12]],
+        "subtasks": [["!operator"]] }] },
+    { "task": ["test-patch"],
+      "branches": [{ "pre": [], "subtasks": [{"ordered": [["!establish-bad-axiom"], ["!check-bad-axiom"]]}] }] }
+  ],
+  "axioms": [
+    { "head": ["ok-precondition", {"var": "x"}],
+      "branches": [
+        { "body": [{"call": "=", "args": [{"var": "x"}, 12]}] },
+        { "body": [{"eval": {"call": "error", "args": [{"str": "should not have reached this branch!"}]}}] }] },
+    { "head": ["bad-axiom", {"var": "x"}],
+      "branches": [{ "body": [{"call": "=", "args": [{"var": "x"}, 12]}] }] },
+    { "head": ["labeled-precondition", {"var": "x"}],
+      "branches": [
+        { "name": "branch1", "body": [{"call": "=", "args": [{"var": "x"}, 12]}] },
+        { "name": "branch2", "body": [{"eval": {"call": "error", "args": [{"str": "should not have reached this branch!"}]}}] }] },
+    { "head": ["check-constraint", [{"const": "<="}, {"var": "x"}, {"var": "y"}]],
+      "branches": [
+        { "name": "arg1-unbound", "body": [[":unbound", {"var": "x"}]] },
+        { "name": "arg2-unbound", "body": [[":unbound", {"var": "y"}]] },
+        { "name": "tested", "body": [{"call": "<=", "args": [{"var": "x"}, {"var": "y"}]}] }] }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "problem": "gripper-busy-other-robot",
+  "domain": "lab-robot",
+  "facts": [
+    ["robot", "r1"],
+    ["arm-at", "r1", "home"],
+    ["holding", "r1", "lw-9"],
+    ["robot", "r2"],
+    ["arm-at", "r2", "home"],
+    ["gripper-free", "r2"],
+    ["at", "lw-1", "p-8-1-1-1-1"],
+    ["empty", "p-8-1-1-1-2"]
+  ],
+  "tasks": [["move-labware", "lw-1", "p-8-1-1-1-2"]]
+}

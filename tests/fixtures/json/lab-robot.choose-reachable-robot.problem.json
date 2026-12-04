@@ -1,0 +1,15 @@
+{
+  "problem": "choose-reachable-robot",
+  "domain": "lab-robot",
+  "facts": [
+    ["robot", "r1"],
+    ["arm-at", "r1", "home"],
+    ["gripper-free", "r1"],
+    ["robot", "r2"],
+    ["arm-at", "r2", "home"],
+    ["gripper-free", "r2"],
+    ["at", "lw-1", "p-12-1-1-1-1"],
+    ["empty", "p-12-1-1-1-2"]
+  ],
+  "tasks": [["move-labware", "lw-1", "p-12-1-1-1-2"]]
+}

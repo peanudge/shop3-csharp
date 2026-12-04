@@ -1,0 +1,6 @@
+{
+  "problem": "p-forall-none",
+  "domain": "effects",
+  "facts": [["on", "c", "d"]],
+  "tasks": [["!clear-all", "t"]]
+}

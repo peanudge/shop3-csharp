@@ -43,14 +43,14 @@ public class OracleLargeFixtureTests
 
 static class OracleFixtures
 {
-    static string RepoRoot()
+    internal static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !File.Exists(Path.Combine(dir.FullName, "Shop3.slnx"))) dir = dir.Parent;
         return dir?.FullName ?? throw new InvalidOperationException("Shop3.slnx not found above " + AppContext.BaseDirectory);
     }
 
-    static string FixtureRoot => Path.Combine(RepoRoot(), "tests", "fixtures");
+    internal static string FixtureRoot => Path.Combine(RepoRoot(), "tests", "fixtures");
 
     public static IEnumerable<string> AllOptions() =>
         Directory.EnumerateFiles(FixtureRoot, "*.options", SearchOption.AllDirectories)

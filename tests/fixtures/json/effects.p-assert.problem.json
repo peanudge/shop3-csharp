@@ -1,0 +1,6 @@
+{
+  "problem": "p-assert",
+  "domain": "effects",
+  "facts": [],
+  "tasks": [["assert-then-check", [["clear", "z"], ["other", "z"]], "z"]]
+}

@@ -1,0 +1,6 @@
+{
+  "problem": "p-count-twice-once",
+  "domain": "protection-test-domain",
+  "facts": [],
+  "tasks": [["!positive-op"], ["!add-protect"], ["!add-protect"], ["!remove-protect"], ["!negative-op"]]
+}

@@ -1,0 +1,17 @@
+{
+  "problem": "p-connectives",
+  "domain": "connectives",
+  "facts": [
+    ["block", "a"], ["block", "b"], ["block", "c"], ["block", "d"], ["block", "e"], ["block", "t1"],
+    ["on", "a", "t1"], ["on", "b", "t1"], ["on", "c", "d"], ["on", "e", "d"],
+    ["clear", "a"], ["clear", "c"], ["clear", "e"],
+    ["red", "b"], ["red", "c"], ["red", "e"],
+    ["colour", "a", "red"], ["colour", "b", "blue"], ["colour", "c", "red"], ["colour", "d", "green"], ["colour", "e", "blue"]
+  ],
+  "tasks": [
+    ["test-exists"], ["test-exists-first"], ["test-forall"], ["test-forall-first"], ["test-first-exists"],
+    ["test-bagof"], ["test-setof"], ["test-bagof-none"],
+    ["test-imply", "a"], ["test-imply", "b"], ["test-imply", "c"],
+    ["test-enforce"], ["test-external"]
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "problem": "p-fail-token",
+  "domain": "effects",
+  "facts": [["old", "k"]],
+  "tasks": [["!with-fail", "k"], ["!need-new", "k"]]
+}
