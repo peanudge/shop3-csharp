@@ -10,7 +10,10 @@ public sealed record PlanOptions
 {
     public Which Which { get; init; } = Which.First;
     public bool OptimizeCost { get; init; }
-    /// <summary>The number when <c>:optimize-cost</c> is a number, else null.</summary>
+    /// <summary>
+    /// The number when <c>:optimize-cost</c> is a number, else null. Requires <see cref="OptimizeCost"/> = true:
+    /// FindPlans rejects a bound without it (a numeric <c>:optimize-cost</c> sets both).
+    /// </summary>
     public object? CostBound { get; init; }
     public int PlanNumLimit { get; init; } = 1;
     /// <summary>Wall-clock limit (the Lisp measures CPU time); on expiry the plans found so far are returned with <c>TimedOut</c>.</summary>

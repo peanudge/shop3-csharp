@@ -219,6 +219,18 @@ public class PlannerTests
         Assert.Contains(what, ex.Message);
     }
 
+    // Ledger 161 (final review M2): a cost bound is :optimize-cost <number>; a bound without OptimizeCost was half
+    // applied (filtering plans, but no branch-and-bound), a combination the Lisp plist cannot express.
+    [Fact] public void CostBoundWithoutOptimizeCost_Throws()
+    {
+        var lib = new Shop3Library();
+        lib.LoadFile(Repo("tests/fixtures/getting-started/delivery.lisp"));
+        var ex = Assert.Throws<ArgumentException>(() => lib.FindPlans(lib.LastProblem!, new PlanOptions { CostBound = 10L }));
+        Assert.Contains("OptimizeCost", ex.Message);
+        Assert.Throws<ArgumentException>(() => lib.FindPlans(lib.LastProblem!, new PlanOptions { OptimizeCost = true, CostBound = "ten" }));
+        Assert.Single(lib.FindPlans(lib.LastProblem!, new PlanOptions { OptimizeCost = true, CostBound = 10L }).Plans);
+    }
+
     [Fact] public void CancelledToken_Throws()
     {
         var lib = new Shop3Library();

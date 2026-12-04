@@ -149,8 +149,18 @@ public sealed class Shop3Library
         // Domain-local functions (builder lambdas) first, then the library's.
         var functions = domain.LocalFunctions.IsEmpty ? Functions : domain.LocalFunctions.Over(Functions);
         options ??= new PlanOptions();
+        if (options.CostBound is { } bound)
+        {
+            // :optimize-cost <number> sets both; a bound alone would be half applied (ledger 161).
+            if (!options.OptimizeCost)
+                throw new ArgumentException("PlanOptions.CostBound requires OptimizeCost = true (it is :optimize-cost <number>)", nameof(options));
+            if (!Numbers.IsNumber(Lisp.Canonicalize(bound)))
+                throw new ArgumentException($"PlanOptions.CostBound must be a number, got {SExprPrinter.Prin1(bound)}", nameof(options));
+        }
         if (options.Tasks is { } tasks && !ReferenceEquals(Lisp.Canonicalize(tasks), tasks))
             options = options with { Tasks = Lisp.Canonicalize(tasks) };
+        if (options.CostBound is { } cb && !ReferenceEquals(Lisp.Canonicalize(cb), cb))
+            options = options with { CostBound = Lisp.Canonicalize(cb) };
         return new Planner(domain, new Evaluator(functions), options, cancellationToken).Run(Canonical(problem));
     }
 
