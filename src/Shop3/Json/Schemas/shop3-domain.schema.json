@@ -1,0 +1,473 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SHOP3 domain",
+  "description": "A SHOP3 HTN planning domain in the JSON domain language (ADR-008). Bare strings are names only; values are {\"var\": name}, {\"const\": name}, {\"str\": text}, numbers or arrays of values.",
+  "type": "object",
+  "required": ["domain"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "domain": { "$ref": "#/$defs/symbolName" },
+    "options": { "$ref": "#/$defs/options" },
+    "functions": { "type": "array", "items": { "$ref": "#/$defs/functionName" } },
+    "operators": { "type": "array", "items": { "$ref": "#/$defs/operator" } },
+    "methods": { "type": "array", "items": { "$ref": "#/$defs/method" } },
+    "axioms": { "type": "array", "items": { "$ref": "#/$defs/axiom" } }
+  },
+  "$defs": {
+    "symbolName": {
+      "description": "a name: non-empty, not starting with '?', not ':' alone, and without whitespace or ( ) \" ; ' ` , | # \\",
+      "type": "string",
+      "pattern": "^(?!\\?)(?!:$)[^\\s()\";'`,|#\\\\]+$"
+    },
+    "predicateName": {
+      "description": "a predicate name: non-empty, not starting with '?', not ':' alone, and without whitespace or ( ) \" ; ' ` , | # \\",
+      "type": "string",
+      "pattern": "^(?!\\?)(?!:$)[^\\s()\";'`,|#\\\\]+$"
+    },
+    "functionName": {
+      "description": "a function name: non-empty, not starting with '?' or ':', and without whitespace or ( ) \" ; ' ` , | # \\",
+      "type": "string",
+      "pattern": "^(?![?:])[^\\s()\";'`,|#\\\\]+$"
+    },
+    "operatorName": {
+      "description": "an operator name: '!' followed by a name without whitespace or ( ) \" ; ' ` , | # \\",
+      "type": "string",
+      "pattern": "^![^\\s()\";'`,|#\\\\]+$"
+    },
+    "compoundName": {
+      "description": "a method task or axiom name: non-empty, not starting with '!', '?' or ':', and without whitespace or ( ) \" ; ' ` , | # \\",
+      "type": "string",
+      "pattern": "^(?![!?:])[^\\s()\";'`,|#\\\\]+$"
+    },
+    "taskName": {
+      "description": "a task name ('!' prefix for an operator): non-empty, not starting with '?' or ':', and without whitespace or ( ) \" ; ' ` , | # \\",
+      "type": "string",
+      "pattern": "^(?![?:])[^\\s()\";'`,|#\\\\]+$"
+    },
+    "label": {
+      "description": "a method id or branch name: a plain symbol (not starting with '?' or ':', not nil) without whitespace or ( ) \" ; ' ` , | # \\",
+      "type": "string",
+      "pattern": "^(?![?:])(?![nN][iI][lL]$)[^\\s()\";'`,|#\\\\]+$"
+    },
+    "optionKey": {
+      "description": "a domain option key: a keyword such as \":unique-method-names\"",
+      "type": "string",
+      "pattern": "^:[^\\s()\";'`,|#\\\\]+$"
+    },
+    "lispText": {
+      "description": "SHOP3 text for the escape hatch",
+      "type": "string",
+      "minLength": 1
+    },
+    "markerNames": {
+      "allOf": [
+        { "not": {
+            "description": "a variable name must be non-empty, must not start with '?' (it is added), and must not contain whitespace or ( ) \" ; ' ` , | # \\",
+            "required": ["var"],
+            "properties": { "var": { "type": "string", "pattern": "^$|^\\?|[\\s()\";'`,|#\\\\]" } } } },
+        { "not": {
+            "description": "a constant name must be non-empty, must not start with '?', must not be ':' alone, and must not contain whitespace or ( ) \" ; ' ` , | # \\",
+            "required": ["const"],
+            "properties": { "const": { "type": "string", "pattern": "^$|^\\?|^:$|[\\s()\";'`,|#\\\\]" } } } }
+      ]
+    },
+    "callShape": {
+      "if": { "required": ["call"] },
+      "then": {
+        "description": "a call {\"call\": function, \"args\": [expressions]}",
+        "required": ["args"],
+        "propertyNames": { "description": "one of the keys of a call: call, args", "enum": ["call", "args"] }
+      },
+      "else": {
+        "maxProperties": 1,
+        "not": { "description": "'args' is only allowed together with 'call'", "required": ["args"] }
+      }
+    },
+    "varObj": {
+      "description": "a variable {\"var\": name}",
+      "type": "object",
+      "required": ["var"],
+      "additionalProperties": false,
+      "properties": { "var": { "type": "string" } },
+      "$ref": "#/$defs/markerNames"
+    },
+    "integer": {
+      "if": { "type": "integer" },
+      "then": { "minimum": -9223372036854775808, "maximum": 9223372036854775807 }
+    },
+    "term": {
+      "description": "a domain value: {\"var\": name}, {\"const\": name}, {\"str\": text}, a number, or an array of values (a bare string, true, false or null is not a value)",
+      "type": ["object", "array", "number"],
+      "if": { "type": "object" },
+      "then": { "$ref": "#/$defs/termObject" },
+      "else": {
+        "if": { "type": "array" },
+        "then": { "items": { "$ref": "#/$defs/term" } },
+        "else": { "$ref": "#/$defs/integer" }
+      }
+    },
+    "termObject": {
+      "description": "a value object: {\"var\": name}, {\"const\": name} or {\"str\": text}",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "var": { "type": "string" },
+        "const": { "type": "string" },
+        "str": { "type": "string" }
+      },
+      "$ref": "#/$defs/markerNames"
+    },
+    "expr": {
+      "description": "an expression: a domain value, {\"call\": function, \"args\": [expressions]} or {\"lisp\": text}",
+      "type": ["object", "array", "number"],
+      "if": { "type": "object" },
+      "then": { "$ref": "#/$defs/exprObject" },
+      "else": {
+        "if": { "type": "array" },
+        "then": { "items": { "$ref": "#/$defs/term" } },
+        "else": { "$ref": "#/$defs/integer" }
+      }
+    },
+    "exprObject": {
+      "description": "an expression object: {\"var\"}, {\"const\"}, {\"str\"}, {\"call\", \"args\"} or {\"lisp\"}",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "var": { "type": "string" },
+        "const": { "type": "string" },
+        "str": { "type": "string" },
+        "call": { "$ref": "#/$defs/functionName" },
+        "args": { "type": "array", "items": { "$ref": "#/$defs/expr" } },
+        "lisp": { "$ref": "#/$defs/lispText" }
+      },
+      "allOf": [{ "$ref": "#/$defs/markerNames" }, { "$ref": "#/$defs/callShape" }]
+    },
+    "taskArg": {
+      "description": "a task argument: a domain value or a computed argument {\"call\": function, \"args\": [expressions]}",
+      "type": ["object", "array", "number"],
+      "if": { "type": "object" },
+      "then": { "$ref": "#/$defs/taskArgObject" },
+      "else": {
+        "if": { "type": "array" },
+        "then": { "items": { "$ref": "#/$defs/term" } },
+        "else": { "$ref": "#/$defs/integer" }
+      }
+    },
+    "taskArgObject": {
+      "description": "a task argument object: {\"var\"}, {\"const\"}, {\"str\"} or {\"call\", \"args\"}",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "var": { "type": "string" },
+        "const": { "type": "string" },
+        "str": { "type": "string" },
+        "call": { "$ref": "#/$defs/functionName" },
+        "args": { "type": "array", "items": { "$ref": "#/$defs/expr" } }
+      },
+      "allOf": [{ "$ref": "#/$defs/markerNames" }, { "$ref": "#/$defs/callShape" }]
+    },
+    "atom": {
+      "description": "an atom: [predicate, values...]",
+      "type": "array",
+      "minItems": 1,
+      "prefixItems": [{ "$ref": "#/$defs/predicateName" }],
+      "unevaluatedItems": { "$ref": "#/$defs/term" }
+    },
+    "task": {
+      "description": "a task: [name, arguments...]; a name starting with '!' is an operator",
+      "type": "array",
+      "minItems": 1,
+      "prefixItems": [{ "$ref": "#/$defs/taskName" }],
+      "unevaluatedItems": { "$ref": "#/$defs/taskArg" }
+    },
+    "operatorHead": {
+      "description": "an operator head: [\"!name\", values...]",
+      "type": "array",
+      "minItems": 1,
+      "prefixItems": [{ "$ref": "#/$defs/operatorName" }],
+      "unevaluatedItems": { "$ref": "#/$defs/term" }
+    },
+    "compoundHead": {
+      "description": "a method task or axiom head: [name, values...]",
+      "type": "array",
+      "minItems": 1,
+      "prefixItems": [{ "$ref": "#/$defs/compoundName" }],
+      "unevaluatedItems": { "$ref": "#/$defs/term" }
+    },
+    "condList": {
+      "description": "a condition list (all must hold; [] is always true)",
+      "type": "array",
+      "items": { "$ref": "#/$defs/cond" }
+    },
+    "cond": {
+      "description": "a condition: an atom array or an object with one key (and, or, not, imply, forall, exists, setOf, bagOf, assign, assignEach, call with args, eval, enforce, lisp)",
+      "type": ["array", "object"],
+      "if": { "type": "array" },
+      "then": { "$ref": "#/$defs/atom" },
+      "else": {
+        "if": { "type": "object" },
+        "then": { "$ref": "#/$defs/condObject" }
+      }
+    },
+    "condObject": {
+      "description": "a condition object with one key: and, or, not, imply, forall, exists, setOf, bagOf, assign, assignEach, call (with args), eval, enforce or lisp. Query keys (first, sortBy, random, external) are allowed only as a whole pre or body",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "and": { "$ref": "#/$defs/condList" },
+        "or": { "$ref": "#/$defs/condList" },
+        "not": { "$ref": "#/$defs/cond" },
+        "imply": {
+          "description": "exactly two conditions [if, then]",
+          "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/cond" }
+        },
+        "forall": { "$ref": "#/$defs/quantifier" },
+        "exists": { "$ref": "#/$defs/quantifier" },
+        "setOf": { "$ref": "#/$defs/collect" },
+        "bagOf": { "$ref": "#/$defs/collect" },
+        "assign": { "$ref": "#/$defs/assign" },
+        "assignEach": { "$ref": "#/$defs/assign" },
+        "call": { "$ref": "#/$defs/functionName" },
+        "args": { "type": "array", "items": { "$ref": "#/$defs/expr" } },
+        "eval": { "$ref": "#/$defs/expr" },
+        "enforce": { "$ref": "#/$defs/enforce" },
+        "lisp": { "$ref": "#/$defs/lispText" }
+      },
+      "$ref": "#/$defs/callShape"
+    },
+    "quantifier": {
+      "description": "{\"vars\": [variables], \"bounds\": [conditions], \"cond\": [conditions]}",
+      "type": "object",
+      "required": ["vars", "bounds", "cond"],
+      "additionalProperties": false,
+      "properties": {
+        "vars": { "type": "array", "items": { "$ref": "#/$defs/varObj" } },
+        "bounds": { "$ref": "#/$defs/condList" },
+        "cond": { "$ref": "#/$defs/condList" }
+      }
+    },
+    "collect": {
+      "description": "{\"term\": value, \"cond\": condition, \"result\": variable}",
+      "type": "object",
+      "required": ["term", "cond", "result"],
+      "additionalProperties": false,
+      "properties": {
+        "term": { "$ref": "#/$defs/term" },
+        "cond": { "$ref": "#/$defs/cond" },
+        "result": { "$ref": "#/$defs/varObj" }
+      }
+    },
+    "assign": {
+      "description": "{\"var\": variable, \"value\": expression}",
+      "type": "object",
+      "required": ["var", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "var": { "$ref": "#/$defs/varObj" },
+        "value": { "$ref": "#/$defs/expr" }
+      }
+    },
+    "enforce": {
+      "description": "{\"cond\": condition, \"error\": [expressions]}",
+      "type": "object",
+      "required": ["cond", "error"],
+      "additionalProperties": false,
+      "properties": {
+        "cond": { "$ref": "#/$defs/cond" },
+        "error": { "type": "array", "items": { "$ref": "#/$defs/expr" } }
+      }
+    },
+    "queryOrCondList": {
+      "description": "a condition list, or one query object {first|sortBy|random|external}",
+      "type": ["array", "object"],
+      "if": { "type": "array" },
+      "then": { "$ref": "#/$defs/condList" },
+      "else": {
+        "if": { "type": "object" },
+        "then": { "$ref": "#/$defs/query" }
+      }
+    },
+    "query": {
+      "description": "a query object with one key: first, sortBy, random or external",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "first": { "$ref": "#/$defs/condList" },
+        "sortBy": { "$ref": "#/$defs/sortBy" },
+        "random": { "$ref": "#/$defs/condList" },
+        "external": { "$ref": "#/$defs/condList" }
+      }
+    },
+    "sortBy": {
+      "description": "{\"key\": expression, \"order\": \"asc\"|\"desc\" or \"comparator\": function, \"cond\": [conditions]}",
+      "type": "object",
+      "required": ["key", "cond"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "$ref": "#/$defs/expr" },
+        "order": { "enum": ["asc", "desc"] },
+        "comparator": { "$ref": "#/$defs/functionName" },
+        "cond": { "$ref": "#/$defs/condList" }
+      },
+      "not": { "description": "'order' and 'comparator' cannot be used together", "required": ["order", "comparator"] }
+    },
+    "effect": {
+      "description": "an effect: an atom array, {\"protect\": condition}, {\"forall\": {...}} or {\"lisp\": text}",
+      "type": ["array", "object"],
+      "if": { "type": "array" },
+      "then": { "$ref": "#/$defs/atom" },
+      "else": {
+        "if": { "type": "object" },
+        "then": { "$ref": "#/$defs/effectObject" }
+      }
+    },
+    "effectObject": {
+      "description": "an effect object with one key: protect, forall or lisp",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "protect": { "$ref": "#/$defs/cond" },
+        "forall": { "$ref": "#/$defs/forallEffect" },
+        "lisp": { "$ref": "#/$defs/lispText" }
+      }
+    },
+    "forallEffect": {
+      "description": "{\"vars\": [variables], \"bounds\": [conditions], \"effects\": [atoms]}",
+      "type": "object",
+      "required": ["vars", "bounds", "effects"],
+      "additionalProperties": false,
+      "properties": {
+        "vars": { "type": "array", "items": { "$ref": "#/$defs/varObj" } },
+        "bounds": { "$ref": "#/$defs/condList" },
+        "effects": { "type": "array", "items": { "$ref": "#/$defs/atom" } }
+      }
+    },
+    "effectList": {
+      "description": "an effect list, or a variable {\"var\": name} whose value is the whole list",
+      "type": ["array", "object"],
+      "if": { "type": "array" },
+      "then": { "items": { "$ref": "#/$defs/effect" } },
+      "else": {
+        "if": { "type": "object" },
+        "then": { "$ref": "#/$defs/varObj" }
+      }
+    },
+    "net": {
+      "description": "a task list: tasks and {ordered|unordered|immediate} objects",
+      "type": "array",
+      "items": { "$ref": "#/$defs/netItem" }
+    },
+    "netItem": {
+      "description": "a task array or an object with one key: ordered, unordered or immediate",
+      "type": ["array", "object"],
+      "if": { "type": "array" },
+      "then": { "$ref": "#/$defs/task" },
+      "else": {
+        "if": { "type": "object" },
+        "then": { "$ref": "#/$defs/netObject" }
+      }
+    },
+    "netObject": {
+      "description": "a task network object with one key: ordered, unordered or immediate",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "ordered": { "$ref": "#/$defs/net" },
+        "unordered": { "$ref": "#/$defs/net" },
+        "immediate": { "$ref": "#/$defs/task" }
+      }
+    },
+    "subtasks": {
+      "description": "a task list, or {\"lisp\": text} computing the whole task network",
+      "type": ["array", "object"],
+      "if": { "type": "array" },
+      "then": { "$ref": "#/$defs/net" },
+      "else": {
+        "if": { "type": "object" },
+        "then": {
+          "type": "object",
+          "required": ["lisp"],
+          "additionalProperties": false,
+          "properties": { "lisp": { "$ref": "#/$defs/lispText" } }
+        }
+      }
+    },
+    "options": {
+      "description": "domain options: keyword keys (\":name\") with domain values",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/optionKey" },
+      "additionalProperties": { "$ref": "#/$defs/term" }
+    },
+    "operator": {
+      "description": "an operator {task, pre, delete, add, cost}",
+      "type": "object",
+      "required": ["task"],
+      "additionalProperties": false,
+      "properties": {
+        "task": { "$ref": "#/$defs/operatorHead" },
+        "pre": { "$ref": "#/$defs/queryOrCondList" },
+        "delete": { "$ref": "#/$defs/effectList" },
+        "add": { "$ref": "#/$defs/effectList" },
+        "cost": { "$ref": "#/$defs/expr" }
+      }
+    },
+    "method": {
+      "description": "a method {id, task, branches}",
+      "type": "object",
+      "required": ["task", "branches"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/label" },
+        "task": { "$ref": "#/$defs/compoundHead" },
+        "branches": {
+          "description": "one or more branches",
+          "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/methodBranch" }
+        }
+      }
+    },
+    "methodBranch": {
+      "description": "a method branch {name, pre, subtasks}",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "$ref": "#/$defs/label" },
+        "pre": { "$ref": "#/$defs/queryOrCondList" },
+        "subtasks": { "$ref": "#/$defs/subtasks" }
+      }
+    },
+    "axiom": {
+      "description": "an axiom {head, branches}",
+      "type": "object",
+      "required": ["head", "branches"],
+      "additionalProperties": false,
+      "properties": {
+        "head": { "$ref": "#/$defs/compoundHead" },
+        "branches": {
+          "description": "one or more branches",
+          "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/axiomBranch" }
+        }
+      }
+    },
+    "axiomBranch": {
+      "description": "an axiom branch {name, body}",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "$ref": "#/$defs/label" },
+        "body": { "$ref": "#/$defs/queryOrCondList" }
+      }
+    }
+  }
+}

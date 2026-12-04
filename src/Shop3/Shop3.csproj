@@ -10,4 +10,13 @@
     <InternalsVisibleTo Include="Shop3.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- 8.0.5 is the last MIT-licensed release; 9.x binaries ship under the Open Source Maintenance Fee EULA. -->
+    <PackageReference Include="JsonSchema.Net" Version="8.0.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Json/Schemas/*.schema.json" LogicalName="Shop3.Json.Schemas.%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>
