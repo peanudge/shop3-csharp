@@ -16,44 +16,44 @@
   },
   "$defs": {
     "symbolName": {
-      "description": "a name: non-empty, not starting with '?', not ':' alone, not a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots, and without whitespace or ( ) \" ; ' ` , | # \\",
+      "description": "a name: non-empty, not starting with '?', not ':' alone, not a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots, and without ':' after the first character, whitespace or ( ) \" ; ' ` , | # \\",
       "type": "string",
-      "pattern": "^(?!(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)(?![\\s\\S]))(?!\\?)(?!:$)[^\\s()\";'`,|#\\\\]+(?![\\s\\S])"
+      "pattern": "^(?!(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)(?![\\s\\S]))(?!\\?):?[^\\s()\";'`,|#\\\\:]+(?![\\s\\S])"
     },
     "predicateName": {
-      "description": "a predicate name: non-empty, not starting with '?', not ':' alone, not a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots, and without whitespace or ( ) \" ; ' ` , | # \\",
+      "description": "a predicate name: non-empty, not starting with '?', not ':' alone, not a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots, and without ':' after the first character, whitespace or ( ) \" ; ' ` , | # \\",
       "type": "string",
-      "pattern": "^(?!(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)(?![\\s\\S]))(?!\\?)(?!:$)[^\\s()\";'`,|#\\\\]+(?![\\s\\S])"
+      "pattern": "^(?!(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)(?![\\s\\S]))(?!\\?):?[^\\s()\";'`,|#\\\\:]+(?![\\s\\S])"
     },
     "functionName": {
-      "description": "a function name: non-empty, not starting with '?' or ':', not a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots, and without whitespace or ( ) \" ; ' ` , | # \\",
+      "description": "a function name: non-empty, not starting with '?' or ':', not a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots, and without ':' after the first character, whitespace or ( ) \" ; ' ` , | # \\",
       "type": "string",
-      "pattern": "^(?!(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)(?![\\s\\S]))(?![?:])[^\\s()\";'`,|#\\\\]+(?![\\s\\S])"
+      "pattern": "^(?!(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)(?![\\s\\S]))(?![?:])[^\\s()\";'`,|#\\\\:]+(?![\\s\\S])"
     },
     "operatorName": {
-      "description": "an operator name: '!' followed by a name without whitespace or ( ) \" ; ' ` , | # \\",
+      "description": "an operator name: '!' followed by a name without ':', whitespace or ( ) \" ; ' ` , | # \\",
       "type": "string",
-      "pattern": "^![^\\s()\";'`,|#\\\\]+(?![\\s\\S])"
+      "pattern": "^![^\\s()\";'`,|#\\\\:]+(?![\\s\\S])"
     },
     "compoundName": {
-      "description": "a method task or axiom name: non-empty, not starting with '!', '?' or ':', not a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots, and without whitespace or ( ) \" ; ' ` , | # \\",
+      "description": "a method task or axiom name: non-empty, not starting with '!', '?' or ':', not a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots, and without ':' after the first character, whitespace or ( ) \" ; ' ` , | # \\",
       "type": "string",
-      "pattern": "^(?!(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)(?![\\s\\S]))(?![!?:])[^\\s()\";'`,|#\\\\]+(?![\\s\\S])"
+      "pattern": "^(?!(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)(?![\\s\\S]))(?![!?:])[^\\s()\";'`,|#\\\\:]+(?![\\s\\S])"
     },
     "taskName": {
-      "description": "a task name ('!' prefix for an operator): non-empty, not starting with '?' or ':', not a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots, and without whitespace or ( ) \" ; ' ` , | # \\",
+      "description": "a task name ('!' prefix for an operator): non-empty, not starting with '?' or ':', not a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots, and without ':' after the first character, whitespace or ( ) \" ; ' ` , | # \\",
       "type": "string",
-      "pattern": "^(?!(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)(?![\\s\\S]))(?![?:])[^\\s()\";'`,|#\\\\]+(?![\\s\\S])"
+      "pattern": "^(?!(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)(?![\\s\\S]))(?![?:])[^\\s()\";'`,|#\\\\:]+(?![\\s\\S])"
     },
     "label": {
-      "description": "a method id or branch name: a plain symbol (not starting with '?' or ':', not nil, not a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots) without whitespace or ( ) \" ; ' ` , | # \\",
+      "description": "a method id or branch name: a plain symbol (not starting with '?' or ':', not nil, not a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots) without ':' after the first character, whitespace or ( ) \" ; ' ` , | # \\",
       "type": "string",
-      "pattern": "^(?!(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)(?![\\s\\S]))(?![?:])(?![nN][iI][lL]$)[^\\s()\";'`,|#\\\\]+(?![\\s\\S])"
+      "pattern": "^(?!(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)(?![\\s\\S]))(?![?:])(?![nN][iI][lL]$)[^\\s()\";'`,|#\\\\:]+(?![\\s\\S])"
     },
     "optionKey": {
-      "description": "a domain option key: a keyword such as \":unique-method-names\"",
+      "description": "a domain option key: a keyword such as \":unique-method-names\" (no further ':')",
       "type": "string",
-      "pattern": "^:[^\\s()\";'`,|#\\\\]+(?![\\s\\S])"
+      "pattern": "^:[^\\s()\";'`,|#\\\\:]+(?![\\s\\S])"
     },
     "lispText": {
       "description": "SHOP3 text for the escape hatch",
@@ -63,13 +63,13 @@
     "markerNames": {
       "allOf": [
         { "not": {
-            "description": "a variable name must be non-empty, must not start with '?' (it is added), and must not contain whitespace or ( ) \" ; ' ` , | # \\",
+            "description": "a variable name must be non-empty, must not start with '?' (it is added), and must not contain ':', whitespace or ( ) \" ; ' ` , | # \\",
             "required": ["var"],
-            "properties": { "var": { "type": "string", "pattern": "^$|^\\?|[\\s()\";'`,|#\\\\]" } } } },
+            "properties": { "var": { "type": "string", "pattern": "^$|^\\?|[\\s()\";'`,|#\\\\:]" } } } },
         { "not": {
-            "description": "a constant name must be non-empty, must not be a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots, must not start with '?', must not be ':' alone, and must not contain whitespace or ( ) \" ; ' ` , | # \\",
+            "description": "a constant name must be non-empty, must not be a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots, must not start with '?', may contain ':' only as the first character (a keyword), and must not contain whitespace or ( ) \" ; ' ` , | # \\",
             "required": ["const"],
-            "properties": { "const": { "type": "string", "pattern": "^$|^(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)$|^\\?|^:$|[\\s()\";'`,|#\\\\]" } } } }
+            "properties": { "const": { "type": "string", "pattern": "^$|^(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)$|^\\?|^:$|^[\\s\\S]+:|[\\s()\";'`,|#\\\\]" } } } }
       ]
     },
     "callShape": {

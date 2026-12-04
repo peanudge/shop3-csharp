@@ -170,6 +170,42 @@ public class SchemaTests
     [Fact] public void Schema_RejectsBadCharInConst() =>
         AssertRejectedAt(Op("""["!move", {"const": "a b"}]"""), "operators[0].task[1]");
 
+    // A ':' inside a name reads as a package prefix in Lisp text (zone:r1 is symbol R1 of package ZONE), so the JSON
+    // and ToLisp readings would differ: only a leading ':' (a keyword, where allowed) is accepted.
+    [Fact] public void Schema_RejectsColonInsideVar() =>
+        AssertRejectedAt(Op("""["!move", {"var": "r:id"}]"""), "operators[0].task[1]");
+
+    [Fact] public void Schema_RejectsLeadingColonInVar() =>
+        AssertRejectedAt(Op("""["!move", {"var": ":r"}]"""), "operators[0].task[1]");
+
+    [Fact] public void Schema_RejectsColonInsideConst() =>
+        AssertRejectedAt(Op("""["!move", {"const": "zone:r1"}]"""), "operators[0].task[1]");
+
+    [Fact] public void Schema_RejectsColonInsidePredicate() =>
+        AssertRejectedAt(Op("""["!move"]""", """, "add": [["zone:at", 1]]"""), "operators[0].add[0][0]");
+
+    [Theory]
+    [InlineData("""{"domain": "a:b"}""", "domain")]
+    [InlineData("""{"domain": "d", "functions": ["my:f"]}""", "functions[0]")]
+    [InlineData("""{"domain": "d", "operators": [{"task": ["!a:b"]}]}""", "operators[0].task[0]")]
+    [InlineData("""{"domain": "d", "options": {":a:b": 1}}""", "options")]
+    [InlineData("""{"domain": "d", "methods": [{"id": "m:1", "task": ["m"], "branches": [{}]}]}""", "methods[0].id")]
+    [InlineData("""{"domain": "d", "methods": [{"task": ["m:x"], "branches": [{"name": "b"}]}]}""", "methods[0].task[0]")]
+    [InlineData("""{"domain": "d", "methods": [{"task": ["m"], "branches": [{"name": "b:1"}]}]}""", "methods[0].branches[0].name")]
+    public void Schema_RejectsColonInsideNames(string json, string path) => AssertRejectedUnder(json, path);
+
+    [Fact] public void Schema_AcceptsLeadingColonKeywords() =>
+        AssertValid("""{"domain": "d", "options": {":unique-method-names": {"const": "t"}}, "operators": [{"task": ["!a", {"const": ":k"}]}]}""");
+
+    [Fact] public void Schema_Problem_RejectsColonInsideFact() =>
+        AssertRejectedAt("""{"problem": "p", "facts": [["robot", "zone:r1"]]}""", "facts[0][1]");
+
+    [Fact] public void Schema_Problem_RejectsColonInsideConstAndTask() =>
+        AssertRejectedUnder("""{"problem": "p", "facts": [["robot", {"const": "zone:r1"}]], "tasks": [["a:b"]]}""", "facts[0][1]");
+
+    [Fact] public void Schema_Problem_AcceptsKeywordConstant() =>
+        AssertValid("""{"problem": "p", "facts": [["mode", ":fast"], ["mode", {"const": ":slow"}]]}""");
+
     [Fact] public void Schema_RejectsTwoKeysInValueObject() =>
         AssertRejectedAt(Op("""["!move", {"var": "a", "const": "b"}]"""), "operators[0].task[1]");
 

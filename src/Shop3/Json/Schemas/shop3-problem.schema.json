@@ -14,14 +14,14 @@
   },
   "$defs": {
     "symbolName": {
-      "description": "a name: non-empty, not starting with '?', not ':' alone, not a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots, and without whitespace or ( ) \" ; ' ` , | # \\",
+      "description": "a name: non-empty, not starting with '?', not ':' alone, not a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots, and without ':' after the first character, whitespace or ( ) \" ; ' ` , | # \\",
       "type": "string",
-      "pattern": "^(?!(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)(?![\\s\\S]))(?!\\?)(?!:$)[^\\s()\";'`,|#\\\\]+(?![\\s\\S])"
+      "pattern": "^(?!(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)(?![\\s\\S]))(?!\\?):?[^\\s()\";'`,|#\\\\:]+(?![\\s\\S])"
     },
     "taskName": {
-      "description": "a task name ('!' prefix for an operator): non-empty, not starting with '?' or ':', not a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots, and without whitespace or ( ) \" ; ' ` , | # \\",
+      "description": "a task name ('!' prefix for an operator): non-empty, not starting with '?' or ':', not a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots, and without ':' after the first character, whitespace or ( ) \" ; ' ` , | # \\",
       "type": "string",
-      "pattern": "^(?!(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)(?![\\s\\S]))(?![?:])[^\\s()\";'`,|#\\\\]+(?![\\s\\S])"
+      "pattern": "^(?!(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)(?![\\s\\S]))(?![?:])[^\\s()\";'`,|#\\\\:]+(?![\\s\\S])"
     },
     "problemTerm": {
       "description": "a problem value: a constant name (bare string or {\"const\": name}), {\"str\": text}, a number or an array of values (no variables, no calls, no true/false/null)",
@@ -48,9 +48,9 @@
         "str": { "type": "string" }
       },
       "not": {
-        "description": "a constant name must be non-empty, must not be a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots, must not start with '?', must not be ':' alone, and must not contain whitespace or ( ) \" ; ' ` , | # \\",
+        "description": "a constant name must be non-empty, must not be a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots, must not start with '?', may contain ':' only as the first character (a keyword), and must not contain whitespace or ( ) \" ; ' ` , | # \\",
         "required": ["const"],
-        "properties": { "const": { "type": "string", "pattern": "^$|^(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)$|^\\?|^:$|[\\s()\";'`,|#\\\\]" } }
+        "properties": { "const": { "type": "string", "pattern": "^$|^(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)$|^\\?|^:$|^[\\s\\S]+:|[\\s()\";'`,|#\\\\]" } }
       }
     },
     "atom": {
