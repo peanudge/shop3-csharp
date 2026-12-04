@@ -325,4 +325,46 @@ public class SchemaTests
             Assert.Contains("\"$schema\": \"https://json-schema.org/draft/2020-12/schema\"", schema);
         }
     }
+
+    // ---- names the Lisp reader would read as numbers (ToLisp would print a number, not the symbol) ----
+
+    public static TheoryData<string> NumberLikeNames => ["123", "-2", "+7", "2.", "1.5", ".5", "1e3", "1.5D0", "1/2", ".", "..."];
+
+    [Theory, MemberData(nameof(NumberLikeNames))]
+    public void Schema_RejectsNumberLikeConst(string name) =>
+        AssertRejectedAt(Op($$"""["!move", {"const": "{{name}}"}]"""), "operators[0].task[1]");
+
+    [Theory, MemberData(nameof(NumberLikeNames))]
+    public void Schema_RejectsNumberLikePredicate(string name) =>
+        AssertRejectedAt(Op("""["!move"]""", $$""", "add": [["{{name}}"]]"""), "operators[0].add[0][0]");
+
+    [Theory, MemberData(nameof(NumberLikeNames))]
+    public void Schema_RejectsNumberLikeProblemConstant(string name)
+    {
+        AssertRejectedAt($$"""{"problem": "p", "facts": [["at", "{{name}}"]]}""", "facts[0][1]");
+        AssertRejectedAt($$"""{"problem": "p", "facts": [["at", {"const": "{{name}}"}]]}""", "facts[0][1]");
+    }
+
+    [Theory, MemberData(nameof(NumberLikeNames))]
+    public void Schema_RejectsNumberLikeTaskAndDomainNames(string name)
+    {
+        AssertRejectedAt($$"""{"domain": "{{name}}"}""", "domain");
+        AssertRejectedAt($$"""{"problem": "p", "tasks": [["{{name}}"]]}""", "tasks[0][0]");
+        AssertRejectedAt($$"""{"domain": "d", "methods": [{"task": ["{{name}}"], "branches": [{}]}]}""", "methods[0].task[0]");
+        AssertRejectedAt($$"""{"domain": "d", "methods": [{"id": "{{name}}", "task": ["m"], "branches": [{}]}]}""", "methods[0].id");
+    }
+
+    [Theory]
+    [InlineData("1+")]
+    [InlineData("-")]
+    [InlineData("+")]
+    [InlineData("1a")]
+    [InlineData("a.b")]
+    [InlineData("1-2")]
+    [InlineData("e5")]
+    public void Schema_AcceptsSymbolNamesThatAreNotNumbers(string name)
+    {
+        AssertValid(Op($$"""["!move", {"const": "{{name}}"}]""", $$""", "add": [["{{name}}"]]"""));
+        AssertValid($$"""{"problem": "p", "facts": [["at", "{{name}}"]]}""");
+    }
 }

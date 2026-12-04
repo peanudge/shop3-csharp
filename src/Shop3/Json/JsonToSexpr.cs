@@ -26,7 +26,7 @@ internal static class JsonToSexpr
         QuoteS = Symbol.Intern("QUOTE"), FunctionS = Symbol.Intern("FUNCTION"), GreaterS = Symbol.Intern(">"),
         FirstK = Symbol.Keyword("FIRST"), SortByK = Symbol.Keyword("SORT-BY"), RandomK = Symbol.Keyword("RANDOM"),
         ExternalK = Symbol.Keyword("EXTERNAL"), OrderedK = Symbol.Keyword("ORDERED"), UnorderedK = Symbol.Keyword("UNORDERED"),
-        ImmediateK = Symbol.Keyword("IMMEDIATE"), ProtectionK = Symbol.Keyword("PROTECTION");
+        ImmediateK = Symbol.Keyword("IMMEDIATE"), ProtectionK = Symbol.Keyword("PROTECTION"), DomainK = Symbol.Keyword("DOMAIN");
 
     static readonly float DefaultCost = 1.0f;
 
@@ -40,7 +40,7 @@ internal static class JsonToSexpr
         if (o["options"] is JsonObject options)
             foreach (var (key, value) in options)
             {
-                header.Add(Dsl.ToSymbol(key, "option"));
+                header.Add(Symbolize(key, () => JsonDoc.Child(PathOf(options), key)));
                 header.Add(Term(value!));
             }
 
@@ -51,15 +51,21 @@ internal static class JsonToSexpr
         return Lisp.List(DefdomainS, Lisp.List([.. header]), Lisp.List([.. items]));
     }
 
-    /// <summary><c>(DEFPROBLEM name [domain] (facts...) tasks)</c>; the domain is left out when absent (§4.8).</summary>
+    /// <summary>
+    /// <c>(DEFPROBLEM name [domain] (facts...) tasks)</c>; the domain is left out when absent (§4.8). With a domain and
+    /// no tasks the form is <c>(DEFPROBLEM (name :domain d) (facts...) NIL)</c>: <c>defproblem</c> reads a NIL fourth
+    /// argument as absent, so <c>(defproblem p d facts nil)</c> would misplace the domain.
+    /// </summary>
     public static object Problem(JsonNode doc)
     {
         var o = doc.AsObject();
-        var parts = new List<object> { DefproblemS, Name(o["problem"]!) };
-        if (o["domain"] is { } domain) parts.Add(Name(domain));
-        parts.Add(Lisp.List([.. Items(o["facts"]).Select(Atom)]));
-        parts.Add(o["tasks"] is { } tasks ? Net(tasks) : Symbol.Nil);
-        return Lisp.List([.. parts]);
+        var name = Name(o["problem"]!);
+        var facts = Lisp.List([.. Items(o["facts"]).Select(Atom)]);
+        var tasks = o["tasks"] is { } t ? Net(t) : Symbol.Nil;
+        if (o["domain"] is not { } domain) return Lisp.List(DefproblemS, name, facts, tasks);
+        return Lisp.IsNil(tasks)
+            ? Lisp.List(DefproblemS, Lisp.List(name, DomainK, Name(domain)), facts, tasks)
+            : Lisp.List(DefproblemS, name, Name(domain), facts, tasks);
     }
 
     static object Operator(JsonObject op) => Lisp.List(
@@ -68,7 +74,7 @@ internal static class JsonToSexpr
         op["pre"] is { } pre ? CondList(pre) : Symbol.Nil,
         op["delete"] is { } del ? Effects(del) : Symbol.Nil,
         op["add"] is { } add ? Effects(add) : Symbol.Nil,
-        op["cost"] is { } cost ? Expr(cost) : DefaultCost);
+        op["cost"] is { } cost ? Expr(cost) : DefaultCost);  // evaluated: task-reductions.lisp:155-157
 
     static object Method(JsonObject m)
     {
@@ -210,10 +216,10 @@ internal static class JsonToSexpr
             case "bagOf": return Collect(BagofS, value.AsObject());
             case "assign": return Lisp.List(AssignS, Term(value["var"]!), Expr(value["value"]!));
             case "assignEach": return Lisp.List(AssignStarS, Term(value["var"]!), Expr(value["value"]!));
-            case "eval": return Lisp.List(EvalS, Argument(value));
+            case "eval": return Lisp.List(EvalS, Expr(value));
             case "enforce":
                 // ENFORCE applies ERROR to its arguments unevaluated, so they are written as they are.
-                return new Cons(EnforceS, new Cons(Cond(value["cond"]!), Lisp.List([.. value["error"]!.AsArray().Select(x => Expr(x!))])));
+                return new Cons(EnforceS, new Cons(Cond(value["cond"]!), Lisp.List([.. value["error"]!.AsArray().Select(x => Datum(x!))])));
             case "lisp": return ReadLisp(value);
             default: throw Unexpected(n, "a condition");
         }
@@ -251,8 +257,21 @@ internal static class JsonToSexpr
 
     // ---- §4.5 expressions ----
 
-    /// <summary>An expression (cost, assign value, sortBy key): a value as written, <c>(fn args...)</c> for a call, or the lisp text.</summary>
+    /// <summary>
+    /// An expression in a position SHOP3 evaluates — operator cost (task-reductions.lisp:155-157), <c>assign</c>
+    /// (theorem-prover.lisp:591), <c>assign*</c> (:560), <c>eval</c> (:542), the <c>:sort-by</c> key (:181) — and a
+    /// function argument (§4.5): constants, variables and lists are data, i.e. quoted (<c>'?r</c>); numbers,
+    /// strings and keywords are written as they are; a call is <c>(fn args...)</c> and lisp text is read as is.
+    /// </summary>
     public static object Expr(JsonNode n)
+    {
+        var x = Datum(n);
+        if (n is JsonObject o && (o.ContainsKey("call") || o.ContainsKey("lisp"))) return x;
+        return x is Cons or Symbol { IsKeyword: false } ? Lisp.List(QuoteS, x) : x;
+    }
+
+    /// <summary>An expression written as it is (no quoting): <c>enforce</c> error arguments, which SHOP3 does not evaluate.</summary>
+    static object Datum(JsonNode n)
     {
         if (n is JsonObject o)
         {
@@ -262,20 +281,9 @@ internal static class JsonToSexpr
         return Term(n);
     }
 
-    /// <summary><c>(fn args...)</c> with the arguments under the §4.5 data rule.</summary>
+    /// <summary><c>(fn args...)</c> with the arguments under the §4.5 data rule (<see cref="Expr"/>).</summary>
     static object Application(JsonNode fn, JsonNode? args) =>
-        new Cons(Name(fn), Lisp.List([.. Items(args).Select(Argument)]));
-
-    /// <summary>
-    /// A function argument (§4.5): constants, variables and lists are passed as data, i.e. quoted (<c>'?r</c>);
-    /// numbers, strings and keywords as they are; calls and lisp text are evaluated.
-    /// </summary>
-    static object Argument(JsonNode n)
-    {
-        var x = Expr(n);
-        if (n is JsonObject o && (o.ContainsKey("call") || o.ContainsKey("lisp"))) return x;
-        return x is Cons or Symbol { IsKeyword: false } ? Lisp.List(QuoteS, x) : x;
-    }
+        new Cons(Name(fn), Lisp.List([.. Items(args).Select(Expr)]));
 
     // ---- §4.6 task networks ----
 
@@ -309,7 +317,14 @@ internal static class JsonToSexpr
 
     // ---- helpers ----
 
-    static Symbol Name(JsonNode n) => Dsl.ToSymbol(n.GetValue<string>(), "name");
+    static Symbol Name(JsonNode n) => Symbolize(n.GetValue<string>(), () => PathOf(n));
+
+    /// <summary><see cref="Dsl.ToSymbol"/>, with its rejection reported as a <see cref="JsonFormatException"/> at the path.</summary>
+    static Symbol Symbolize(string text, Func<string> path)
+    {
+        try { return Dsl.ToSymbol(text, "name"); }
+        catch (ArgumentException e) { throw new JsonFormatException([new(path(), e.Message)]); }
+    }
 
     static IEnumerable<JsonNode> Items(JsonNode? n) => n is JsonArray a ? a.Select(x => x!) : [];
 

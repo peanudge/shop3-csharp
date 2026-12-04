@@ -94,9 +94,23 @@ public class ConversionTests
         {"assign": {"var": {"var": "v"}, "value": {"call": "+", "args": [{"var": "a"}, 1]}}}
         """)));
 
-    [Fact] public void Cond_Assign_Value_IsUnquoted() => Same("(assign ?v 2)", JsonToSexpr.Cond(J("""
-        {"assign": {"var": {"var": "v"}, "value": 2}}
+    // assign evaluates its value (theorem-prover.lisp:591), so a value is data: quoted unless a number/string/keyword.
+    [Fact] public void Cond_Assign_ConstValue_IsQuoted() => Same("(assign ?v 'hall)", JsonToSexpr.Cond(J("""
+        {"assign": {"var": {"var": "v"}, "value": {"const": "hall"}}}
         """)));
+
+    [Fact] public void Cond_Assign_VarAndListValues_AreQuoted()
+    {
+        Same("(assign ?v '?w)", JsonToSexpr.Cond(J("""{"assign": {"var": {"var": "v"}, "value": {"var": "w"}}}""")));
+        Same("(assign* ?v '(a b))", JsonToSexpr.Cond(J("""{"assignEach": {"var": {"var": "v"}, "value": [{"const": "a"}, {"const": "b"}]}}""")));
+    }
+
+    [Fact] public void Cond_Assign_NumberStringKeyword_AsIs()
+    {
+        Same("(assign ?v 2)", JsonToSexpr.Cond(J("""{"assign": {"var": {"var": "v"}, "value": 2}}""")));
+        Same("(assign ?v \"s\")", JsonToSexpr.Cond(J("""{"assign": {"var": {"var": "v"}, "value": {"str": "s"}}}""")));
+        Same("(assign ?v :k)", JsonToSexpr.Cond(J("""{"assign": {"var": {"var": "v"}, "value": {"const": ":k"}}}""")));
+    }
 
     [Fact] public void Cond_AssignEach() => Same("(assign* ?v (list 1 2))", JsonToSexpr.Cond(J("""
         {"assignEach": {"var": {"var": "v"}, "value": {"call": "list", "args": [1, 2]}}}
@@ -142,9 +156,9 @@ public class ConversionTests
     [Fact] public void CondList_Plain() => Same("((a) (not (b)))", JsonToSexpr.CondList(J("""[["a"], {"not": ["b"]}]""")));
     [Fact] public void CondList_Empty_IsNil() => Assert.Same(Symbol.Nil, JsonToSexpr.CondList(J("[]")));
     [Fact] public void Pre_First() => Same("(:first (p ?x) (q ?x))", JsonToSexpr.CondList(J("""{"first": [["p", {"var": "x"}], ["q", {"var": "x"}]]}""")));
-    [Fact] public void Pre_SortBy_Asc() => Same("(:sort-by ?d ((p ?d)))", JsonToSexpr.CondList(J("""{"sortBy": {"key": {"var": "d"}, "cond": [["p", {"var": "d"}]]}}""")));
-    [Fact] public void Pre_SortBy_AscExplicit() => Same("(:sort-by ?d ((p ?d)))", JsonToSexpr.CondList(J("""{"sortBy": {"key": {"var": "d"}, "order": "asc", "cond": [["p", {"var": "d"}]]}}""")));
-    [Fact] public void Pre_SortBy_Desc() => Same("(:sort-by ?d #'> ((p ?d)))", JsonToSexpr.CondList(J("""{"sortBy": {"key": {"var": "d"}, "order": "desc", "cond": [["p", {"var": "d"}]]}}""")));
+    [Fact] public void Pre_SortBy_Asc() => Same("(:sort-by '?d ((p ?d)))", JsonToSexpr.CondList(J("""{"sortBy": {"key": {"var": "d"}, "cond": [["p", {"var": "d"}]]}}""")));
+    [Fact] public void Pre_SortBy_AscExplicit() => Same("(:sort-by '?d ((p ?d)))", JsonToSexpr.CondList(J("""{"sortBy": {"key": {"var": "d"}, "order": "asc", "cond": [["p", {"var": "d"}]]}}""")));
+    [Fact] public void Pre_SortBy_Desc() => Same("(:sort-by '?d #'> ((p ?d)))", JsonToSexpr.CondList(J("""{"sortBy": {"key": {"var": "d"}, "order": "desc", "cond": [["p", {"var": "d"}]]}}""")));
     [Fact] public void Pre_SortBy_Comparator() => Same("(:sort-by (dist '?d) #'closer ((p ?d)))", JsonToSexpr.CondList(J("""
         {"sortBy": {"key": {"call": "dist", "args": [{"var": "d"}]}, "comparator": "closer", "cond": [["p", {"var": "d"}]]}}
         """)));
@@ -166,7 +180,25 @@ public class ConversionTests
     // ---- §4.5 expressions ----
 
     [Fact] public void Expr_Call() => Same("(+ '?a 1)", JsonToSexpr.Expr(J("""{"call": "+", "args": [{"var": "a"}, 1]}""")));
-    [Fact] public void Expr_Value_IsUnquoted() => Same("?a", JsonToSexpr.Expr(J("""{"var": "a"}""")));
+    // The :sort-by key is evaluated per answer (theorem-prover.lisp:181), the cost per operator application
+    // (task-reductions.lisp:155-157): a top-level value is data like a call argument.
+    [Fact] public void Expr_Value_IsQuoted()
+    {
+        Same("'?a", JsonToSexpr.Expr(J("""{"var": "a"}""")));
+        Same("'hall", JsonToSexpr.Expr(J("""{"const": "hall"}""")));
+        Same("'(1 ?a)", JsonToSexpr.Expr(J("""[1, {"var": "a"}]""")));
+    }
+
+    [Fact] public void Expr_NumberStringKeyword_AsIs()
+    {
+        Assert.Equal(2.5f, JsonToSexpr.Expr(J("2.5")));
+        Assert.Equal("s", JsonToSexpr.Expr(J("""{"str": "s"}""")));
+        Same(":k", JsonToSexpr.Expr(J("""{"const": ":k"}""")));
+    }
+
+    [Fact] public void Operator_CostVar_IsQuoted() => Same("(defdomain (d) ((:operator (!a ?c) nil nil nil '?c)))", JsonToSexpr.Domain(J("""
+        {"domain": "d", "operators": [{"task": ["!a", {"var": "c"}], "cost": {"var": "c"}}]}
+        """)));
     [Fact] public void Expr_Lisp() => Same("(if ?a 1 2)", JsonToSexpr.Expr(J("""{"lisp": "(if ?a 1 2)"}""")));
     [Fact] public void Expr_Lisp_DoubleFloat() => Assert.Equal(1.5d, Assert.IsType<double>(JsonToSexpr.Expr(J("""{"lisp": "1.5d0"}"""))));
 
@@ -291,6 +323,35 @@ public class ConversionTests
     [Fact] public void Problem_SingleUnordered_IsWholeNet() => Same("(defproblem p d nil (:unordered (a) (b)))", JsonToSexpr.Problem(J("""
         {"problem": "p", "domain": "d", "tasks": [{"unordered": [["a"], ["b"]]}]}
         """)));
+
+    [Fact] public void Problem_DomainWithoutTasks_UsesDomainOption()
+    {
+        var form = JsonToSexpr.Problem(J("""{"problem": "p", "domain": "d", "facts": [["a"]]}"""));
+        Same("(defproblem (p :domain d) ((a)) nil)", form);
+        var problem = Shop3.Parsing.ProblemParser.Parse(form);
+        Assert.Equal("D", problem.DomainName);
+        Assert.Equal("P", problem.Name);
+        Assert.True(Lisp.Equal(Shop3.Parsing.TaskNet.Normalize(Symbol.Nil), problem.Tasks), SExprPrinter.Prin1(problem.Tasks)); // empty net
+        Assert.Single(problem.State);
+    }
+
+    [Fact] public void Problem_DomainWithEmptyTasks_UsesDomainOption() =>
+        Same("(defproblem (p :domain d) nil nil)", JsonToSexpr.Problem(J("""{"problem": "p", "domain": "d", "tasks": []}""")));
+
+    // ---- names the reader would reject (unvalidated input) ----
+
+    [Fact] public void Name_Rejected_ThrowsWithPath()
+    {
+        var e = Assert.Throws<JsonFormatException>(() =>
+            JsonToSexpr.Domain(J("""{"domain": "d", "operators": [{"task": ["!a", {"const": "?x"}]}]}""")));
+        Assert.Equal("operators[0].task[1].const", Assert.Single(e.Errors).Path);
+    }
+
+    [Fact] public void OptionKey_Rejected_ThrowsWithPath()
+    {
+        var e = Assert.Throws<JsonFormatException>(() => JsonToSexpr.Domain(J("""{"domain": "d", "options": {"a b": 1}}""")));
+        Assert.Equal("options.a b", Assert.Single(e.Errors).Path);
+    }
 
     // ---- ToLisp ----
 
