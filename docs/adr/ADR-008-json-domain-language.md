@@ -48,13 +48,20 @@
 ## Code references
 
 - `docs/superpowers/specs/2026-12-04-json-front-end-design.md` — 형식, 검증 단계, API의 세부
-- `src/Shop3/Building/DomainBuilder.cs` — S-expression을 조립해 `DomainParser`로 보내는 방식. JSON 변환기가 따라 할 예시
-- `src/Shop3/Json/` (예정) — `ShopJson`, 스키마(`Schemas/*.schema.json`), 교차 검사
+- `src/Shop3/Building/DomainBuilder.cs` — S-expression을 조립해 `DomainParser`로 보내는 방식. JSON 변환기가 따라 한 예시
+- `src/Shop3/Json/ShopJson.cs`, `ShopJson.Read.cs`, `ShopJson.ToLisp.cs` — 공개 API(`ReadDomain`, `ReadProblem`, `Validate`, `ToLisp`, 스키마 텍스트)
+- `src/Shop3/Json/JsonToSexpr.cs` — JSON → S-expression 변환(인자 데이터 전달 규칙 포함)
+- `src/Shop3/Json/CrossCheck.cs` — 스키마로 표현할 수 없는 규칙(작업 정의, 함수 선언, 경고)
+- `src/Shop3/Json/SchemaValidator.cs`, `src/Shop3/Json/Schemas/*.schema.json` — 형식 규칙을 정의하고 검사하는 곳
+- `src/Shop3.Cli/Program.cs` — CLI `plan`(`.json` 입력), `to-lisp`, `validate`
+- `tests/fixtures/json/` — 기존 `.lisp` 도메인을 JSON으로 다시 쓴 동등성 코퍼스
+- `scripts/json/oracle-check.sh` — 코퍼스를 `.lisp`로 바꿔 원본 SHOP3와 비교
+- `docs/json-format.md` — 사용자용 대응표(Lisp ↔ JSON)
 
 ## Consequences
 
 - 생성 쪽은 Lisp 문법을 몰라도 도메인을 만들 수 있다. 보내기 전에 스키마로 스스로 검증할 수 있다.
 - 사람이 JSON 도메인을 읽고 리뷰하기 쉬워진다. 대신 `.lisp`보다 길다.
 - 원본 SHOP3 문서와 예제는 Lisp 문법으로 되어 있다. 그래서 JSON과 Lisp 표기의 대응표(`docs/json-format.md`)를 함께 관리해야 한다.
-- 라이브러리에 외부 의존성 `JsonSchema.Net`이 하나 생긴다.
+- 라이브러리에 외부 의존성 `JsonSchema.Net`이 하나 생긴다. 버전은 **8.0.5로 고정**한다. 8.x의 마지막 MIT 릴리스이고, 9.x부터는 유료 라이선스(fee-based licence)로 바뀌었다. 올리기 전에 라이선스를 확인한다.
 - JSON 언어는 이 프로젝트 고유의 형식이다. 형식을 바꿀 때는 스키마, 변환기, 대응표, 테스트를 함께 바꾼다. 하위 호환이 깨지는 변경은 새 ADR로 남긴다.

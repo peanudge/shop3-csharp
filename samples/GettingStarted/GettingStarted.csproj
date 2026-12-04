@@ -9,4 +9,9 @@
     <ProjectReference Include="..\..\src\Shop3\Shop3.csproj" />
   </ItemGroup>
 
+  <!-- Run 4 in Program.cs reads these JSON documents next to the executable. -->
+  <ItemGroup>
+    <None Include="delivery.domain.json;morning-mail.problem.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

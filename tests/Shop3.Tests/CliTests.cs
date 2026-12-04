@@ -121,6 +121,18 @@ public class CliTests
         Assert.Equal($"{f}: ok\n{Json("delivery.morning-mail.problem.json")}: ok\n", o);
     }
 
+    [Fact] public void Validate_DomainDeclaringFunctions_DoesNotCrash()
+    {
+        var f = Temp("""{"domain":"fd","functions":["door-open"],"operators":[{"task":["!x",{"var":"a"}],"pre":[{"call":"door-open","args":[{"var":"a"}]}]}]}""", "fd");
+        try
+        {
+            var (code, o, _) = Run("validate", f);
+            Assert.Equal(0, code);
+            Assert.Equal($"{f}: ok\n", o);
+        }
+        finally { File.Delete(f); }
+    }
+
     [Fact] public void Usage_DescribesAllCommands()
     {
         var (_, o, _) = Run("--help");

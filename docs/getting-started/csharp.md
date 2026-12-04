@@ -4,7 +4,7 @@ C# 이식판(`src/Shop3`)으로 도메인을 정의하고 계획을 만들어 �
 여기 나오는 출력은 모두 실제로 실행해서 확인했고, 원본 Lisp SHOP3의 결과와 같다.
 
 - 바로 실행해 보기: [1. 예제 실행](#1-예제-실행)
-- 도메인 정의 방법 두 가지: [3. 텍스트 파일로](#3-방법-a--텍스트-파일lisp로-정의) / [4. C# 코드로](#4-방법-b--c-빌더로-정의)
+- 도메인 정의 방법: [3. 텍스트 파일로](#3-방법-a--텍스트-파일lisp로-정의) / [4. C# 코드로](#4-방법-b--c-빌더로-정의) / [JSON으로](#json으로-정의하기)
 - 내 코드를 조건·비용에 쓰기: [7. C# 코드 끼워 넣기](#7-c-코드-끼워-넣기)
 - 직접 바꿔 보기: [8. 연습](#8-연습)
 
@@ -43,12 +43,18 @@ dotnet run --project samples/GettingStarted
 == 3b. cheapest plan
    plan 1: 9 steps, cost 9.00
    ...
+
+== 4. JSON, first plan
+   plan 1: 11 steps, cost 11.00          ← 1번과 같은 계획
+   ...
+   same plan as run 1
 ```
 
 | 파일 | 내용 |
 |---|---|
 | `Program.cs` | 불러오기 → 계획 찾기 → 출력. 이 문서 3~6장의 코드 |
 | `DeliveryDomain.cs` | [`delivery.lisp`](delivery.lisp)를 C# 빌더로 옮긴 것 |
+| `delivery.domain.json`, `morning-mail.problem.json` | 같은 도메인과 문제를 JSON으로 쓴 것. [JSON으로 정의하기](#json으로-정의하기) |
 
 CLI로도 `.lisp` 파일을 바로 풀 수 있다. 출력은 원본 `plan.sh`와 같은 형식이다.
 
@@ -261,6 +267,101 @@ lib.FindPlans("visit-office");   // (!ENTER OFFICE) (!WAIT)
 > **주의: 기호 인자는 `'?r`처럼 따옴표를 붙인다.** `call`은 인자를 Lisp 식으로 계산한다. 그래서 `?r`에 `OFFICE`가 들어가면 `OFFICE`라는 변수를 찾다가
 > `unbound variable: OFFICE` 오류가 난다. 원본 SHOP3도 똑같다(`The variable OFFICE is unbound`). 숫자 인자(`(call < ?n 3)`)는 따옴표가 필요 없다.
 > 빌더의 `Test`/`Fn`은 이 처리를 대신 해 준다.
+
+## JSON으로 정의하기
+
+도메인과 문제를 **프로그램으로 생성**해서 넘기는 경우에는 JSON이 가장 편하다. Lisp 문법 문자열을 조립할 필요가 없고, 플래너를 돌리기 전에 실수를 잡아 준다.
+같은 내용의 JSON과 `.lisp`는 똑같은 계획을 만든다. 모든 구문의 표기는 [JSON 형식 참고](../json-format.md)에 있다.
+
+배달 예제의 JSON은 [`delivery.domain.json`](../../samples/GettingStarted/delivery.domain.json)과 [`morning-mail.problem.json`](../../samples/GettingStarted/morning-mail.problem.json)이다. 일부만 보면 다음과 같다.
+
+```json
+{ "task": ["deliver-all"],
+  "branches": [
+    { "name": "next",
+      "pre": [["destination", {"var": "pkg"}, {"var": "to"}], {"not": ["at", {"var": "pkg"}, {"var": "to"}]}],
+      "subtasks": [["deliver", {"var": "pkg"}, {"var": "to"}], ["deliver-all"]] },
+    { "name": "done", "pre": [], "subtasks": [] }
+  ] }
+```
+
+도메인에서는 변수를 `{"var": "pkg"}`, 상수를 `{"const": "hall"}`로 **반드시 표시**한다. 표시 없는 문자열은 오류다(변수 표시를 빠뜨려 조용히 상수가 되는 실수를 막는다). 문제의 사실과 작업에서는 변수가 없으므로 `["at", "r1", "hall"]`처럼 맨 문자열을 쓴다.
+
+### 불러오기
+
+```csharp
+using Shop3;
+using Shop3.Json;
+
+var lib = new Shop3Library();
+var warnings = new List<JsonDiagnostic>();
+var domain = ShopJson.ReadDomain(File.ReadAllText("delivery.domain.json"), lib.Functions, warnings);
+lib.AddDomain(domain);
+var problem = ShopJson.ReadProblem(File.ReadAllText("morning-mail.problem.json"), domain, warnings);
+foreach (var w in warnings) Console.WriteLine($"{w.Path}: {w.Message}");
+var result = lib.FindPlans(problem);   // 이후는 3~6장과 같다
+```
+
+- `ReadDomain`에는 `lib.Functions`를 넘긴다. 도메인이 `functions`로 선언한 C# 함수가 등록됐는지 읽을 때 확인한다. 함수는 7장처럼 `lib.Functions.Register`로 **먼저 등록**해 둔다.
+- `ReadProblem`에 도메인을 넘기면 `tasks`의 작업 이름과 인자 개수도 검사한다. `domain` 인자를 생략하면 이 검사는 건너뛴다.
+- 경고는 문서를 거부하지 않는다. `warnings`에 담긴 것을 로그로 남기거나 테스트에서 비어 있는지 확인한다.
+
+### 경고
+
+| 경고 | 뜻 |
+|---|---|
+| 변수가 한 번만 나옴 | 변수 이름 오타이거나 상수를 변수로 잘못 표시했을 가능성이 크다. 일부러 안 쓰는 변수는 `_`로 시작하는 이름을 쓴다 |
+| head의 상수 | operator, method, axiom의 head 인자에 변수가 하나도 없다. 문법은 맞지만 생성 실수인 경우가 많다 |
+
+```
+operators[0].pre[0][2]: variable 'from' occurs only once in operator '!move'
+methods[0].task[1]: argument 1 in the head of method 'go' is a constant (it contains no variable)
+```
+
+### 읽기 전에 확인하기: `Validate`
+
+`Validate`는 예외를 던지지 않고 오류와 경고를 모두 돌려준다. 생성 쪽 단위 테스트에 알맞다.
+
+```csharp
+var r = ShopJson.Validate(json, lib.Functions);
+Assert.True(r.IsValid, string.Join("\n", r.Errors.Select(e => $"{e.Path}: {e.Message}")));
+Assert.Empty(r.Warnings);
+```
+
+### 오류는 JSON 경로와 함께
+
+`ReadDomain`/`ReadProblem`은 문서에 오류가 있으면 `JsonFormatException`을 던진다. `Errors`에 **모든** 오류가 들어 있다(첫 오류만이 아니다).
+
+```csharp
+try { ShopJson.ReadDomain(json, lib.Functions); }
+catch (JsonFormatException e)
+{
+    foreach (var d in e.Errors) Console.WriteLine($"{d.Path}: {d.Message}");
+}
+```
+
+```
+methods[0].branches[0].subtasks[0]: task '!move' has 1 argument, but its definitions take 2
+methods[0].branches[0].subtasks[1]: task '!mvoe' is not defined by any operator or method
+```
+
+경로(`methods[0].branches[0].subtasks[1]`)는 JSON 문서 안의 위치다. 정의되지 않은 작업과 인자 개수 불일치는 원본 `.lisp`에서는 "계획이 없다"로만 나타나지만, JSON에서는 오류로 거부한다.
+
+### `.lisp`로 바꾸기와 CLI
+
+JSON을 원본 SHOP3로 돌려 보려면 `.lisp`로 바꾼다.
+
+```csharp
+string lisp = ShopJson.ToLisp(File.ReadAllText("delivery.domain.json"));   // (DEFDOMAIN ...)
+```
+
+```bash
+dotnet run --project src/Shop3.Cli -- to-lisp samples/GettingStarted/delivery.domain.json > /tmp/delivery.lisp
+dotnet run --project src/Shop3.Cli -- validate samples/GettingStarted/delivery.domain.json samples/GettingStarted/morning-mail.problem.json
+dotnet run --project src/Shop3.Cli -- plan samples/GettingStarted/delivery.domain.json samples/GettingStarted/morning-mail.problem.json
+```
+
+`validate`는 문서마다 오류와 경고를 경로와 함께 출력하고, 오류가 있으면 종료 코드 1을 돌려준다. `plan`은 `.json`과 `.lisp`를 섞어 받는다. 자세한 형식은 [JSON 형식 참고](../json-format.md)를 본다.
 
 ## 8. 연습
 

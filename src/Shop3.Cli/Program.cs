@@ -159,7 +159,7 @@ public static class Program
             if (!IsProblem(text) && r.Errors.Count == 0)
             {
                 try { last = ShopJson.ReadDomain(text, null); domains[last.Name] = last; }
-                catch (JsonFormatException) { }
+                catch (Exception ex) when (ex is JsonFormatException or Shop3.Shop3Exception) { }   // e.g. declared C# functions not registered here
             }
             foreach (var e in r.Errors) stdout.WriteLine($"{f}: error: {e.Path}: {e.Message.ReplaceLineEndings(" ")}");
             foreach (var w in r.Warnings) stdout.WriteLine($"{f}: warning: {w.Path}: {w.Message.ReplaceLineEndings(" ")}");
