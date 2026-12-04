@@ -53,4 +53,77 @@ public class CliTests
         Assert.EndsWith(" ((DELIVER-ALL) NIL NIL))))))\n", afterPlan);
         Assert.Single(afterPlan.Trim('\n').Split('\n'));
     }
+
+    static string Json(string name) => TestPaths.Repo("tests/fixtures/json/" + name);
+
+    [Fact] public void Plan_Json_SameOutputAsLisp()
+    {
+        var lisp = Run("plan", TestPaths.Repo("docs/getting-started/delivery.lisp"));
+        var json = Run("plan", Json("delivery.domain.json"), Json("delivery.morning-mail.problem.json"));
+        Assert.Equal(0, json.Code); Assert.Equal("", json.Err);
+        Assert.Equal(lisp.Out, json.Out);
+    }
+
+    [Fact] public void Plan_MixedLispDomainJsonProblem()
+    {
+        var f = Path.Combine(Path.GetTempPath(), $"mixed-{Guid.NewGuid():N}.lisp");
+        File.WriteAllText(f, File.ReadAllText(TestPaths.Repo("docs/getting-started/delivery.lisp")).Split("(defproblem")[0]);
+        try
+        {
+            var lisp = Run("plan", TestPaths.Repo("docs/getting-started/delivery.lisp"));
+            var json = Run("plan", f, Json("delivery.morning-mail.problem.json"));
+            Assert.Equal(0, json.Code); Assert.Equal(lisp.Out, json.Out);
+        }
+        finally { File.Delete(f); }
+    }
+
+    [Fact] public void ToLisp_PrintsDefdomain()
+    {
+        var (code, o, e) = Run("to-lisp", Json("delivery.domain.json"), Json("delivery.morning-mail.problem.json"));
+        Assert.Equal(0, code); Assert.Equal("", e);
+        var lines = o.TrimEnd('\n').Split('\n');
+        Assert.Equal(2, lines.Length);
+        Assert.StartsWith("(DEFDOMAIN ", lines[0]);
+        Assert.StartsWith("(DEFPROBLEM ", lines[1]);
+    }
+
+    [Fact] public void ToLisp_BadDocument_Exit1()
+    {
+        var f = Path.Combine(Path.GetTempPath(), $"bad-{Guid.NewGuid():N}.json");
+        File.WriteAllText(f, "{\"domain\": 3}");
+        try
+        {
+            var (code, o, e) = Run("to-lisp", f);
+            Assert.Equal(1, code); Assert.Equal("", o); Assert.StartsWith("to-lisp: ", e);
+        }
+        finally { File.Delete(f); }
+    }
+
+    [Fact] public void Validate_ReportsPathAndExit1()
+    {
+        var f = Path.Combine(Path.GetTempPath(), $"bad-{Guid.NewGuid():N}.json");
+        File.WriteAllText(f, "{\"domain\": 3}");
+        try
+        {
+            var (code, o, _) = Run("validate", f);
+            Assert.Equal(1, code);
+            Assert.StartsWith($"{f}: error: ", o);
+            Assert.DoesNotContain(": ok", o);
+        }
+        finally { File.Delete(f); }
+    }
+
+    [Fact] public void Validate_OkExit0()
+    {
+        var f = Json("delivery.domain.json");
+        var (code, o, _) = Run("validate", f, Json("delivery.morning-mail.problem.json"));
+        Assert.Equal(0, code);
+        Assert.Equal($"{f}: ok\n{Json("delivery.morning-mail.problem.json")}: ok\n", o);
+    }
+
+    [Fact] public void Usage_DescribesAllCommands()
+    {
+        var (_, o, _) = Run("--help");
+        Assert.Contains("shop3 plan", o); Assert.Contains("shop3 to-lisp", o); Assert.Contains("shop3 validate", o);
+    }
 }
