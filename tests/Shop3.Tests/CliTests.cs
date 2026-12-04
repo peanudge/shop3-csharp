@@ -218,4 +218,70 @@ public class CliTests
         var (c2, _, e2) = Run("to-lisp", "/nonexistent/x.json");
         Assert.Equal(1, c2); Assert.StartsWith("to-lisp: no such file", e2);
     }
+
+    const string LetDomain = """{"domain":"d1","operators":[{"task":["!a",{"var":"x"}],"pre":[["p",{"var":"x"}]]}],"methods":[{"task":["m"],"branches":[{"pre":[["p",{"var":"y"}],{"eval":{"lisp":"(let ((a 1)) a)"}}],"subtasks":[["!a",{"var":"y"}]]}]}]}""";
+
+    [Fact] public void Validate_ParserStageError_Exit1()
+    {
+        var d = Temp(LetDomain, "d");
+        try
+        {
+            var (code, o, _) = Run("validate", d);
+            Assert.Equal(1, code);
+            Assert.StartsWith($"{d}: error: methods[0]: ", o);
+            Assert.DoesNotContain(": ok", o);
+        }
+        finally { File.Delete(d); }
+    }
+
+    [Fact] public void Plan_JsonParserStageError_NamesFile()
+    {
+        var d = Temp(LetDomain, "d");
+        try
+        {
+            var (code, _, e) = Run("plan", d);
+            Assert.Equal(1, code);
+            Assert.StartsWith($"plan: {d}: methods[0]: ", e);
+        }
+        finally { File.Delete(d); }
+    }
+
+    [Fact] public void Validate_FunctionDomainProblem_TaskChecked()
+    {
+        var d = Temp("""{"domain":"fd","functions":["door-open"],"operators":[{"task":["!x",{"var":"a"}],"pre":[{"call":"door-open","args":[{"var":"a"}]}]}]}""", "fd");
+        var p = Temp("""{"problem":"p","domain":"fd","tasks":[["no-such-task"]]}""", "p");
+        try
+        {
+            var (code, o, _) = Run("validate", d, p);
+            Assert.Equal(1, code);
+            Assert.Contains($"{d}: ok\n", o);
+            Assert.Contains($"{p}: error: tasks[0]: ", o);
+        }
+        finally { File.Delete(d); File.Delete(p); }
+    }
+
+    [Fact] public void Validate_ProblemNamingMissingDomain_Warns()
+    {
+        var p = Temp("""{"problem":"p","domain":"elsewhere","tasks":[["t"]]}""", "p");
+        try
+        {
+            var (code, o, _) = Run("validate", p);
+            Assert.Equal(0, code);
+            Assert.Equal($"{p}: warning: domain: domain 'elsewhere' was not given; task checks skipped\n{p}: ok\n", o);
+        }
+        finally { File.Delete(p); }
+    }
+
+    [Fact] public void ToLisp_PrintsWarningsToStderr()
+    {
+        var d = Temp(WarnDomain, "d");
+        try
+        {
+            var (code, o, e) = Run("to-lisp", d);
+            Assert.Equal(0, code);
+            Assert.StartsWith("(DEFDOMAIN ", o);
+            Assert.Contains($"to-lisp: warning: {d}: operators[0].task[1]: ", e);
+        }
+        finally { File.Delete(d); }
+    }
 }

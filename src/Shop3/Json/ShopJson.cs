@@ -19,17 +19,21 @@ public static partial class ShopJson
 
     /// <summary>
     /// Validates a domain or problem document (a top-level <c>"problem"</c> key makes it a problem) through the same
-    /// stages as <see cref="ReadDomain"/> / <see cref="ReadProblem"/> (JSON syntax, schema, C# cross-check, conversion)
-    /// without throwing: every error and warning comes back in the result. A schema error stops validation before the
-    /// cross-check, so its errors and warnings are then absent.
+    /// stages as <see cref="ReadDomain"/> / <see cref="ReadProblem"/> — JSON syntax, schema, C# cross-check, conversion,
+    /// and for a domain the parser (<c>DomainParser</c>) — without throwing: every error and warning comes back in the
+    /// result, a parser error as a diagnostic at its item path (<c>operators[2]</c>). Each stage runs only when the
+    /// previous one found no error (a schema error leaves out the cross-check's errors and warnings). A valid domain
+    /// document's parsed <see cref="JsonValidationResult.Domain"/> is returned too.
     /// </summary>
     /// <param name="json">The document text.</param>
-    /// <param name="functions">Registry to check a domain's declared <c>functions</c> against; <c>null</c> skips that check.</param>
-    /// <param name="domain">Domain to check a problem's task names and arities against; <c>null</c> skips that check.</param>
+    /// <param name="functions">Registry to check a domain's declared <c>functions</c> against and to parse calls with;
+    /// <c>null</c> skips the registration check and parses with a placeholder for each declared function.</param>
+    /// <param name="domain">Domain to check a problem against (its <c>domain</c> name, task names and arities);
+    /// <c>null</c> skips that check.</param>
     public static JsonValidationResult Validate(string json, FunctionRegistry? functions = null, Domain? domain = null)
     {
         ArgumentNullException.ThrowIfNull(json);
-        var staged = Stages(json, expected: null, functions, domain);
-        return new(staged.Errors, staged.Warnings);
+        var staged = Stages(json, expected: null, functions, domain, Parse.Validate);
+        return new(staged.Errors, staged.Warnings) { Domain = staged.Domain };
     }
 }

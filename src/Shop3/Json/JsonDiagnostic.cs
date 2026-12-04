@@ -37,4 +37,11 @@ public sealed record JsonValidationResult(IReadOnlyList<JsonDiagnostic> Errors, 
 {
     /// <summary>True when <see cref="Errors"/> is empty.</summary>
     public bool IsValid => Errors.Count == 0;
+
+    /// <summary>
+    /// The parsed domain of a valid domain document, else <c>null</c> (always for a problem document). It was parsed
+    /// with placeholders for declared <c>functions</c> missing from the registry given to <see cref="ShopJson.Validate"/>;
+    /// use it for checks (e.g. a problem's tasks), and <see cref="ShopJson.ReadDomain"/> to load a domain for planning.
+    /// </summary>
+    public Model.Domain? Domain { get; init; }
 }

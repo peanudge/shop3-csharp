@@ -23,11 +23,14 @@ public static class Program
 
         Usage: shop3 to-lisp FILE.json...
           Print each JSON domain/problem document as one line of SHOP3 text (DEFDOMAIN / DEFPROBLEM), one per line.
-          Exit: 0 = ok, 1 = a document is invalid (message 'to-lisp: <path>: <message>').
+          Exit: 0 = ok, 1 = a document is invalid (message 'to-lisp: FILE: <path>: <message>').
+          Warnings go to stderr as 'to-lisp: warning: FILE: <path>: <message>'.
 
         Usage: shop3 validate FILE.json...
           Check each JSON document. Per file: 'FILE: error: <path>: <message>', 'FILE: warning: <path>: <message>',
-          and 'FILE: ok' when it has no errors. Exit: 0 = no errors in any file, 1 = otherwise.
+          and 'FILE: ok' when it has no errors. A problem is checked against the domain it names (or the last valid
+          domain) among the files given; when that domain is not given, a warning says the task checks were skipped.
+          Exit: 0 = no errors in any file, 1 = otherwise.
         """;
 
     public static int Main(string[] args) => Run(args, Console.Out, Console.Error);
@@ -90,6 +93,12 @@ public static class Program
                     foreach (var d in e.Errors) stderr.WriteLine($"plan: {f}: {d.Path}: {d.Message}".ReplaceLineEndings(" "));
                     return 1;
                 }
+                catch (Exception e) when (e is Shop3.Parsing.DomainParseException or Shop3.Evaluation.UnsupportedLispException)
+                {
+                    // Parser stage of a JSON domain: the message already starts with the item path (operators[0]: ...).
+                    foreach (var w in jw) stderr.WriteLine($"plan: warning: {f}: {w.Path}: {w.Message}".ReplaceLineEndings(" "));
+                    return Fail(stderr, $"{f}: {e.Message}".ReplaceLineEndings(" "));
+                }
                 foreach (var w in jw) stderr.WriteLine($"plan: warning: {f}: {w.Path}: {w.Message}".ReplaceLineEndings(" "));
             }
             foreach (var w in lib.Warnings) stderr.WriteLine($"plan: warning: {w}");
@@ -117,7 +126,8 @@ public static class Program
         var lines = new List<string>();
         foreach (var f in files)
         {
-            try { lines.Add(ShopJson.ToLisp(File.ReadAllText(f))); }
+            var warnings = new List<JsonDiagnostic>();
+            try { lines.Add(ShopJson.ToLisp(File.ReadAllText(f), warnings)); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 return Fail(stderr, "to-lisp", $"{f}: {e.Message}".ReplaceLineEndings(" "));
@@ -125,6 +135,10 @@ public static class Program
             catch (JsonFormatException e)
             {
                 return Fail(stderr, "to-lisp", string.Join("; ", e.Errors.Select(d => $"{f}: {d.Path}: {d.Message}")).ReplaceLineEndings(" "));
+            }
+            finally
+            {
+                foreach (var w in warnings) stderr.WriteLine($"to-lisp: warning: {f}: {w.Path}: {w.Message}".ReplaceLineEndings(" "));
             }
         }
         foreach (var l in lines) stdout.WriteLine(l);
@@ -138,6 +152,7 @@ public static class Program
         bool failed = false;
         Shop3.Model.Domain? last = null;
         var domains = new Dictionary<string, Shop3.Model.Domain>(StringComparer.OrdinalIgnoreCase);
+        var invalid = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in files)
         {
             string text;
@@ -146,23 +161,30 @@ public static class Program
             {
                 return Fail(stderr, "validate", $"{f}: {e.Message}".ReplaceLineEndings(" "));
             }
-            // A domain's C# functions are not known here, so no registry is passed (registration check skipped).
-            // A problem is checked against the domain it names (or the last valid domain read so far), when the
-            // invocation has domain documents; a domain with errors is not remembered.
+            // A domain's C# functions are not known here, so no registry is passed: Validate skips the registration
+            // check and parses with placeholders. A problem is checked against the domain it names (or, without a
+            // name, the last valid domain read so far); a domain with errors is not remembered.
             Shop3.Model.Domain? domain = null;
-            if (IsProblem(text))
+            var isProblem = IsProblem(text);
+            string? missing = null;
+            if (isProblem)
             {
                 var named = ProblemDomainName(text);
                 domain = named is null ? last : domains.GetValueOrDefault(named);
+                if (named is not null && domain is null)
+                    missing = invalid.Contains(named)
+                        ? $"{f}: warning: domain: domain '{named}' has errors; task checks skipped"
+                        : $"{f}: warning: domain: domain '{named}' was not given; task checks skipped";
             }
             var r = ShopJson.Validate(text, null, domain);
-            if (!IsProblem(text) && r.Errors.Count == 0)
+            if (!isProblem && Top(text, "domain") is { ValueKind: JsonValueKind.String } dn)
             {
-                try { last = ShopJson.ReadDomain(text, null); domains[last.Name] = last; }
-                catch (Exception ex) when (ex is JsonFormatException or Shop3.Shop3Exception) { }   // e.g. declared C# functions not registered here
+                if (r.Domain is { } parsed) { last = parsed; domains[parsed.Name] = parsed; invalid.Remove(dn.GetString()!); }
+                else invalid.Add(dn.GetString()!);
             }
             foreach (var e in r.Errors) stdout.WriteLine($"{f}: error: {e.Path}: {e.Message.ReplaceLineEndings(" ")}");
             foreach (var w in r.Warnings) stdout.WriteLine($"{f}: warning: {w.Path}: {w.Message.ReplaceLineEndings(" ")}");
+            if (missing is not null) stdout.WriteLine(missing);
             if (r.Errors.Count == 0) stdout.WriteLine($"{f}: ok"); else failed = true;
         }
         return failed ? 1 : 0;

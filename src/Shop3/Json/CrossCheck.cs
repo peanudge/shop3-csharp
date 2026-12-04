@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Text.Json.Nodes;
 using Shop3.Evaluation;
 using Shop3.Model;
@@ -9,7 +10,8 @@ namespace Shop3.Json;
 /// <summary>
 /// The second validation stage (spec §5.2): rules the JSON Schema cannot express because they compare several places
 /// of a schema-valid document or need the runtime (function registry, domain). Errors reject the document; warnings
-/// do not. Names compare as SHOP3 symbols do (upper-cased). Text inside <c>{"lisp"}</c> is opaque and not checked.
+/// do not. Names compare as SHOP3 symbols do (upper-cased). Text inside <c>{"lisp"}</c> is not checked, except that its
+/// <c>?name</c> tokens count as variable occurrences for the singleton warning.
 /// </summary>
 internal static class CrossCheck
 {
@@ -76,12 +78,19 @@ internal static class CrossCheck
     }
 
     /// <summary>
-    /// Checks a problem document: with a <paramref name="domain"/>, every task's name and argument count must match an
-    /// operator or method head of that domain. Without one there is nothing to check.
+    /// Checks a problem document against a <paramref name="domain"/>: the document's <c>domain</c>, when present, must
+    /// name it (case-insensitively), and every task's name and argument count must match an operator or method head of
+    /// it. Without a domain there is nothing to check.
     /// </summary>
     public static void Problem(JsonNode doc, Domain? domain, List<JsonDiagnostic> errors, List<JsonDiagnostic> warnings)
     {
-        if (domain is null || doc["tasks"] is not JsonArray net) return;
+        if (domain is null) return;
+        if (Text(doc["domain"]) is { } named && !string.Equals(named, domain.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            errors.Add(new(Path(doc["domain"]!), $"the problem names domain '{named}', but it is checked against domain '{domain.Name}'"));
+            return;
+        }
+        if (doc["tasks"] is not JsonArray net) return;
         var definitions = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
         foreach (var op in domain.Operators.Values) AddHead(definitions, op.Head);
         foreach (var task in domain.MethodTasks)
@@ -174,19 +183,38 @@ internal static class CrossCheck
     }
 
     /// <summary>
-    /// Variables (other than <c>_</c> and <c>_</c>-prefixed ones) occurring exactly once in the scope. Variables of
-    /// <paramref name="exempt"/> (a method or axiom head) are never reported: a base-case branch that ignores a head
-    /// argument is normal, and the head is shared by all branches.
+    /// Variables (other than <c>_</c> and <c>_</c>-prefixed ones) occurring exactly once in the scope. A <c>?name</c>
+    /// token inside <c>{"lisp"}</c> text counts as an occurrence (a variable seen only there is not reported: the text
+    /// may bind it). Variables of <paramref name="exempt"/> (a method or axiom head) are never reported: a base-case
+    /// branch that ignores a head argument is normal, and the head is shared by all branches.
     /// </summary>
     static void Singletons(JsonNode?[] scope, string owner, List<JsonDiagnostic> warnings, JsonNode? exempt = null)
     {
         var occurrences = new Dictionary<string, List<JsonNode>>(StringComparer.Ordinal);
         foreach (var n in scope) CollectVars(n, occurrences);
+        var inLisp = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var n in scope) CollectLispVars(n, inLisp);
         var headVars = new Dictionary<string, List<JsonNode>>(StringComparer.Ordinal);
         if (exempt is not null) CollectVars(exempt, headVars);
         foreach (var (upper, nodes) in occurrences)
-            if (nodes.Count == 1 && !upper.StartsWith('_') && !headVars.ContainsKey(upper))
+            if (nodes.Count == 1 && !upper.StartsWith('_') && !headVars.ContainsKey(upper) && !inLisp.Contains(upper))
                 warnings.Add(new(Path(nodes[0]), $"variable '{VarName(nodes[0])}' occurs only once in {owner}"));
+    }
+
+    /// <summary>A <c>?name</c> token in Lisp text: '?' not inside a symbol, then symbol characters.</summary>
+    static readonly Regex LispVariable = new(@"(?<![^\s()"";'`,|#\\@])\?([^\s()"";'`,|#\\]+)", RegexOptions.CultureInvariant);
+
+    /// <summary>The upper-cased names (without '?') of the variables in the <c>{"lisp"}</c> texts under <paramref name="n"/>.</summary>
+    static void CollectLispVars(JsonNode? n, HashSet<string> names)
+    {
+        switch (n)
+        {
+            case JsonObject { Count: 1 } o when Text(o["lisp"]) is { } text:
+                foreach (Match m in LispVariable.Matches(text)) names.Add(m.Groups[1].Value.ToUpperInvariant());
+                break;
+            case JsonObject o: foreach (var (_, value) in o) CollectLispVars(value, names); break;
+            case JsonArray a: foreach (var x in a) CollectLispVars(x, names); break;
+        }
     }
 
     static bool ContainsVar(JsonNode? n) => n switch

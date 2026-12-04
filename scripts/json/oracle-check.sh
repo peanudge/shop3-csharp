@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Oracle check of the JSON corpus: convert every tests/fixtures/json domain + each of its problems to Lisp with
-# `shop3 to-lisp`, then run scripts/compare-cli.sh (C# plan vs the Lisp oracle) on the generated .lisp files.
-# Usage: scripts/json/oracle-check.sh [OUTDIR]   (default: a temp dir)   Exit: 0 = all MATCH or BOTH-NOPLAN.
-# Needs SBCL (scripts/lisp/setup.sh) and python3 (reads the "domain"/"problem" keys of the JSON files). lab-robot gets the can-reach defun, which its domain calls via `call`.
-# The C# CLI cannot run Lisp defuns (can-reach, print-current-state), so for those fixtures (lab-robot,
-# test-assign-star) the generated file is instead run on the oracle and compared with the oracle's result for
-# the original fixture's problem (SAME / DIFF).
+# Oracle check of the JSON corpus. For each tests/fixtures/json domain and each problem of the same fixture whose
+# "domain" key names it, `shop3 to-lisp` writes OUTDIR/<problem>.lisp (domain + problem; lab-robot's file also gets
+# the can-reach defun from tests/fixtures/scenarios/lab-robot.lisp, which its domain calls via `call`).
+# Those files are compared by scripts/compare-cli.sh (C# plan vs the Lisp oracle: MATCH / BOTH-NOPLAN / MISMATCH),
+# except lab-robot and test-assign-star: the C# CLI cannot run their Lisp defuns (can-reach, print-current-state), so
+# the generated file is run on the oracle and its find-plans :which :all result compared with the oracle's result for
+# the original fixture (SAME / DIFF). to-lisp warnings go to stderr.
+# Usage: scripts/json/oracle-check.sh [OUTDIR]   (default: a temp dir)
+# Exit: 0 = every file MATCH, BOTH-NOPLAN or SAME; 1 = otherwise. Needs SBCL (scripts/lisp/setup.sh) and python3.
 set -uo pipefail
 shopt -s nullglob
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

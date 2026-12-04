@@ -46,7 +46,7 @@ JSON 문서는 같은 내용의 `.lisp`와 **똑같은 계획**을 만든다. �
 | JSON | 뜻 | Lisp |
 |---|---|---|
 | `{"var": "robot"}` | 변수. 이름에 `?`를 붙이지 않는다 | `?robot` |
-| `{"var": "_"}` | 익명 변수 | `?_` |
+| `{"var": "_"}`, `{"var": "_x"}` | 익명 변수. `_`로 시작하는 변수는 SHOP3에서 익명이라, 나올 때마다 **서로 다른** 변수다(같은 이름이어도 값을 공유하지 않는다) | `?_`, `?_x` |
 | `{"const": "hall"}` | 상수(기호). 대문자로 바뀐다 | `hall` |
 | `{"const": ":k"}` | 키워드 | `:k` |
 | `3` | 정수 | `3` |
@@ -58,7 +58,7 @@ JSON 문서는 같은 내용의 `.lisp`와 **똑같은 계획**을 만든다. �
 **표시 없는 문자열은 오류다.** `"hall"`이 변수인지 상수인지 모호해서 생기는 실수를 막기 위해서다. `true`/`false`/`null`도 오류다(`{"const": "t"}`, `{"const": "nil"}`을 쓴다).
 
 - 숫자: 소수점·지수(`.`, `e`, `E`) 없이 쓴 숫자는 정수다(`long` 범위를 넘으면 오류). 그 밖의 숫자는 single-float다. double이 필요하면 `{"lisp": "1.5d0"}`을 쓴다.
-- 이름 규칙: 술어·작업·함수·상수·변수 이름에는 공백, `( ) " ; ' ` , | # \`를 쓸 수 없다. 이름 자리(술어, 작업 이름, 함수 이름)에는 표시 없는 문자열을 쓴다.
+- 이름 규칙: 술어·작업·함수·상수·변수 이름에는 공백, `( ) " ; ' ` , | # \`를 쓸 수 없다. `:`는 키워드가 허용되는 자리(`{"const": ":k"}`, 옵션 키, 문제의 상수, 도메인·술어 이름)에서 **맨 앞에만** 쓸 수 있다. `zone:r1`, `{"var": "r:id"}`처럼 중간에 든 `:`는 거부한다(Lisp 텍스트에서는 패키지 접두사로 읽혀 `to-lisp` 결과와 계획이 달라진다). 이름 자리(술어, 작업 이름, 함수 이름)에는 표시 없는 문자열을 쓴다.
 - Lisp 숫자로 읽히는 이름(`123`, `1.5`, `1/2`)과 점(`.`)만으로 된 이름은 거부한다.
 
 **문제 문서**(`facts`, `tasks`)에서는 표시 없는 문자열이 상수다. 문제에는 변수가 없어서 헷갈릴 일이 없고, 사실이 수천 개일 수 있어서다. `{"const": "hall"}`도 같은 뜻으로 받는다. 변수와 함수 호출은 오류다.
@@ -233,7 +233,7 @@ method의 `subtasks`에는 배열 대신 `{"lisp": "..."}`를 쓸 수 있다(작
 
 - method는 분기를 **적힌 순서대로** 시도하고, 전제조건이 맞는 첫 분기만 쓴다.
 - method `task[0]`와 axiom `head[0]`는 `!`, `?`, `:`로 시작할 수 없다. operator의 `task[0]`는 반드시 `!`로 시작한다.
-- operator 이름과 method `id`는 중복될 수 없다.
+- operator 이름끼리, method `id`끼리 중복될 수 없다.
 
 Lisp와 비교하면 다음과 같다.
 
@@ -276,7 +276,7 @@ JSON 구조로 표현하지 않는 구문은 Lisp 원문을 문자열로 넣는�
 
 1. **JSON Schema** (형식): 구조, 이름 규칙, 정수 범위. 표시 없는 문자열, 모르는 키, 키가 둘인 연산 객체, 잘못된 자리의 조회 수식 등을 거른다.
 2. **교차 검사** (여러 위치를 비교하거나 실행 환경이 필요한 규칙)
-3. **기존 해석기** (`DomainParser`): 1·2단계를 통과하면 거의 걸리지 않는 안전망이다.
+3. **기존 해석기** (`DomainParser`, 도메인 문서만): 1·2단계를 통과하면 거의 걸리지 않는 안전망이다. 주로 `{"lisp"}` 안의 지원하지 않는 Lisp(`let` 등)나 모르는 함수를 잡는다. 오류 경로는 항목 단위다(`methods[0]`).
 
 ### 예: 형식 오류 (1단계)
 
@@ -296,17 +296,17 @@ operators[0].pre[0].call: function 'door-open' is neither a Lisp built-in nor de
 
 **오류**(하나라도 있으면 거부)
 
-- operator 이름·method `id` 중복
+- operator 이름끼리 또는 method `id`끼리 중복
 - `call`/`comparator`의 함수가 내장도 아니고 `functions`에 선언되지도 않음
 - `functions`에 선언한 이름이 `ReadDomain`에 넘긴 레지스트리에 없음(레지스트리를 넘기지 않으면 이 검사는 건너뛴다)
 - method `subtasks`의 작업이 이 도메인에 정의되어 있지 않음, 또는 인자 개수가 맞지 않음
-- 문제의 `tasks`도 같은 검사를 한다(도메인을 넘긴 경우)
+- 문제의 `tasks`도 같은 검사를 한다(도메인을 넘긴 경우). 문제의 `domain`이 넘긴 도메인 이름과 다르면(대소문자 무시) 경로 `domain`에서 오류다
 
 원본 SHOP3는 정의되지 않은 작업이나 인자 개수 불일치를 검사하지 않고 그냥 계획을 못 찾는다. JSON은 이것을 오류로 거부하므로 **`.lisp`보다 엄격하다**(의도한 차이다).
 
 **경고**(문서는 받아들이고 경고 목록에 담는다)
 
-- **한 번만 나오는 변수**: operator 하나, method 분기 하나, axiom 분기 하나 안에서 한 번만 쓰인 변수. 변수 이름 오타나 상수를 변수로 잘못 표시한 경우가 많다. `_`로 시작하는 이름과 `{"var": "_"}`는 제외한다. method와 axiom의 head 변수는 분기가 쓰지 않아도 경고하지 않는다.
+- **한 번만 나오는 변수**: operator 하나, method 분기 하나, axiom 분기 하나 안에서 한 번만 쓰인 변수. 변수 이름 오타나 상수를 변수로 잘못 표시한 경우가 많다. `_`로 시작하는 변수는 익명 변수라(나올 때마다 다른 변수) 제외한다. `{"lisp"}` 원문 안의 `?이름`도 등장 횟수에 센다(원문에만 나오는 변수는 경고하지 않는다). method와 axiom의 head 변수는 분기가 쓰지 않아도 경고하지 않는다.
 - **head의 상수**: operator, method, axiom head의 인자 중 변수가 하나도 들어 있지 않은 것.
 
 ```
@@ -316,7 +316,14 @@ methods[0].task[1]: argument 1 in the head of method 'go' is a constant (it cont
 
 ### 오류 예외
 
-오류는 `JsonFormatException`이다. `Errors`에 1·2단계의 **모든** 오류가 `JsonDiagnostic(Path, Message)`로 들어 있다. JSON 문법 오류도 같은 예외로 오며, 경로 대신 줄과 열이 들어 있다.
+`ReadDomain`/`ReadProblem`/`ToLisp`이 던지는 예외는 모두 `Shop3Exception`을 상속한다.
+
+- 1·2단계(그리고 JSON 문법 오류): `JsonFormatException`. `Errors`에 실패한 단계의 **모든** 오류가 `JsonDiagnostic(Path, Message)`로 들어 있다. JSON 문법 오류는 경로 대신 메시지에 줄과 열이 들어 있다.
+- 3단계(`ReadDomain`만): `DomainParseException` 또는 `UnsupportedLispException`. 메시지 앞에 항목 경로가 붙는다(`operators[2]: ...`). 첫 오류 하나만 담긴다.
+
+`ReadDomain`의 3단계는 넘긴 레지스트리로 함수 호출을 확인한다. 그래서 `functions`를 선언한 도메인은 **선언한 함수가 모두 등록된 레지스트리**를 넘겨야 읽힌다(넘기지 않으면 모르는 함수로 3단계 오류).
+
+`Validate`는 예외를 던지지 않고 이 모두(1·2·3단계)를 `Errors`의 진단으로 돌려준다. 3단계 오류의 경로는 항목 경로다(`operators[2]`). 레지스트리를 넘기지 않으면 선언한 함수 자리에 임시 함수를 넣고 해석하므로, `functions`를 선언한 도메인도 레지스트리 없이 검증된다. 따라서 `Validate`의 판정(오류 유무)은 같은 레지스트리를 넘긴 `ReadDomain`과 같다.
 
 ## C# API
 
@@ -324,10 +331,10 @@ methods[0].task[1]: argument 1 in the head of method 'go' is a constant (it cont
 
 | 메서드 | 용도 |
 |---|---|
-| `ReadDomain(json, functions?, warnings?)` | 검증하고 `Domain`을 만든다. 오류는 예외, 경고는 `warnings`에 추가 |
-| `ReadProblem(json, domain?, warnings?)` | 검증하고 `Problem`을 만든다. `domain`을 주면 작업 이름·인자 개수도 검사 |
-| `Validate(json, functions?, domain?)` | 예외 없이 `JsonValidationResult(Errors, Warnings)`를 돌려준다. 도메인·문제 모두 받는다 |
-| `ToLisp(json)` | `(defdomain ...)` / `(defproblem ...)` 텍스트 |
+| `ReadDomain(json, functions?, warnings?)` | 검증하고 `Domain`을 만든다. 오류는 예외([오류 예외](#오류-예외)), 경고는 `warnings`에 추가 |
+| `ReadProblem(json, domain?, warnings?)` | 검증하고 `Problem`을 만든다. `domain`을 주면 문서의 `domain` 이름과 작업 이름·인자 개수도 검사 |
+| `Validate(json, functions?, domain?)` | 예외 없이 `JsonValidationResult(Errors, Warnings)`를 돌려준다. 도메인·문제 모두 받는다. 유효한 도메인 문서면 해석한 `Domain`도 담긴다(검사용) |
+| `ToLisp(json, warnings?)` | `(defdomain ...)` / `(defproblem ...)` 텍스트(1·2단계만 검사) |
 | `DomainSchema`, `ProblemSchema` | 스키마 텍스트 |
 
 `functions`에는 보통 `library.Functions`를 넘긴다. 읽을 때 선언한 함수가 등록됐는지 확인하는 용도이며, 실제 호출은 계획을 찾을 때 `Shop3Library.Functions`에서 한다.
@@ -342,9 +349,10 @@ dotnet run --project src/Shop3.Cli -- validate samples/GettingStarted/delivery.d
 
 - `plan`: `.json`와 `.lisp`를 섞어 넘길 수 있다. 마지막으로 정의된 문제를 푼다. 경고는 stderr로 나온다.
   CLI에는 C# 함수를 등록할 방법이 없으므로, `functions`를 선언한 도메인은 CLI에서 등록 확인 오류가 난다. 그런 도메인은 라이브러리로 테스트한다.
-- `to-lisp FILE.json...`: 문서마다 `.lisp` 텍스트 한 줄을 출력한다. 원본과 비교하려면 이 결과를 `scripts/lisp/plan.sh`에 넣는다.
-- `validate FILE.json...`: `파일: error: 경로: 메시지`, `파일: warning: 경로: 메시지`, 오류가 없으면 `파일: ok`를 출력한다. 오류가 하나라도 있으면 종료 코드 1이다. 문제 문서는 같은 호출에 넘긴 도메인 문서로 작업 이름·인자 개수를 검사한다(도메인 파일을 문제 파일보다 앞에 둔다).
-  C# 함수 등록 여부는 확인하지 않는다.
+  JSON 파일의 3단계 오류는 `plan: 파일: operators[0]: 메시지` 형태로 나온다.
+- `to-lisp FILE.json...`: 문서마다 `.lisp` 텍스트 한 줄을 출력한다. 원본과 비교하려면 이 결과를 `scripts/lisp/plan.sh`에 넣는다. 경고는 stderr에 `to-lisp: warning: 파일: 경로: 메시지`로 나온다.
+- `validate FILE.json...`: `파일: error: 경로: 메시지`, `파일: warning: 경로: 메시지`, 오류가 없으면 `파일: ok`를 출력한다. 오류가 하나라도 있으면 종료 코드 1이다. 문제 문서는 같은 호출에 넘긴 도메인 문서로 작업 이름·인자 개수를 검사한다(도메인 파일을 문제 파일보다 앞에 둔다). 문제가 이름으로 가리킨 도메인이 호출에 없으면 `파일: warning: domain: domain 'X' was not given; task checks skipped`를 출력한다(오류가 있는 도메인이면 `... has errors; ...`).
+  C# 함수 등록 여부는 확인하지 않는다(선언한 함수는 임시 함수로 해석한다).
 
 원본과 비교하는 스크립트는 `scripts/json/oracle-check.sh`다.
 

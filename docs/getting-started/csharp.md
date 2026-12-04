@@ -356,7 +356,8 @@ string lisp = ShopJson.ToLisp(File.ReadAllText("delivery.domain.json"));   // (D
 ```
 
 ```bash
-dotnet run --project src/Shop3.Cli -- to-lisp samples/GettingStarted/delivery.domain.json > /tmp/delivery.lisp
+dotnet run --project src/Shop3.Cli -- to-lisp samples/GettingStarted/delivery.domain.json samples/GettingStarted/morning-mail.problem.json > delivery-from-json.lisp
+scripts/lisp/plan.sh delivery-from-json.lisp   # 같은 문서를 원본 SHOP3로 푼다
 dotnet run --project src/Shop3.Cli -- validate samples/GettingStarted/delivery.domain.json samples/GettingStarted/morning-mail.problem.json
 dotnet run --project src/Shop3.Cli -- plan samples/GettingStarted/delivery.domain.json samples/GettingStarted/morning-mail.problem.json
 ```

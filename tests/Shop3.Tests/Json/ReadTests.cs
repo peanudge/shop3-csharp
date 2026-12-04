@@ -105,4 +105,54 @@ public class ReadTests
         var e = Assert.Throws<JsonFormatException>(() => ShopJson.ReadProblem(SchemaTests.DeliveryDomain));
         Assert.Equal("", e.Errors[0].Path);
     }
+
+    // ---- Validate runs the parser stage too (it matches ReadDomain's verdict) ----
+
+    const string UnsupportedLetDomain = """
+        {"domain": "d1",
+         "operators": [{"task": ["!a", {"var": "x"}], "pre": [["p", {"var": "x"}]]}],
+         "methods": [{"task": ["m"], "branches": [{"pre": [["p", {"var": "y"}], {"eval": {"lisp": "(let ((a 1)) a)"}}], "subtasks": [["!a", {"var": "y"}]]}]}]}
+        """;
+
+    [Fact] public void Validate_ParserStageError_ReportedAtItemPath()
+    {
+        Assert.Throws<UnsupportedLispException>(() => ShopJson.ReadDomain(UnsupportedLetDomain));
+        var result = ShopJson.Validate(UnsupportedLetDomain);
+        Assert.False(result.IsValid);
+        var error = Assert.Single(result.Errors);
+        Assert.Equal("methods[0]", error.Path);
+        Assert.DoesNotContain("methods[0]: ", error.Message);
+        Assert.Null(result.Domain);
+    }
+
+    [Fact] public void Validate_DomainDeclaringFunctions_ValidWithoutRegistry()
+    {
+        var result = ShopJson.Validate(FunctionDomain);
+        Assert.True(result.IsValid, string.Join("\n", result.Errors));
+        Assert.NotNull(result.Domain);
+        Assert.Equal("D", result.Domain!.Name, ignoreCase: true);
+        // ReadDomain keeps its contract: the parser needs the declared functions registered.
+        Assert.Throws<UnsupportedLispException>(() => ShopJson.ReadDomain(FunctionDomain));
+    }
+
+    [Fact] public void Validate_ProblemDocument_HasNoDomain() => Assert.Null(ShopJson.Validate(FunctionProblem).Domain);
+
+    // ---- a problem naming another domain than the one given ----
+
+    [Fact] public void ReadProblem_DomainNameMismatch_ErrorAtDomain()
+    {
+        var delivery = ShopJson.ReadDomain(SchemaTests.DeliveryDomain);
+        var e = Assert.Throws<JsonFormatException>(() =>
+            ShopJson.ReadProblem("""{"problem": "p", "domain": "other", "tasks": [["deliver-all"]]}""", delivery));
+        Assert.Equal("domain", Assert.Single(e.Errors).Path);
+        Assert.Contains("'other'", e.Errors[0].Message);
+        var v = ShopJson.Validate("""{"problem": "p", "domain": "other", "tasks": [["deliver-all"]]}""", domain: delivery);
+        Assert.Equal("domain", Assert.Single(v.Errors).Path);
+    }
+
+    [Fact] public void ReadProblem_DomainNameDiffersOnlyInCase_Accepted()
+    {
+        var delivery = ShopJson.ReadDomain(SchemaTests.DeliveryDomain);
+        Assert.Equal("p", ShopJson.ReadProblem("""{"problem": "p", "domain": "DELIVERY", "tasks": [["deliver-all"]]}""", delivery).Name, ignoreCase: true);
+    }
 }

@@ -81,7 +81,7 @@
 
 | JSON | 의미 | `.lisp` |
 |---|---|---|
-| `{"var": "robot"}` | 변수. 이름에 `?`를 붙이지 않는다(붙이면 오류). `{"var": "_"}`는 익명 변수 | `?robot` |
+| `{"var": "robot"}` | 변수. 이름에 `?`를 붙이지 않는다(붙이면 오류). `_`로 시작하는 변수(`{"var": "_"}`, `{"var": "_x"}`)는 익명 변수: 나올 때마다 다른 변수다 | `?robot` |
 | `{"const": "hall"}` | 상수(심볼). 대문자로 바뀌며 대소문자를 구분하지 않는다. `":k"`는 키워드 | `hall` |
 | 정수 `3` | 정수 (`long` 범위 밖이면 오류) | `3` |
 | 소수 `1.5`, `1e3` | single-float — `.lisp`의 `1.5`와 같은 값 | `1.5` |
@@ -96,7 +96,7 @@
 - `{"const": ...}`도 허용한다. 도메인과 문제의 값 직렬화 코드를 생성 쪽이 함께 쓸 수 있게 하려는 것이다. 이것이 반목표의 유일한 예외다.
 - `{"var": ...}`와 함수 호출은 오류다.
 
-이름에는 `Dsl.ToSymbol`과 같은 문자 규칙을 적용한다(공백, 괄호, 따옴표, `;`, `#`, `|`, `\`, `` ` ``, `,` 금지). 술어 이름·작업 이름·함수 이름 등 **이름 자리**에는 표시 없는 문자열을 쓴다. 그 자리에는 이름만 올 수 있기 때문이다.
+이름에는 `Dsl.ToSymbol`과 같은 문자 규칙을 적용한다(공백, 괄호, 따옴표, `;`, `#`, `|`, `\`, `` ` ``, `,` 금지). `:`는 키워드가 허용되는 자리에서 맨 앞에만 쓸 수 있다. 중간의 `:`(`zone:r1`)는 Lisp 텍스트에서 패키지 접두사로 읽혀 `ToLisp` 결과가 달라지므로 거부한다. 술어 이름·작업 이름·함수 이름 등 **이름 자리**에는 표시 없는 문자열을 쓴다. 그 자리에는 이름만 올 수 있기 때문이다.
 
 ### 4.2 사실(atom)과 작업(task)
 
@@ -271,7 +271,7 @@ method의 `subtasks`에는 배열 대신 `{"lisp": "..."}`를 쓸 수 있다. �
   - operator `task[0]`: `^!`
   - method `task[0]`와 axiom `head[0]`: `!`, `?`, `:`로 시작하지 않음
   - 변수 이름: `?`로 시작하지 않음
-  - 이름 문자 규칙
+  - 이름 문자 규칙(`:`는 키워드 자리의 맨 앞에만)
   - `options` 키: `^:`
 - 정수 범위는 `minimum`/`maximum`으로 강제한다.
 
@@ -280,27 +280,29 @@ method의 `subtasks`에는 배열 대신 `{"lisp": "..."}`를 쓸 수 있다. �
 ### 5.2 2단계: C# 교차 검사 (여러 위치를 비교하거나 실행 환경이 필요한 규칙)
 
 **오류** — 하나라도 있으면 거부한다.
-- operator 이름 중복(`operators[i].task[0]`)과 method `id` 중복.
+- operator 이름끼리 중복(`operators[i].task[0]`), method `id`끼리 중복.
 - `call`이나 `comparator`의 함수 이름이 Lisp 내장 함수도 아니고 `functions`에 선언되지도 않음.
-- `functions`에 선언한 이름이 `ReadDomain`에 넘긴 레지스트리에 등록되지 않음. 레지스트리를 넘기지 않으면 이 검사는 건너뛴다(`ToLisp`, `Validate`).
+- `functions`에 선언한 이름이 `ReadDomain`에 넘긴 레지스트리에 등록되지 않음. 레지스트리를 넘기지 않으면 이 검사는 건너뛴다(`ToLisp`, 레지스트리 없는 `Validate`).
 - method `subtasks`(`lisp` 제외)의 작업 이름이 이 도메인의 operator나 method 어디에도 없음.
   - 원본 SHOP3는 이것을 검사하지 않고 그냥 계획을 못 찾는다. 생성된 도메인에서는 생성 쪽 버그이므로 거부한다.
   - 그래서 `.lisp`보다 엄격하다(의도한 차이, ADR-008이 허용).
 - 작업의 인자 개수가 그 이름의 어떤 정의(operator head, method head)와도 맞지 않음.
-- 문제 문서: `ReadProblem`에 도메인을 넘긴 경우, `tasks`의 작업 이름과 인자 개수를 같은 규칙으로 검사한다.
+- 문제 문서: `ReadProblem`에 도메인을 넘긴 경우, `tasks`의 작업 이름과 인자 개수를 같은 규칙으로 검사한다. 문서의 `domain`이 넘긴 도메인 이름과 다르면(대소문자 무시) 경로 `domain`에서 오류다.
 
 **경고** — 문서는 받아들이고 경고 목록에 담는다.
 - **한 번만 등장하는 변수**: operator 하나, method 분기 하나(method head 포함), axiom 분기 하나(head 포함) 안에서 한 번만 나오는 변수.
   - 상수를 변수로 잘못 표시했거나 변수 이름을 잘못 쓴 경우에 흔히 나타난다.
-  - 익명 변수 `_`와 `_`로 시작하는 이름은 제외한다(Prolog 관례).
+  - `_`로 시작하는 변수는 제외한다. SHOP3에서 익명 변수라 나올 때마다 다른 변수다.
+  - `{"lisp"}` 원문의 `?이름` 토큰도 등장으로 센다. 원문에만 나오는 변수는 경고하지 않는다.
   - method와 axiom의 head에 나오는 변수는 분기에서 쓰이지 않아도 경고하지 않는다(기저 분기가 head 인자를 무시하는 것은 흔하다).
 - **head의 상수**: operator, method, axiom의 head 인자 자리에 상수가 있음. 문법상 맞지만 생성 실수인 경우가 많다.
 
 ### 5.3 3단계: 기존 해석기
 
-변환한 S-expression을 `DomainParser`가 해석한다. 1·2단계를 통과하면 걸릴 일이 거의 없는 최종 안전망이다.
-- 여기서 나는 `DomainParseException`/`UnsupportedLispException`은 그대로 던진다.
-- 메시지에는 항목 단위 JSON 경로(`operators[2]`)를 덧붙인다. 빌더의 `WithItemContext`와 같은 방식이다.
+도메인 문서의 변환한 S-expression을 `DomainParser`가 해석한다. 1·2단계를 통과하면 걸릴 일이 거의 없는 최종 안전망이다(주로 `{"lisp"}` 안의 미지원 Lisp, 모르는 함수).
+- `ReadDomain`: 여기서 나는 `DomainParseException`/`UnsupportedLispException`은 그대로 던진다. 메시지에는 항목 단위 JSON 경로(`operators[2]: ...`)를 덧붙인다. 빌더의 `WithItemContext`와 같은 방식이다. 넘긴 레지스트리(없으면 빈 레지스트리)로 해석하므로, 선언한 함수가 등록돼 있어야 한다.
+- `Validate`: 같은 단계를 돌리되 예외 대신 항목 경로(`operators[2]`)의 진단으로 돌려준다. 레지스트리가 없으면 선언한 `functions`마다 임시 함수를 넣고 해석한다. 그래서 `Validate`와 `ReadDomain`의 판정이 같다.
+- `ToLisp`와 문제 문서는 이 단계를 거치지 않는다.
 
 ### 5.4 오류 표현
 
@@ -312,6 +314,7 @@ public sealed class JsonFormatException : Shop3Exception
     public IReadOnlyList<JsonDiagnostic> Errors { get; }   // 1·2단계의 모든 오류 (첫 오류만이 아님)
 }
 ```
+- `JsonFormatException`, `DomainParseException`, `UnsupportedLispException` 모두 `Shop3Exception`을 상속한다.
 - 메시지에는 모든 오류를 한 줄씩 담는다.
 - JSON 문법 오류(`System.Text.Json`의 `JsonException`)도 이 예외로 감싼다. 경로 대신 줄과 열을 담는다.
 
@@ -323,20 +326,21 @@ public sealed class JsonFormatException : Shop3Exception
 public static Domain ReadDomain(string json, FunctionRegistry? functions = null, IList<JsonDiagnostic>? warnings = null);
 public static Problem ReadProblem(string json, Domain? domain = null, IList<JsonDiagnostic>? warnings = null);
 public static JsonValidationResult Validate(string json, FunctionRegistry? functions = null, Domain? domain = null);
-public static string ToLisp(string json);
+public static string ToLisp(string json, IList<JsonDiagnostic>? warnings = null);
 public static string DomainSchema { get; }
 public static string ProblemSchema { get; }
 
 public sealed record JsonValidationResult(IReadOnlyList<JsonDiagnostic> Errors, IReadOnlyList<JsonDiagnostic> Warnings)
 {
     public bool IsValid => Errors.Count == 0;
+    public Domain? Domain { get; init; }   // 유효한 도메인 문서를 해석한 결과(검사용)
 }
 ```
 
-- `ReadDomain`: 1~3단계를 거쳐 `Domain`을 만든다. 오류가 있으면 `JsonFormatException`을 던지고, 경고는 `warnings`에 추가한다.
+- `ReadDomain`: 1~3단계를 거쳐 `Domain`을 만든다. 1·2단계 오류는 `JsonFormatException`, 3단계 오류는 `DomainParseException`/`UnsupportedLispException`(5.3)을 던지고, 경고는 `warnings`에 추가한다.
   - `functions`는 `DomainBuilder.Build`와 같은 역할이다. 보통 `library.Functions`를 넘긴다.
-- `ReadProblem`: `domain`을 주면 작업 검사(5.2)도 한다.
-- `Validate`: 예외 없이 결과만 돌려준다. 도메인·문제 문서 모두 받는다. 생성 쪽 테스트나 CLI `validate`가 쓴다.
+- `ReadProblem`: `domain`을 주면 도메인 이름과 작업 검사(5.2)도 한다.
+- `Validate`: 예외 없이 결과만 돌려준다(3단계 오류 포함, 5.3). 도메인·문제 문서 모두 받는다. 생성 쪽 테스트나 CLI `validate`가 쓴다.
 - `ToLisp`: 1·2단계 검증 뒤 `(defdomain ...)` 또는 `(defproblem ...)` 텍스트를 만든다.
 - 문서 종류는 최상위 키로 판별한다(`problem` 키가 있으면 문제, 없으면 도메인). 판별이 필요한 곳은 `Validate`와 `ToLisp`뿐이다.
 - JSON 파싱은 `System.Text.Json`(.NET 내장)을 쓴다.
@@ -355,11 +359,12 @@ var result = lib.FindPlans(ShopJson.ReadProblem(File.ReadAllText("morning-mail.p
 
 - `shop3 plan`이 `.json` 파일도 받는다.
   - 파일마다 확장자로 판별하고, `.lisp`와 섞어 넘겨도 된다. 마지막 문제를 푸는 규칙은 `.lisp`와 같다.
-  - 경고는 stderr로 출력한다.
+  - 경고는 stderr로 출력한다. JSON 파일의 3단계 오류는 `plan: 파일: operators[0]: ...`로 나온다.
   - CLI에는 C# 함수를 등록할 수단이 없다. 그래서 `functions`를 선언한 JSON 도메인은 CLI에서 등록 확인 오류가 난다. C# 함수를 쓰는 도메인은 라이브러리로 테스트한다.
-- `shop3 to-lisp FILE.json...`: 각 문서를 `.lisp`로 바꿔 stdout에 출력한다.
+- `shop3 to-lisp FILE.json...`: 각 문서를 `.lisp`로 바꿔 stdout에 출력한다. 경고는 stderr에 `to-lisp: warning: 파일: 경로: 메시지`로 출력한다.
   - 원본과 비교하려면 `to-lisp`로 만든 파일을 `scripts/lisp/plan.sh`에 넣는다. 같은 JSON을 `shop3 plan`에 넣고 `scripts/compare-cli.sh` 방식으로 두 결과를 비교한다.
 - `shop3 validate FILE.json...`: 오류와 경고를 경로와 함께 출력한다. 종료 코드는 오류가 없으면 0, 있으면 1이다.
+  - 문제는 같은 호출의 도메인(이름으로, 없으면 마지막 유효 도메인)으로 검사한다. 가리킨 도메인이 호출에 없으면 `파일: warning: domain: domain 'X' was not given; task checks skipped`를 출력한다.
 
 ## 8. 검증 (테스트)
 

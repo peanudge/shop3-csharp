@@ -70,9 +70,14 @@ public class CrossCheckTests
           "cost": {"call": "+", "args": [1, 2]}}]}
         """);
 
-    [Fact] public void LispText_IsOpaque() => Valid("""
-        {"domain": "d", "operators": [{"task": ["!a"], "pre": [{"eval": {"lisp": "(door-open 1)"}}]}]}
+    // The cross-check does not look into {"lisp"} text; the parser stage (which Validate also runs) does.
+    [Fact] public void LispText_CallToDeclaredFunction_Valid() => Valid("""
+        {"domain": "d", "functions": ["door-open"], "operators": [{"task": ["!a"], "pre": [{"eval": {"lisp": "(door-open 1)"}}]}]}
         """);
+
+    [Fact] public void LispText_CallToUnknownFunction_RejectedByParserStage() =>
+        ErrorAt("""{"domain": "d", "operators": [{"task": ["!a"], "pre": [{"eval": {"lisp": "(door-open 1)"}}]}]}""",
+            "operators[0]", "door-open");
 
     const string DeclaredFunctionDomain = """
         {"domain": "d", "functions": ["door-open"],
@@ -165,6 +170,18 @@ public class CrossCheckTests
 
     [Fact] public void UnderscoreVariable_NoWarning() => Assert.Empty(ShopJson.Validate(
         """{"domain": "d", "operators": [{"task": ["!a"], "pre": [["p", {"var": "_"}, {"var": "_x"}]]}]}""").Warnings);
+
+    [Fact] public void Variable_UsedInLispText_NoWarning() => Assert.Empty(ShopJson.Validate("""
+        {"domain": "d5", "operators": [{"task": ["!go", {"var": "r"}], "pre": [["speed", {"var": "r"}, {"var": "s"}]],
+                                         "cost": {"lisp": "(if (> ?S 3) 1 2)"}}]}
+        """).Warnings);
+
+    [Fact] public void Variable_LispTextWithLongerName_StillWarns() => WarningAt(
+        ShopJson.Validate("""
+            {"domain": "d", "operators": [{"task": ["!go", {"var": "r"}], "pre": [["speed", {"var": "r"}, {"var": "s"}]],
+                                             "cost": {"lisp": "(if (> ?s-max 3) 1 2)"}}]}
+            """),
+        "operators[0].pre[0][2]", "s");
 
     [Fact] public void SingletonVariable_MethodBranchWithHead()
     {
