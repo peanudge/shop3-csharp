@@ -1,7 +1,7 @@
 # JSON 입력 형식 (도메인·문제) 설계
 
 - 작성일: 2026-12-04
-- 상태: 사용자 검토 대기
+- 상태: 승인됨 (2026-12-04)
 - 관련: [C# 이식 설계](2026-12-03-shop3-csharp-port-design.md), [ADR-001](../../adr/ADR-001-lisp-shop3-as-oracle.md), [ADR-008](../../adr/ADR-008-json-domain-language.md)
 
 ## 1. 의도
