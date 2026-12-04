@@ -61,12 +61,40 @@ public sealed class Shop3Library
                     problemSets[set.Name.ToUpperInvariant()] = set;
                     break;
                 case "IN-PACKAGE": break;
+                case not null when IsUnknownDefinition(head):
+                    // SBCL: "The function COMMON-LISP-USER::DEFPROBLME is undefined." while loading (ledger 142).
+                    var (file, line) = SourcePositions.TryGet(form, out var pos) ? pos : (fileName, 0);
+                    throw new DomainParseException(
+                        $"undefined top-level form {head}: not a SHOP3 or Common Lisp definition (misspelled defdomain/defproblem?)",
+                        file ?? fileName, line);
                 default:
                     warnings.Add($"{Where(form, fileName)}ignored top-level form {Describe(form)}");
                     break;
             }
         }
     }
+
+    /// <summary>
+    /// The DEF*/MAKE-* operators SBCL defines in SHOP-USER (CL and SHOP3; listed by do-symbols + fboundp), other than
+    /// the ones <see cref="LoadText"/> handles. A top-level form with one of these heads is real Lisp the port does not
+    /// run, so it is ignored with a warning; any other DEF*/MAKE-* head is an undefined function in SBCL.
+    /// </summary>
+    static readonly HashSet<string> KnownLispDefinitions =
+    [
+        "DEFCLASS", "DEFCONSTANT", "DEFGENERIC", "DEFINE-COMPILER-MACRO", "DEFINE-CONDITION", "DEFINE-METHOD-COMBINATION",
+        "DEFINE-MODIFY-MACRO", "DEFINE-SETF-EXPANDER", "DEFINE-SYMBOL-MACRO", "DEFMACRO", "DEFMETHOD", "DEFPACKAGE",
+        "DEFPARAMETER", "DEFSETF", "DEFSTRUCT", "DEFTYPE", "DEFUN", "DEFVAR",
+        "MAKE-ARRAY", "MAKE-BROADCAST-STREAM", "MAKE-CONCATENATED-STREAM", "MAKE-CONDITION",
+        "MAKE-DISPATCH-MACRO-CHARACTER", "MAKE-ECHO-STREAM", "MAKE-HASH-TABLE", "MAKE-INSTANCE", "MAKE-INSTANCES-OBSOLETE",
+        "MAKE-LIST", "MAKE-LOAD-FORM", "MAKE-LOAD-FORM-SAVING-SLOTS", "MAKE-PACKAGE", "MAKE-PATHNAME", "MAKE-RANDOM-STATE",
+        "MAKE-SEQUENCE", "MAKE-STRING", "MAKE-STRING-INPUT-STREAM", "MAKE-STRING-OUTPUT-STREAM", "MAKE-SYMBOL",
+        "MAKE-SYNONYM-STREAM", "MAKE-TWO-WAY-STREAM",
+        "MAKE-BINDING", "MAKE-BINDING-LIST", "MAKE-COMPLEX-NODE",
+    ];
+
+    static bool IsUnknownDefinition(string head) =>
+        (head.StartsWith("DEF", StringComparison.Ordinal) || head.StartsWith("MAKE-", StringComparison.Ordinal))
+        && !KnownLispDefinitions.Contains(head);
 
     void LoadDomain(object form, string? baseDir)
     {

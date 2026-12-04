@@ -79,6 +79,30 @@ public class LibraryLoadingTests
         Assert.Contains("nowhere", ex.Message); Assert.Equal(2, ex.Line);
     }
 
+    // Ledger 142: SBCL loads a misspelled (defproblme ...) as a call of an undefined function and stops; ignoring it
+    // would silently solve the previous problem.
+    [Theory]
+    [InlineData("defproblme")] [InlineData("defdomian")] [InlineData("make-problme")] [InlineData("shop3:defproblme")]
+    public void TopLevelUnknownDefinition_Throws(string head)
+    {
+        var ex = Assert.Throws<DomainParseException>(() => new Shop3Library().LoadText($"(defdomain d ())\n({head} p d () ())", "x.lisp"));
+        Assert.Contains(head.Split(':')[^1].ToUpperInvariant(), ex.Message);
+        Assert.Equal("x.lisp", ex.File);
+        Assert.Equal(2, ex.Line);
+    }
+
+    // Common Lisp and SHOP3 definitions SBCL knows (defun, defparameter, ...) keep the warning: they are real forms
+    // the port does not run (C# functions replace defuns).
+    [Theory]
+    [InlineData("(defun f (x) x)")] [InlineData("(defparameter *p* 1)")] [InlineData("(defmacro m () nil)")]
+    [InlineData("(define-condition c (error) ())")] [InlineData("(make-hash-table)")] [InlineData("(defpackage :p)")]
+    public void TopLevelKnownLispDefinition_IgnoredWithWarning(string form)
+    {
+        var lib = new Shop3Library();
+        lib.LoadText(form);
+        Assert.Single(lib.Warnings);
+    }
+
     [Fact] public void TopLevelFindPlans_IgnoredWithWarning()
     {
         var lib = new Shop3Library();
