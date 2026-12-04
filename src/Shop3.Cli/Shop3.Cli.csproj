@@ -4,7 +4,6 @@
     <OutputType>Exe</OutputType>
     <!-- AssemblyName stays Shop3.Cli: "shop3" collides case-insensitively with the Shop3 library in NuGet restore. -->
     <PackAsTool>false</PackAsTool>
-    <ToolCommandName>shop3</ToolCommandName>
     <RootNamespace>Shop3.Cli</RootNamespace>
   </PropertyGroup>
 
