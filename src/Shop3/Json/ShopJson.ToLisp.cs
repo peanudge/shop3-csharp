@@ -14,11 +14,7 @@ public static partial class ShopJson
     public static string ToLisp(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
-        var doc = JsonDoc.Parse(json);
-        var isProblem = JsonDoc.IsProblem(doc);
-        var errors = SchemaValidator.Check(doc, isProblem);
-        if (errors.Count > 0) throw new JsonFormatException(errors);
-        var form = isProblem ? JsonToSexpr.Problem(doc) : JsonToSexpr.Domain(doc);
+        var form = ToForm(json, expected: null, functions: null, domain: null, warnings: null);
         return SExprPrinter.Prin1(form);
     }
 }
