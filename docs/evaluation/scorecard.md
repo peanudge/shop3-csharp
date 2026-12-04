@@ -3,7 +3,7 @@
 설계 문서 §10의 평가 기준 세 가지를 마일스톤마다 갱신한다.
 
 - 상태 값: `미구현` / `구현됨`(C# 단위 테스트 통과) / `원본 비교 통과`(oracle fixture 통과)
-- 마지막 갱신: M8 (2026-12-04) — 커밋 `2c9ca01`, 단위 테스트 433개, 원본 비교 fixture 330/330, 시나리오 15개 통과
+- 마지막 갱신: 최종 리뷰 수정 (2026-12-04) — 단위 테스트 502개, 원본 비교 fixture 333/333, 시나리오 15개 통과
 - 성능 (M8 재측정, `docs/evaluation/benchmark.md`): 위치 16,384개·32단계 계획에서 원본 1.19초, C# 0.14초, 같은 계획 (되돌아가기 있는 `--hard` 기준)
 - 성능 (큰 탐색, 원본 예제, 2026-12-04 재측정): Release에서 C#은 원본의 0.7–1.4배 시간 (blocks p300은 C#이 빠름). 예전 "약 3배 느림"은 Debug 빌드 값이었다 — 아래 §2 표, `docs/evaluation/benchmark.md`
 
@@ -40,13 +40,13 @@
 
 | 기능 | 원본 위치 | 상태 | 테스트 |
 |---|---|---|---|
-| 원자 질의, `and`, `or`, `not`, `imply` | `theorem-prover.lisp:367-641, 833` | 구현됨 (SBCL 결과로 고정) | `TheoremProverTests` |
+| 원자 질의, `and`, `or`, `not`, `imply` | `theorem-prover.lisp:367-641, 833` | 원본 비교 통과 | `TheoremProverTests`, `connectives` |
 | 공리 평가 (분기 cut, 여러 정의 합집합) | `theorem-prover.lisp:958-1020` | 구현됨 (중첩 cut의 원본 동작까지 재현) | `TheoremProverTests.Axiom_*` |
-| `forall`, `exists` | `:693, :728` | 구현됨 | `TheoremProverFormsTests` |
-| `setof`, `bagof` | `:765` | 구현됨 | `TheoremProverFormsTests` |
-| `assign`, `assign*`, `call`, `eval`, `enforce` | `:538-614` | 원본 비교 통과 (`assign*`) / 구현됨 | `TheoremProverFormsTests`, `examples/test-assign-star` |
+| `forall`, `exists` (`:first` 범위 포함) | `:693, :728` | 원본 비교 통과 | `TheoremProverFormsTests`, `connectives` |
+| `setof`, `bagof` | `:765` | 원본 비교 통과 | `TheoremProverFormsTests`, `connectives` |
+| `assign`, `assign*`, `call`, `eval`, `enforce` | `:538-614` | 원본 비교 통과 (`assign*`, `enforce` 성공 경우) / 구현됨 | `TheoremProverFormsTests`, `examples/test-assign-star`, `connectives` |
 | `:first`, `:sort-by`, `:random` | `:176-182` | 원본 비교 통과 (`:sort-by`) / 구현됨 (`:random`은 `RandomSeed`) | `TheoremProverFormsTests`, `toy/sort` |
-| `:external` (일반 증명으로 대체) | `:791` | 구현됨 | `TheoremProverFormsTests` |
+| `:external` (일반 증명으로 대체) | `:791` | 원본 비교 통과 (외부 질의 훅 없는 원본과 같음) | `TheoremProverFormsTests`, `connectives` |
 
 ### 5.3 탐색 옵션
 
@@ -54,8 +54,8 @@
 |---|---|---|---|
 | `:which :first` / `:all` | `search.lisp` | 원본 비교 통과 | oracle fixtures 다수 |
 | `:shallowest` / `:all-shallowest` | `search.lisp:371,384` | 원본 비교 통과 | `toy/optimize` |
-| `:id-first` / `:id-all` | `shop3.lisp:318-360` | 원본 비교 통과 (반복 사이 상태 유지까지 재현) | `delivery.idfirst`, `toy/optimize`, `toy/ordering` |
-| `:random` | `decls.lisp:490-597` | 구현됨 (원본 난수와는 비교 불가, 같은 시드 같은 결과) | `SearchModesTests` |
+| `:id-first` / `:id-all` | `shop3.lisp:318-360` | 원본 비교 통과 (반복 사이 상태 유지까지 재현 — ADR-005) | `delivery.idfirst`, `toy/optimize`, `toy/ordering` |
+| `:random` | `decls.lisp:490-597` | 구현됨 (원본 난수와는 비교 불가, 같은 시드 같은 결과 — ADR-003) | `SearchModesTests` |
 | `:optimize-cost` (t / 숫자) | `search.lisp:214,462,475`, `shop3.lisp:268` | 원본 비교 통과 (`:all`과 함께 쓸 때 마지막 계획만 남는 원본 동작 포함) | `toy/optimize` 12개 호출 전부 |
 | `:plan-num-limit`, `:depth-cutoff`, `:time-limit`, 취소 | `search.lisp:63-110` | 구현됨 (시간 제한·취소는 증명 도중에도 확인) | `SearchModesTests` |
 | `:tasks`, `:collect-state`, `:explanation`, `:verbose` | `shop3.lisp:93-311` | `:explanation` 원본 비교 통과, `:collect-state`·`:tasks` 구현됨, `:verbose` 출력 미구현 | `PlanTreeTests`, `SearchModesTests` |
@@ -81,14 +81,16 @@
 
 | 차이 | 영향 | 처리 |
 |---|---|---|
-| 식 안의 값 없는 변수(`?x`)를 원본은 오류로, C#은 변수 자체로 평가 | 원본에서 계획이 나오는 도메인은 결과 같음. 잘못된 도메인만 C#에서 계속 진행 | 최종 리뷰에서 결정 |
-| 패키지를 붙여 쓴 `shop3:shop-forall`은 원본에서 forall 구문, C#은 일반 사실 | 사용자 도메인에서 거의 쓰지 않음. 붙이지 않은 `shop-forall`은 원본과 같음 | 최종 리뷰에서 ADR 여부 결정 |
-| 문자 비교 `equalp`가 대소문자 구분 (`#\a` ≠ `#\A`) | 문자 리터럴을 쓰는 도메인만 해당 | 최종 리뷰에서 수정 |
-| 파일의 모르는 최상위 구문을 경고만 하고 무시 (오타 난 `defproblem` 포함) | 오타 시 앞 문제를 풀 수 있음 | 최종 리뷰에서 `def*` 오타 거부 검토 |
+| ~~식 안의 값 없는 변수(`?x`)를 C#은 변수 자체로 평가~~ | — | **해결** (최종 수정): 원본처럼 `unbound variable` 오류 (`EvaluatorTests.UnboundVariable_Throws`, `PlannerTests.UnboundVariableInLispExpression_Throws`) |
+| 패키지를 붙여 쓴 `shop3:shop-forall`은 원본에서 forall 구문, C#은 일반 사실 | 사용자 도메인에서 거의 쓰지 않음. 붙이지 않은 `shop-forall`은 원본과 같음 | **해결**: 의도적 차이로 기록 — [ADR-002](../adr/ADR-002-lisp-text-front-end-differences.md) 1번 (PROPOSED) |
+| ~~문자 비교 `equalp`가 대소문자 구분~~ | — | **해결** (최종 수정): `char-equal`처럼 대소문자 무시 (`ConsTests.EqualP_CharsCaseInsensitive`) |
+| 파일의 모르는 최상위 구문을 경고만 하고 무시 (오타 난 `defproblem` 포함) | — | **해결** (최종 수정): 알 수 없는 `DEF*`/`MAKE-*`는 원본처럼 오류(위치 포함). CL·SHOP3 정의(`defun` 등)와 `find-plans` 등은 경고 후 무시 — [ADR-002](../adr/ADR-002-lisp-text-front-end-differences.md) 6번 |
+
+의도적 차이와 일부러 재현한 원본 특이 동작은 ADR로 기록했다(모두 PROPOSED, 사용자 승인 대기): 텍스트 입력 [ADR-002](../adr/ADR-002-lisp-text-front-end-differences.md), 탐색 옵션(wall-clock 시간 제한, `:random` 시드, `:state-type`, `:verbose`) [ADR-003](../adr/ADR-003-search-option-differences.md), CLI 트리 한 줄 [ADR-004](../adr/ADR-004-cli-tree-one-line.md), `:id-first` 재현 [ADR-005](../adr/ADR-005-id-first-reproduced.md), 공유 바인딩 셀(MUT → 계획 없음)·중첩 cut·`:all`+`:optimize-cost` 재현 [ADR-006](../adr/ADR-006-reproduced-lisp-quirks.md), 동시 호출 계약 [ADR-007](../adr/ADR-007-library-thread-safety.md).
 
 ## 2. 결과 동일성
 
-원본 비교 fixture: **330 / 330** (toy 예제, 시작 가이드 배달 예제, 원본 examples 7개, umt 테스트 도메인, M8에서 추가: 원본 예제 logistic·depots·blocks·UMT2, 원본 테스트 파일 `tests/` 묶음)
+원본 비교 fixture: **333 / 333** (toy 예제, 시작 가이드 배달 예제, 원본 examples 7개, umt 테스트 도메인, M8에서 추가: 원본 예제 logistic·depots·blocks·UMT2, 원본 테스트 파일 `tests/` 묶음, 최종 수정에서 추가: 조건식 연결사 `connectives` 3개)
 
 logistic 15번 문제(10번째 계획 설정)는 원본 저장소 `shop3/buildapp/test.sh`의 136단계 정답과 같다.
 
@@ -172,5 +174,5 @@ var robot = Var("robot");
 
 | 차이 | 이유 |
 |---|---|
-| CLI `--tree`는 한 줄 출력 (원본은 pprint 여러 줄) | 내용은 같음. pprint 배치 재현은 비용 대비 가치 낮음 |
+| CLI `--tree`는 한 줄 출력 (원본은 pprint 여러 줄) | 내용은 같음. pprint 배치 재현은 비용 대비 가치 낮음 ([ADR-004](../adr/ADR-004-cli-tree-one-line.md)) |
 | Explicit-stack search(`--ess`)의 의존성 기록은 미이식 | 이식 범위는 기본 재귀 탐색. 기본 탐색에서는 원본도 기록하지 않음 |

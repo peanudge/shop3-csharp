@@ -36,3 +36,9 @@
 | ADR | 제목 | 상태 |
 |---|---|---|
 | [ADR-001](ADR-001-lisp-shop3-as-oracle.md) | 원본 Lisp SHOP3를 정답 확인용(oracle)으로 사용 | APPROVED |
+| [ADR-002](ADR-002-lisp-text-front-end-differences.md) | Lisp 텍스트 입력(읽기·로드)의 의도적 차이 | PROPOSED |
+| [ADR-003](ADR-003-search-option-differences.md) | 탐색 옵션의 의도적 차이 (시간 제한, `:random`, `:state-type`, `:verbose`) | PROPOSED |
+| [ADR-004](ADR-004-cli-tree-one-line.md) | CLI `--tree`는 계획 트리를 한 줄로 출력 | PROPOSED |
+| [ADR-005](ADR-005-id-first-reproduced.md) | `:id-first`/`:id-all`은 반복 사이 상태 유지까지 원본대로 재현 | PROPOSED |
+| [ADR-006](ADR-006-reproduced-lisp-quirks.md) | 원본의 특이 동작(공유 바인딩 셀, 중첩 cut, `:all` + `:optimize-cost`)을 그대로 재현 | PROPOSED |
+| [ADR-007](ADR-007-library-thread-safety.md) | `Shop3Library`는 준비 후 `FindPlans` 동시 호출을 지원 | PROPOSED |
