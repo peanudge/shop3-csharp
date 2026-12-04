@@ -45,6 +45,12 @@ public class CrossCheckTests
           {"id": "m1", "task": ["m"], "branches": [{"pre": [], "subtasks": []}]}]}
         """, "methods[1].id", "m1");
 
+    [Fact] public void DuplicateMethodId_CaseInsensitive() => ErrorAt("""
+        {"domain": "d", "methods": [
+          {"id": "m1", "task": ["m"], "branches": [{"pre": [], "subtasks": []}]},
+          {"id": "M1", "task": ["m"], "branches": [{"pre": [], "subtasks": []}]}]}
+        """, "methods[1].id", "m1");
+
     // ---- functions ----
 
     [Theory]
@@ -54,6 +60,9 @@ public class CrossCheckTests
     [InlineData("""{"domain": "d", "operators": [{"task": ["!a", {"var": "x"}]}], "methods": [{"task": ["m"], "branches": [{"subtasks": [["!a", {"call": "door-open", "args": []}]]}]}]}""", "methods[0].branches[0].subtasks[0][1].call")]
     [InlineData("""{"domain": "d", "operators": [{"task": ["!a"], "pre": [{"eval": {"call": "+", "args": [{"call": "door-open", "args": []}]}}]}]}""", "operators[0].pre[0].eval.args[0].call")]
     public void UndeclaredFunction(string json, string path) => ErrorAt(json, path, "door-open");
+
+    [Fact] public void ForbiddenForm_IsNotBuiltin() =>
+        ErrorAt("""{"domain": "d", "operators": [{"task": ["!a"], "pre": [{"call": "setf", "args": [1, 2]}]}]}""", "operators[0].pre[0].call", "setf");
 
     [Fact] public void BuiltinCall_IsFine() => Valid("""
         {"domain": "d", "operators": [{"task": ["!a", {"var": "x"}, {"var": "y"}],
@@ -185,6 +194,15 @@ public class CrossCheckTests
             """);
         WarningAt(result, "methods[0].task[1]", "m");
     }
+
+    [Fact] public void HeadListPatternWithVariables_NoWarning() => Assert.Empty(ShopJson.Validate("""
+        {"domain": "d", "methods": [{"task": ["m", [{"var": "a"}, {"var": "b"}]],
+          "branches": [{"pre": [["p", {"var": "a"}, {"var": "b"}]], "subtasks": []}]}]}
+        """).Warnings);
+
+    [Fact] public void HeadVariableFreeList_Warns() => WarningAt(ShopJson.Validate("""
+        {"domain": "d", "methods": [{"task": ["m", [1, 2]], "branches": [{"pre": [], "subtasks": []}]}]}
+        """), "methods[0].task[1]", "m");
 
     [Fact] public void HeadConstant_OperatorAndAxiom()
     {

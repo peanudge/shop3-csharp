@@ -21,6 +21,12 @@ internal sealed class Evaluator(FunctionRegistry functions)
         Builtins.ContainsKey(upperName) || SpecialForms.Contains(upperName) || Forbidden.Contains(upperName)
         || upperName is "FUNCALL" or "APPLY";
 
+    /// <summary>
+    /// Names a domain may call as Lisp built-ins: the built-in functions, <c>FUNCALL</c>/<c>APPLY</c> and the allowed
+    /// special forms. Unlike <see cref="IsReservedName"/>, forbidden forms (<c>SETF</c>, <c>LET</c>, ...) are excluded.
+    /// </summary>
+    internal static bool IsCallableName(string upperName) => IsReservedName(upperName) && !Forbidden.Contains(upperName);
+
     static object Truth(bool b) => b ? Symbol.T : Symbol.Nil;
     static bool IsTrue(object x) => !ReferenceEquals(x, Symbol.Nil);
 

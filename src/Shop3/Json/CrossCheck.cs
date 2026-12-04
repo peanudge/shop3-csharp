@@ -15,8 +15,8 @@ internal static class CrossCheck
 {
     /// <summary>
     /// Checks a domain document: duplicate operator names and method ids; called functions (<c>call</c>,
-    /// <c>comparator</c>) neither Lisp built-ins nor declared in <c>functions</c>; declared functions missing from
-    /// <paramref name="functions"/> (skipped when <c>null</c>); method subtasks whose name or argument count matches no
+    /// <c>comparator</c>) neither callable Lisp built-ins (forbidden forms such as <c>SETF</c> do not count) nor
+    /// declared in <c>functions</c>; declared functions missing from <paramref name="functions"/> (skipped when <c>null</c>); method subtasks whose name or argument count matches no
     /// operator or method head of the document. Warns about singleton variables and constants in heads.
     /// </summary>
     public static void Domain(JsonNode doc, FunctionRegistry? functions, List<JsonDiagnostic> errors, List<JsonDiagnostic> warnings)
@@ -121,7 +121,7 @@ internal static class CrossCheck
                     if (key is "call" or "comparator" && Text(value) is { } fn)
                     {
                         var upper = fn.ToUpperInvariant();
-                        if (!Evaluator.IsReservedName(upper) && !declared.Contains(upper))
+                        if (!Evaluator.IsCallableName(upper) && !declared.Contains(upper))
                             errors.Add(new(Path(value!), $"function '{fn}' is neither a Lisp built-in nor declared in \"functions\""));
                     }
                     else CheckCalls(value, declared, errors);
@@ -160,13 +160,16 @@ internal static class CrossCheck
 
     // ---- warnings ----
 
-    /// <summary>A non-variable argument of an operator, method or axiom head.</summary>
+    /// <summary>
+    /// A head argument of an operator, method or axiom with no variable anywhere in it (a scalar, <c>{"const"}</c>,
+    /// <c>{"str"}</c>, a variable-free list). A list pattern holding variables is legal destructuring and passes.
+    /// </summary>
     static void HeadConstants(JsonNode? head, string owner, List<JsonDiagnostic> warnings)
     {
         if (head is not JsonArray a) return;
         for (var i = 1; i < a.Count; i++)
-            if (VarName(a[i]) is null)
-                warnings.Add(new(Path(a[i]!), $"argument {i} in the head of {owner} is not a variable"));
+            if (!ContainsVar(a[i]))
+                warnings.Add(new(Path(a[i]!), $"argument {i} in the head of {owner} is a constant (it contains no variable)"));
     }
 
     /// <summary>Variables (other than <c>_</c> and <c>_</c>-prefixed ones) occurring exactly once in the scope.</summary>
@@ -178,6 +181,14 @@ internal static class CrossCheck
             if (nodes.Count == 1 && !upper.StartsWith('_'))
                 warnings.Add(new(Path(nodes[0]), $"variable '{VarName(nodes[0])}' occurs only once in {owner}"));
     }
+
+    static bool ContainsVar(JsonNode? n) => n switch
+    {
+        _ when VarName(n) is not null => true,
+        JsonObject o => o.Any(p => ContainsVar(p.Value)),
+        JsonArray a => a.Any(ContainsVar),
+        _ => false,
+    };
 
     static void CollectVars(JsonNode? n, Dictionary<string, List<JsonNode>> occurrences)
     {
