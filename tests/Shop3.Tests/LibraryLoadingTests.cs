@@ -73,6 +73,24 @@ public class LibraryLoadingTests
         finally { Directory.Delete(dir, true); }
     }
 
+    // Ledger 70: a cyclic :include recursed until the stack overflowed, which kills the process.
+    [Theory]
+    [InlineData("(defdomain b (\n(:include c)))", "(defdomain c ((:include b)))")] // b -> c -> b
+    [InlineData("(defdomain b (\n(:include b)))", null)]                          // b -> b
+    public void Include_Cycle_FailsWithLine(string b, string? c)
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "b.lisp"), b);
+            if (c is not null) File.WriteAllText(Path.Combine(dir, "c.lisp"), c);
+            var ex = Assert.Throws<DomainParseException>(() => new Shop3Library().LoadText("(defdomain a ((:include b)))", "a.lisp", dir));
+            Assert.Contains("cyclic :include", ex.Message);
+            Assert.Contains("B", ex.Message);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     [Fact] public void Include_MissingFile_FailsWithLine()
     {
         var ex = Assert.Throws<DomainParseException>(() => new Shop3Library().LoadText("(defdomain a (\n(:include nowhere)))", "a.lisp", Path.GetTempPath()));

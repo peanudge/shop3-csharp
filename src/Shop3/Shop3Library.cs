@@ -214,7 +214,10 @@ public sealed class Shop3Library
 
     // ---- :include (input.lisp translate-include / domain-include-search / domain-include-parse) ----
 
-    IReadOnlyList<object> ResolveInclude(object item, string? fallbackDir)
+    IReadOnlyList<object> ResolveInclude(object item, string? fallbackDir) => ResolveInclude(item, fallbackDir, []);
+
+    /// <param name="active">The includes being expanded (file and domain), to stop a cycle (ledger 70).</param>
+    IReadOnlyList<object> ResolveInclude(object item, string? fallbackDir, List<string> active)
     {
         var parts = Lisp.IsList(item) ? Lisp.Iterate(item).ToList() : [];
         if (parts.Count is < 2 or > 3 || parts[1] is not Symbol domainName)
@@ -230,6 +233,9 @@ public sealed class Shop3Library
         var full = Path.IsPathRooted(relative) ? relative : Path.GetFullPath(relative, includingDir ?? Directory.GetCurrentDirectory());
         if (!File.Exists(full)) throw IncludeError(item, $"No such include file: {relative}");
 
+        var key = $"{domainName.Name.ToUpperInvariant()} in {full}";
+        if (active.Contains(key))
+            throw IncludeError(item, $"cyclic :include: {string.Join(" -> ", active.Append(key))}");
         var forms = SExprReader.ReadAll(File.ReadAllText(full), full);
         foreach (var f in forms)
         {
@@ -241,7 +247,12 @@ public sealed class Shop3Library
             var result = new List<object>();
             foreach (var it in items)
             {
-                if (it is Cons { Car: Symbol { IsKeyword: true, Name: "INCLUDE" } }) result.AddRange(ResolveInclude(it, Path.GetDirectoryName(full)));
+                if (it is Cons { Car: Symbol { IsKeyword: true, Name: "INCLUDE" } })
+                {
+                    active.Add(key);
+                    try { result.AddRange(ResolveInclude(it, Path.GetDirectoryName(full), active)); }
+                    finally { active.RemoveAt(active.Count - 1); }
+                }
                 else result.Add(it);
             }
             return result;
