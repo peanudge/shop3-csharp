@@ -49,9 +49,35 @@ public static class Lisp
         return result;
     }
 
+    /// <summary>
+    /// The reader's representation of a C#-built S-expression: boxed <c>int</c>, <c>short</c>, <c>sbyte</c>,
+    /// <c>byte</c>, <c>ushort</c> and <c>uint</c> become <c>long</c> (the reader's integer), deep through conses. Returns
+    /// <paramref name="x"/> itself when nothing changes. Applied where C# values enter the engine (final review I1).
+    /// </summary>
+    internal static object Canonicalize(object x)
+    {
+        switch (x)
+        {
+            case int i: return (long)i;
+            case short i: return (long)i;
+            case sbyte i: return (long)i;
+            case byte i: return (long)i;
+            case ushort i: return (long)i;
+            case uint i: return (long)i;
+            case Cons c:
+                var a = Canonicalize(c.Car);
+                var d = Canonicalize(c.Cdr);
+                return ReferenceEquals(a, c.Car) && ReferenceEquals(d, c.Cdr) ? c : new Cons(a, d);
+            default: return x;
+        }
+    }
+
     public static bool Eql(object a, object b)
     {
         if (ReferenceEquals(a, b)) return true;
+        // A boxed int is the same Lisp integer as the long the reader makes (safety net behind Canonicalize).
+        if (a is int ia) a = (long)ia;
+        if (b is int ib) b = (long)ib;
         if (!IsNumber(a) || a.GetType() != b.GetType()) return false;
         return a switch
         {

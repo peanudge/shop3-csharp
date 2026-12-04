@@ -43,6 +43,7 @@ public sealed class MixedState
             {
                 case double d: h.Add(BitConverter.DoubleToInt64Bits(d)); break;
                 case float f: h.Add(BitConverter.SingleToInt32Bits(f)); break;
+                case int i: h.Add((long)i); break; // EQL treats int as long
                 default: h.Add(o); break; // Symbol: reference hash; string/integers/Ratio: value hash
             }
         }

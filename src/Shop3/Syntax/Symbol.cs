@@ -2,7 +2,11 @@ using System.Collections.Concurrent;
 
 namespace Shop3.Syntax;
 
-/// <summary>An interned Lisp symbol. Callers pass already upper-cased names.</summary>
+/// <summary>
+/// An interned Lisp symbol. <see cref="Intern"/> and <see cref="Keyword"/> take the name exactly as stored, i.e. as
+/// the reader upper-cases it (<c>"PLATE1"</c>); <c>Symbol.Intern("plate1")</c> is a different symbol that no domain
+/// text can name. From C#, prefer <see cref="Of"/>, which upper-cases like the reader.
+/// </summary>
 public sealed class Symbol
 {
     // Declared before Nil/T: static initializers run in textual order.
@@ -40,7 +44,15 @@ public sealed class Symbol
     public bool IsPrimitive => !IsKeyword && Name.StartsWith('!');
     public bool IsInternal => !IsKeyword && Name.StartsWith("!!", StringComparison.Ordinal);
 
+    /// <summary>The symbol with exactly this (already upper-cased) name. See <see cref="Of"/> for reader-style names.</summary>
     public static Symbol Intern(string name) => Table.GetOrAdd(name, n => new Symbol(n, false));
+
+    /// <summary>
+    /// The symbol the reader would produce for <paramref name="name"/>: upper-cased (invariant culture), and a keyword
+    /// when it starts with <c>:</c>. <c>Symbol.Of("plate1")</c> is the domain text's <c>plate1</c>.
+    /// </summary>
+    public static Symbol Of(string name) =>
+        name.StartsWith(':') ? Keyword(name[1..].ToUpperInvariant()) : Intern(name.ToUpperInvariant());
 
     /// <summary>A fresh symbol not entered in the intern table (like GENSYM); flags derive from the name.</summary>
     public static Symbol MakeUninterned(string name) => new(name, false, isInterned: false);

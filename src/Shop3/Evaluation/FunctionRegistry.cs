@@ -42,10 +42,14 @@ public sealed class FunctionRegistry
 
     internal void Freeze() => IsReadOnly = true;
 
+    /// <summary>
+    /// Registers a raw function. Its arguments arrive as the engine's values; its result may use C# <c>int</c> (and
+    /// other small integer types) anywhere, which are converted to Lisp integers (<c>long</c>).
+    /// </summary>
     public void Register(string name, LispFunction fn)
     {
         ThrowIfReadOnly(name);
-        functions[Symbol.Intern(name.ToUpperInvariant())] = fn;
+        functions[Symbol.Intern(name.ToUpperInvariant())] = args => Lisp.Canonicalize(fn(args));
     }
 
     void ThrowIfReadOnly(string name)

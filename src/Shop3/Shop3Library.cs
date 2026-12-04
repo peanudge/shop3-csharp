@@ -87,15 +87,34 @@ public sealed class Shop3Library
         LastDomain = d;
     }
 
+    /// <summary>
+    /// Registers a problem. C# <c>int</c>s (and other small integer types) in its state and tasks are stored as Lisp
+    /// integers (<c>long</c>). The tasks must be a normalized net; <see cref="Building.ProblemBuilder"/> builds one.
+    /// </summary>
     public void AddProblem(Problem p)
     {
+        p = Canonical(p);
         problems[Key(p.Name)] = p;
         LastProblem = p;
     }
 
-    /// <summary>Builds a problem without registering it (the analogue of <c>make-problem</c> instance creation).</summary>
+    /// <summary>
+    /// Builds a problem without registering it (the analogue of <c>make-problem</c> instance creation). The state and
+    /// tasks are S-expressions as the reader makes them: build symbols with <see cref="Symbol.Of"/> (it upper-cases, as
+    /// the reader does); C# <c>int</c>s are converted to Lisp integers (<c>long</c>). <see cref="Building.ProblemBuilder"/>
+    /// does all of this for you and is the easier way to build a problem in C#.
+    /// </summary>
     public Problem CreateProblem(string domainName, IEnumerable<object> state, object tasks, string? name = null) =>
-        new((name ?? "ANONYMOUS").ToUpperInvariant(), domainName.ToUpperInvariant(), [.. state], TaskNet.Normalize(tasks));
+        new((name ?? "ANONYMOUS").ToUpperInvariant(), domainName.ToUpperInvariant(), [.. state.Select(Lisp.Canonicalize)],
+            TaskNet.Normalize(Lisp.Canonicalize(tasks)));
+
+    static Problem Canonical(Problem p)
+    {
+        var state = p.State.Select(Lisp.Canonicalize).ToList();
+        var tasks = Lisp.Canonicalize(p.Tasks);
+        return state.Zip(p.State).All(x => ReferenceEquals(x.First, x.Second)) && ReferenceEquals(tasks, p.Tasks)
+            ? p : p with { State = state, Tasks = tasks };
+    }
 
     /// <summary>
     /// Finds plans for a problem (the analogue of <c>find-plans</c>, shop3.lisp:93). The domain is
@@ -113,7 +132,10 @@ public sealed class Shop3Library
             : LastDomain ?? throw new InvalidOperationException("Domain not supplied and problem does not specify domain.");
         // Domain-local functions (builder lambdas) first, then the library's.
         var functions = domain.LocalFunctions.IsEmpty ? Functions : domain.LocalFunctions.Over(Functions);
-        return new Planner(domain, new Evaluator(functions), options ?? new PlanOptions(), cancellationToken).Run(problem);
+        options ??= new PlanOptions();
+        if (options.Tasks is { } tasks && !ReferenceEquals(Lisp.Canonicalize(tasks), tasks))
+            options = options with { Tasks = Lisp.Canonicalize(tasks) };
+        return new Planner(domain, new Evaluator(functions), options, cancellationToken).Run(Canonical(problem));
     }
 
     public PlanResult FindPlans(string problemName, PlanOptions? options = null, CancellationToken cancellationToken = default) =>
