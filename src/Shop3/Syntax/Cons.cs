@@ -121,6 +121,7 @@ public static class Lisp
                 continue;
             }
             if (a is string sa && b is string sb) return string.Equals(sa, sb, StringComparison.OrdinalIgnoreCase);
+            if (a is char ca1 && b is char cb1) return char.ToUpperInvariant(ca1) == char.ToUpperInvariant(cb1); // CHAR-EQUAL
             if (IsNumber(a) && IsNumber(b)) return Numbers.NumEquals(a, b);
             return Eql(a, b);
         }

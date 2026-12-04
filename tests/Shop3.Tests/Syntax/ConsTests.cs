@@ -10,6 +10,15 @@ public class ConsTests
     [Fact] public void List_Empty_IsNil() => Assert.Same(Symbol.Nil, Lisp.List());
     [Fact] public void Equal_IsStructural() => Assert.True(Lisp.Equal(Lisp.List(S("A"), 1L), Lisp.List(S("A"), 1L)));
     [Fact] public void Eql_DistinguishesNumberTypes() => Assert.False(Lisp.Eql(1L, 1.0f));
+    // CL EQUALP compares characters with CHAR-EQUAL (case-insensitive); EQUAL with EQL (ledger 85, M9).
+    [Fact] public void EqualP_CharsCaseInsensitive()
+    {
+        Assert.True(Lisp.EqualP('a', 'A'));
+        Assert.True(Lisp.EqualP(Lisp.List('x'), Lisp.List('X')));
+        Assert.False(Lisp.EqualP('a', 'b'));
+        Assert.False(Lisp.Equal('a', 'A'));
+    }
+
     [Fact] public void EqualP_ComparesNumbersByValue() => Assert.True(Lisp.EqualP(1L, 1.0f));
 
     [Fact] public void Eql_ConsIsReferenceAndNumbersByValue()
