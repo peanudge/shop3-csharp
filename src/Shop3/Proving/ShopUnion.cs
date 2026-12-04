@@ -1,5 +1,4 @@
 using Shop3.Syntax;
-using Shop3.Unification;
 
 namespace Shop3.Proving;
 
@@ -23,22 +22,5 @@ internal static class ShopUnion
             if (!member) result.Add(e2);
         }
         return result;
-    }
-
-    /// <summary>Union of answer lists; two answers are the same when their pairs are pairwise the same variable with EQUAL values.</summary>
-    public static List<Bindings> Union(IReadOnlyList<Bindings> a, IReadOnlyList<Bindings> b) => Union(a, b, SameAnswer);
-
-    static bool SameAnswer(Bindings x, Bindings y)
-    {
-        using var ex = x.Pairs.GetEnumerator();
-        using var ey = y.Pairs.GetEnumerator();
-        while (true)
-        {
-            bool hx = ex.MoveNext(), hy = ey.MoveNext();
-            if (hx != hy) return false;
-            if (!hx) return true;
-            if (!ReferenceEquals(ex.Current.Item1, ey.Current.Item1) || !Lisp.Equal(ex.Current.Item2, ey.Current.Item2))
-                return false;
-        }
     }
 }

@@ -8,13 +8,13 @@ public class UnifierTests
 {
     [Fact] public void UnifiesNested()
     {
-        var b = Unifier.Unify(R("(at ?x (box ?y))"), R("(at r1 (box b2))"), Bindings.Empty)!;
+        var b = Unifier.Unify(R("(at ?x (box ?y))"), R("(at r1 (box b2))"))!;
         Assert.Equal("(AT R1 (BOX B2))", P(Unifier.Substitute(R("(at ?x (box ?y))"), b)));
     }
-    [Fact] public void FailsOnConflict() => Assert.Null(Unifier.Unify(R("(p ?x ?x)"), R("(p a b)"), Bindings.Empty));
+    [Fact] public void FailsOnConflict() => Assert.Null(Unifier.Unify(R("(p ?x ?x)"), R("(p a b)")));
     [Fact] public void DottedTail()
     {
-        var b = Unifier.Unify(R("(?g . ?rest)"), R("(a b c)"), Bindings.Empty)!;
+        var b = Unifier.Unify(R("(?g . ?rest)"), R("(a b c)"))!;
         Assert.Equal("(B C)", P(Unifier.Substitute(R("?rest"), b)));
     }
     [Fact] public void Standardize_SameNameSameFreshVar_IncludingAnonymous()
@@ -35,27 +35,21 @@ public class UnifierTests
     }
     [Fact] public void Unify_PairsOrderMatchesLisp()
     {
-        var b = Unifier.Unify(R("(p ?x ?y)"), R("(p a b)"), Bindings.Empty)!;
+        var b = Unifier.Unify(R("(p ?x ?y)"), R("(p a b)"))!;
         Assert.Equal("?X=A ?Y=B", string.Join(" ", b.Pairs.Select(p => p.Item1.Name + "=" + P(p.Item2))));
     }
     [Fact] public void TwoVariables_FirstBoundToSecond()
     {
-        var b = Unifier.Unify(R("?x"), R("?y"), Bindings.Empty)!;
+        var b = Unifier.Unify(R("?x"), R("?y"))!;
         Assert.Equal("?Y", P(Unifier.Substitute(R("?x"), b)));
     }
     [Fact] public void ChainsAcrossListElements()
     {
-        var b = Unifier.Unify(R("(p ?x ?y)"), R("(p ?y a)"), Bindings.Empty)!;
+        var b = Unifier.Unify(R("(p ?x ?y)"), R("(p ?y a)"))!;
         Assert.Equal("(P A A)", P(Unifier.Substitute(R("(p ?x ?y)"), b)));
     }
-    [Fact] public void RespectsExistingBindings()
-    {
-        var b0 = Bindings.Empty.Bind(Symbol.Intern("?X"), Symbol.Intern("A"));
-        Assert.Null(Unifier.Unify(R("?x"), R("b"), b0));
-        Assert.NotNull(Unifier.Unify(R("?x"), R("a"), b0));
-    }
-    [Fact] public void NilAndEmptyList() => Assert.NotNull(Unifier.Unify(R("nil"), R("()"), Bindings.Empty));
-    [Fact] public void OccursCheckFails() => Assert.Null(Unifier.Unify(R("?x"), R("(f ?x)"), Bindings.Empty));
+    [Fact] public void NilAndEmptyList() => Assert.NotNull(Unifier.Unify(R("nil"), R("()")));
+    [Fact] public void OccursCheckFails() => Assert.Null(Unifier.Unify(R("?x"), R("(f ?x)")));
     [Fact] public void GroundAndVariables()
     {
         Assert.True(Unifier.IsGround(R("(a (b c))")));

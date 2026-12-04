@@ -432,7 +432,7 @@ internal sealed class TheoremProver(Domain domain, Evaluator evaluator)
         bool foundMatch = false;
         foreach (var r in state.Candidates(goal1))
         {
-            var mgu1 = Unifier.Unify(goal1, r, Bindings.Empty);
+            var mgu1 = Unifier.Unify(goal1, r);
             if (mgu1 is null) continue;
             foundMatch = true;
             var newAnswers = Seek(Unifier.Substitute(remaining, mgu1), state, Unifier.Substitute(varVals, mgu1), just1);
@@ -471,7 +471,7 @@ internal sealed class TheoremProver(Domain domain, Evaluator evaluator)
         parts.AddRange(axiom.Branches.Select(b => b.Body));
         var standardized = Lisp.Iterate(Unifier.Standardize(Lisp.List([.. parts]))).ToList();
 
-        var mgu1 = Unifier.Unify(goal1, standardized[0], Bindings.Empty);
+        var mgu1 = Unifier.Unify(goal1, standardized[0]);
         if (mgu1 is null) return (NoAnswers, false);
         var committed = new StrongBox<bool>(false);
         for (int i = 1; i < standardized.Count; i++)

@@ -164,10 +164,9 @@ public class TheoremProverTests
 
     [Fact] public void ShopUnion_AThenNewMembersOfB()
     {
-        var x = Symbol.Intern("?X");
-        Bindings B(string v) => Bindings.Empty.Bind(x, Symbol.Intern(v));
-        var u = ShopUnion.Union([B("A"), B("B")], [B("B"), B("C"), B("C")]);
+        object S(string v) => Symbol.Intern(v);
+        var u = ShopUnion.Union([S("A"), S("B")], [S("B"), S("C"), S("C")], Lisp.Equal);
         // Duplicates inside b are kept: membership is tested against a only (unify.lisp:130).
-        Assert.Equal("(((?X . A)) ((?X . B)) ((?X . C)) ((?X . C)))", Show(u));
+        Assert.Equal(["A", "B", "C", "C"], u.Select(x => ((Symbol)x).Name));
     }
 }

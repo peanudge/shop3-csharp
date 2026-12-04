@@ -41,7 +41,7 @@ internal static class OperatorApplication
                 $"task arity mismatch: task {SExprPrinter.Prin1(taskBody)} does not match operator head {SExprPrinter.Prin1(op.Head)}");
 
         // :101 (unify head (apply-substitution task-body in-unifier))
-        var unified = Unifier.Unify(head, Substitution.Apply(taskBody, inUnifier), Bindings.Empty);
+        var unified = Unifier.Unify(head, Substitution.Apply(taskBody, inUnifier));
         if (unified is null) return null;
         // :112 (compose-substitutions operator-unifier in-unifier)
         var operatorUnifier = Substitution.Compose(Substitution.From(unified), inUnifier);

@@ -332,7 +332,7 @@ internal static class TaskReduction
                 $"task arity mismatch: task {SExprPrinter.Prin1(taskBody)} does not match method head {SExprPrinter.Prin1(method.Head)}");
 
         // :281 (unify method-head (apply-substitution task-body in-unifier))
-        var headUnifier = Unifier.Unify(methodHead, Substitution.Apply(taskBody, inUnifier), Bindings.Empty);
+        var headUnifier = Unifier.Unify(methodHead, Substitution.Apply(taskBody, inUnifier));
         if (headUnifier is null) return ([], []);
         // :291 (compose-substitutions in-unifier task-unifier)
         var taskUnifier = Substitution.Compose(inUnifier, Substitution.From(headUnifier));

@@ -10,24 +10,10 @@ internal static class Unifier
     static bool IsVar(object x) => x is Symbol { IsVariable: true };
 
     /// <summary>
-    /// Unifies a and b under existing bindings. Mirrors UNIFY/UNIFY1 (unify.lisp); the occurs
-    /// check present in the Lisp UNIFY1 is kept. Null means FAIL.
+    /// UNIFY (unify.lisp): the most general unifier of a and b, or null for FAIL. The occurs check present in the Lisp
+    /// UNIFY1 is kept. As in the Lisp callers, there are no incoming bindings: substitute them into the arguments first.
     /// </summary>
-    public static Bindings? Unify(object a, object b, Bindings bindings)
-    {
-        var sa = bindings.IsEmpty ? a : Substitute(a, bindings);
-        var sb = bindings.IsEmpty ? b : Substitute(b, bindings);
-        var u = UnifyRaw(sa, sb);
-        if (u is null) return null;
-        if (bindings.IsEmpty) return u; // Lisp UNIFY result as-is
-        // Incremental extension (no Lisp counterpart): old values get u applied, u's pairs go in front in order.
-        var result = Bindings.Empty;
-        foreach (var (v, val) in bindings.Pairs.Reverse())
-            result = result.Bind(v, Substitute(val, u));
-        foreach (var (v, val) in u.Pairs.Reverse())
-            result = result.Bind(v, val);
-        return result;
-    }
+    public static Bindings? Unify(object a, object b) => UnifyRaw(a, b);
 
     // Pair lists are kept newest-first, like the Lisp list.
     static Bindings? UnifyRaw(object e1, object e2)
