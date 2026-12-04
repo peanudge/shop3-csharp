@@ -166,6 +166,43 @@ public class PlannerTests
         Assert.Equal(1.0f, r.Plans[0].Steps[0].Cost);
     }
 
+    // Ledger 132, mut3 (shadowing). plan.sh: (!OK A) (!SHOW A). PICK's first method binds the cell of TOP's self-bound
+    // ?x (through PICK's own, shadowing ?x) to A and then fails; the mutation survives backtracking, so the second
+    // method plans (!OK A), not (!OK ?X), and the sibling task (inner ?x) sees A too.
+    [Fact] public void ComposeMutation_ThroughShadowingVariable_SurvivesBacktracking()
+    {
+        var r = RunText("""
+            (defdomain mut3b (
+              (:operator (!ok ?v) () () ())
+              (:operator (!show ?v) () () ())
+              (:operator (!never) ((impossible)) () ())
+              (:method (top) ((or (p ?x) (q))) ((pick ?x) (inner ?x)))
+              (:method (pick ?x) () ((bind ?x) (!never)))
+              (:method (pick ?x) () ((!ok ?x)))
+              (:method (bind a) () ())
+              (:method (inner ?x) () ((!show ?x)))))
+            (defproblem mut3b-p mut3b ((q)) ((top)))
+            """);
+        Assert.Equal(["(!OK A)", "(!SHOW A)"], Steps(r));
+    }
+
+    // Ledger 132, mut4 (operator side). plan.sh: (!SHOW ?X568). An operator head unification (!take a) does not
+    // rewrite the cell of TOP's self-bound ?x: after backtracking, the second CHOOSE method still sees ?x unbound.
+    [Fact] public void OperatorUnification_DoesNotMutateAncestorCells()
+    {
+        var r = RunText("""
+            (defdomain mut4 (
+              (:operator (!take a) () () ())
+              (:operator (!show ?y) () () ())
+              (:operator (!never) ((impossible)) () ())
+              (:method (top) ((or (p ?x) (q))) ((choose ?x)))
+              (:method (choose ?z) () ((!take ?z) (!never)))
+              (:method (choose ?z) () ((!show ?z)))))
+            (defproblem mut4-p mut4 ((q)) ((top)))
+            """);
+        Assert.Matches(@"^\(!SHOW \?X\d+\)$", Assert.Single(Steps(r)));
+    }
+
     // run.sh: "No method definition for task UNDEFINED-TASK" / "No operator for task (:TASK !UNDEFINED-OP)".
     [Fact] public void MissingMethodOrOperator_Throws()
     {
