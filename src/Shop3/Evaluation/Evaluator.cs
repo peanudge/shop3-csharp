@@ -67,7 +67,9 @@ public sealed class Evaluator(FunctionRegistry functions)
         switch (expr)
         {
             case Symbol s:
-                if (s.IsVariable || s.IsKeyword || ReferenceEquals(s, Symbol.T) || ReferenceEquals(s, Symbol.Nil)) return s;
+                // A variable left after substitution is unbound: SBCL signals "The variable ?X is unbound" (final review C2).
+                // A quoted variable never gets here: QUOTE returns its argument unevaluated.
+                if (s.IsKeyword || ReferenceEquals(s, Symbol.T) || ReferenceEquals(s, Symbol.Nil)) return s;
                 throw new ShopEvaluationException($"unbound variable: {s.Name}");
             case Cons c:
                 return EvalCons(c);

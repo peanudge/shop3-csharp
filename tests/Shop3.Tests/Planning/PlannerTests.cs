@@ -75,6 +75,18 @@ public class PlannerTests
         Assert.Throws<InvalidOperationException>(() => planner.Run(lib.LastProblem!));
     }
 
+    // Final review C2, the reviewer's probe: scripts/lisp/plan.sh prints "plan: The variable #:?TOX579 is unbound."
+    // for both domains (an unbound variable in a cost, and in an EVAL precondition).
+    [Theory]
+    [InlineData("(:operator (!go ?x) () () () (list ?tox))")]
+    [InlineData("(:operator (!go ?x) ((eval (eq ?tox '?tox))) () ())")]
+    public void UnboundVariableInLispExpression_Throws(string op)
+    {
+        var ex = Assert.Throws<ShopEvaluationException>(() => RunText(
+            $"(defdomain tox ({op} (:method (run ?x) () ((!go ?x))))) (defproblem p tox () ((run a)))"));
+        Assert.Contains("unbound variable: ?TOX", ex.Message);
+    }
+
     [Fact] public void Inop_IsStrippedFromPlanSteps()
     {
         var r = RunFile("tests/fixtures/getting-started/delivery.lisp");

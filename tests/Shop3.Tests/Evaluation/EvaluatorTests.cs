@@ -43,7 +43,10 @@ public class EvaluatorTests
     }
     [Fact] public void ShortCircuit() => Assert.Equal(1L, Eval("(or 1 (error \"boom\"))"));
     [Fact] public void ZeroIsTrue() => Assert.Equal(1L, Eval("(if 0 1 2)"));
-    [Fact] public void UnboundVariableEvaluatesToItself() => Assert.Same(Symbol.Intern("?X"), Eval("?x"));
+    // SBCL: "The variable #:?TOX579 is unbound." (final review C2). A quoted variable stays data.
+    [Fact] public void UnboundVariable_Throws() =>
+        Assert.Contains("unbound variable: ?X", Assert.Throws<ShopEvaluationException>(() => Eval("?x")).Message);
+    [Fact] public void QuotedVariable_IsData() => Assert.Same(Symbol.Intern("?X"), Eval("'?x"));
     [Fact] public void Format_ToString()
     {
         Assert.Equal("a=FOO b=\"hi\" c=42\n", Eval("(format nil \"a=~a b=~s c=~d~%\" 'foo \"hi\" 42)"));
