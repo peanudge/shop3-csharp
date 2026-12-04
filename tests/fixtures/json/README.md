@@ -5,9 +5,9 @@ Existing `.lisp` fixture domains rewritten by hand in the JSON domain language (
 plans every `<name>.<case>.problem.json` against the domains `<name>.domain.json` and `<name>.*.domain.json`, and
 the problem of the same name (the JSON `problem` value) from the one `tests/fixtures/**/<name>.lisp` outside this
 folder, with `:which :first` and `:which :all`; steps and costs must print identically. It also plans the `ShopJson.ToLisp`
-text of the JSON files, and requires the JSON domains to load without cross-check warnings except the ones listed in
-`AllowedWarnings`. To add one: copy the `.lisp` domain item by item (same variable names, same branch order), write one
-problem file per `.lisp` problem the fixture's `.options` use, register any Lisp `defun` the domain calls in
+text of the JSON files, and requires the JSON domains to load without cross-check warnings (`AllowedWarnings` is empty).
+The expected cases per fixture are listed in `ExpectedCases`; keep it in step with the table below. To add one: copy
+the `.lisp` domain item by item (same variable names, same branch order), write one problem file per `.lisp` problem the fixture's `.options` use, register any Lisp `defun` the domain calls in
 `FixtureFunctions.RegisterFor`, and list the functions in the domain's `functions`.
 
 Problem files name their domain. A `.lisp` problem without a domain (`axiom-else-bug`, `sort-by`) is planned with that
@@ -20,8 +20,8 @@ both `"problem": "simple-sort-by"`).
 | scenarios/lab-robot | all 7 | `first`, `call` of a C# function (`can-reach`), `not`/`and` |
 | connectives/connectives | p-connectives | `exists`, `forall` (condition), `first` around `exists`, `bagOf`, `setOf`, `imply`, `enforce`, `external` |
 | examples/protection-test | all 13 | `protect` (atom and `not`) in add and delete, duplicate method heads, `ordered`/`unordered` in problems |
-| examples/axiom-else-bug | is-domain-ok, testing-labeled-axioms | axioms with named branches, `call` of `=`/`<=`, `eval` of `error`, list pattern in an axiom head, keyword constants |
-| examples/test-assign-star | 7 (see below) | `assignEach` (`assign*`), axioms with `not`, an axiom with an empty body, `eval` of a C# function |
+| examples/axiom-else-bug | is-domain-ok, testing-labeled-axioms | axioms with unnamed and named branches, `call` of `=`. The `eval` of `error` branches, `check-constraint` (list pattern in the head, `call` of `<=`, keyword constants) and `test-patch` are converted and loaded but not planned |
+| examples/test-assign-star | 7 (see below) | planned: `!pickup`, the `pickup` method, `!pickup2` with the `choose` axiom (`assignEach`, i.e. `assign*`). Converted and loaded only: `pickup2`, `pickup3`, `!check` with the `different`/`same` axioms (`not`, empty body), `print-current-state` (`eval` of a C# function) |
 | tests/sort-by | simple-sort-by on `sort-by` and `sort-by-highest` | `sortBy` asc and desc (`#'>`), operator with only `add` |
 | toy/ordering | p1, p2, p3 | nested `unordered`/`ordered` in methods and problems |
 | examples/effects | all 5 | `forall` effects in delete and add, `fail` tokens, a variable as the whole add/delete list, `!!` operators |
@@ -41,12 +41,12 @@ both `"problem": "simple-sort-by"`).
   reached only by `testing-check-constraint`, which has no oracle case (it errors in SBCL).
 - test-assign-star: the problems whose tasks hold a variable (`(!pickup2 ?a)`, `need-second`, …); a JSON problem cannot
   contain variables. Planned: get-something, shouldnt-work, get-something-with-choose, get-many-things-no-choose1/2,
-  get-many-things-no-var, get-something-method. The `print-current-state` method is therefore defined but not planned.
+  get-many-things-no-var, get-something-method. Of these only get-something-with-choose reaches the `choose` axiom
+  (`assign*`); the `pickup2`/`pickup3`/`print-current-state` methods and `!check` with its `different`/`same` axioms
+  are only reached by the variable problems, so they are converted and loaded but not planned.
 - user-inop: unord-q and unord-r (about 5 s each for the four plannings a case runs); unord-p covers `immediate`.
 
-**Variable renames and allowed warnings.** Variables that occur once and are don't-cares are renamed with a `_` prefix
-(`?y` → `{"var": "_y"}` in connectives `test-forall`/`test-external`, `?x` in `test-bagof`/`test-setof`, the unused
-arguments of `!found`/`!none`, `!b2` in ordering, `?q`/`?w` in unbound); plans print bound values, not names, so this
-changes nothing. A head variable that one branch of a multi-branch method or axiom does not use cannot be renamed (the
-head is shared), so those warnings are allowed explicitly: axiom-else-bug (`ok-precondition`, `labeled-precondition`,
-`check-constraint`), connectives (`test-imply` branch-no), user-inop (`finish` fallback branch).
+**Variable renames.** Variables that occur once and are don't-cares are renamed with a `_` prefix (`?y` → `{"var": "_y"}`
+in connectives `test-forall`/`test-external`, `?x` in `test-bagof`/`test-setof`, the unused arguments of
+`!found`/`!none`, `!b2` in ordering, `?q`/`?w` in unbound); plans print bound values, not names, so this changes nothing.
+A method or axiom head variable that a branch ignores is not warned about (spec §5.2), so no warnings are allowed.

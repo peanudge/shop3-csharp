@@ -168,20 +168,30 @@ public class CrossCheckTests
 
     [Fact] public void SingletonVariable_MethodBranchWithHead()
     {
+        // ?a is a head variable that branch 1 ignores (a base case): no warning; ?b occurs once in branch 1 only.
         var result = ShopJson.Validate("""
             {"domain": "d", "methods": [{"task": ["m", {"var": "a"}], "branches": [
               {"pre": [["p", {"var": "a"}]]},
               {"pre": [["q", {"var": "b"}]]}]}]}
             """);
-        WarningAt(result, "methods[0].task[1]", "a");
         WarningAt(result, "methods[0].branches[1].pre[0][1]", "b");
-        Assert.Equal(2, result.Warnings.Count);
+        Assert.Single(result.Warnings);
     }
+
+    [Fact] public void HeadVariableUnusedInAnyBranch_NoWarning() => Assert.Empty(ShopJson.Validate("""
+        {"domain": "d",
+         "methods": [{"task": ["m", {"var": "a"}], "branches": [{"pre": [], "subtasks": []}]}],
+         "axioms": [{"head": ["near", {"var": "x"}, {"var": "y"}], "branches": [{"body": [["p", {"var": "x"}]]}, {"body": []}]}]}
+        """).Warnings);
+
+    [Fact] public void OperatorHeadVariableUnused_StillWarns() => WarningAt(
+        ShopJson.Validate("""{"domain": "d", "operators": [{"task": ["!a", {"var": "x"}]}]}"""),
+        "operators[0].task[1]", "x");
 
     [Fact] public void SingletonVariable_AxiomBranchWithHead()
     {
         var result = ShopJson.Validate("""
-            {"domain": "d", "axioms": [{"head": ["near", {"var": "a"}], "branches": [{"body": [["p", {"var": "a"}, {"var": "z"}]]}]}]}
+            {"domain": "d", "axioms": [{"head": ["near", {"var": "a"}], "branches": [{"body": [["p", {"var": "a"}, {"var": "z"}]]}, {"body": []}]}]}
             """);
         WarningAt(result, "axioms[0].branches[0].body[0][2]", "z");
         Assert.Single(result.Warnings);

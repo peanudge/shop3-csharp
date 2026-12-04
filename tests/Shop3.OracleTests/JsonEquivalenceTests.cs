@@ -19,31 +19,33 @@ public class JsonEquivalenceTests
     static string JsonDir => Path.Combine(OracleFixtures.FixtureRoot, "json");
 
     /// <summary>
-    /// Warnings a JSON domain cannot avoid without changing what it means; see tests/fixtures/json/README.md.
-    /// Each entry is "path: message" as the cross-check reports it.
+    /// Warnings a JSON domain cannot avoid without changing what it means, per domain file, as "path: message"; see
+    /// tests/fixtures/json/README.md. Empty: since head variables of methods and axioms are never singletons
+    /// (spec §5.2), every corpus domain loads without warnings.
     /// </summary>
-    static readonly Dictionary<string, string[]> AllowedWarnings = new()
+    static readonly Dictionary<string, string[]> AllowedWarnings = new();
+
+    /// <summary>
+    /// The cases of the corpus (the middle part of <c>&lt;name&gt;.&lt;case&gt;.problem.json</c>), as listed in
+    /// tests/fixtures/json/README.md, so a renamed or deleted file cannot shrink the corpus unnoticed.
+    /// </summary>
+    static readonly Dictionary<string, string[]> ExpectedCases = new()
     {
-        // (test-imply ?b): the fallback branch-no does not use ?b, and a method has one head for all its branches.
-        ["connectives.domain.json"] =
-        [
-            "methods[8].task[1]: variable 'b' occurs only once in method 'test-imply' (branch 1)",
-        ],
-        // (finish ?x ?y): the fallback branch reduces to (!!inop) and uses neither head variable.
-        ["user-inop.domain.json"] =
-        [
-            "methods[2].task[1]: variable 'x' occurs only once in method 'finish' (branch 1)",
-            "methods[2].task[2]: variable 'y' occurs only once in method 'finish' (branch 1)",
-        ],
-        // The head variable of a shared axiom head is unused in some branches; SHOP3 axioms have one head for all
-        // branches, so the variable cannot be renamed per branch.
-        ["axiom-else-bug.domain.json"] =
-        [
-            "axioms[0].head[1]: variable 'x' occurs only once in axiom 'ok-precondition' (branch 1)",
-            "axioms[2].head[1]: variable 'x' occurs only once in axiom 'labeled-precondition' (branch 1)",
-            "axioms[3].head[1][2]: variable 'y' occurs only once in axiom 'check-constraint' (branch 0)",
-            "axioms[3].head[1][1]: variable 'x' occurs only once in axiom 'check-constraint' (branch 1)",
-        ],
+        ["axiom-else-bug"] = ["is-domain-ok", "testing-labeled-axioms"],
+        ["connectives"] = ["p-connectives"],
+        ["delivery"] = ["morning-mail"],
+        ["effects"] = ["p-assert", "p-assert-retract", "p-fail-token", "p-forall", "p-forall-none"],
+        ["lab-robot"] = ["choose-reachable-robot", "destination-occupied", "gripper-busy", "gripper-busy-other-robot",
+                         "single-move", "two-moves-blocked", "two-moves-in-order"],
+        ["ordering"] = ["p1", "p2", "p3"],
+        ["protection-test"] = ["p-add-remove", "p-backtrack-bindings", "p-backtrack-method", "p-backtrack-unordered",
+                               "p-count-twice-once", "p-count-twice-twice", "p-neg-add-remove", "p-neg-count-twice-once",
+                               "p-neg-count-twice-twice", "p-neg-violation", "p-refresh", "p-remove-unprotected", "p-violation"],
+        ["sort-by"] = ["simple-sort-by", "simple-sort-by-highest"],
+        ["test-assign-star"] = ["get-many-things-no-choose1", "get-many-things-no-choose2", "get-many-things-no-var",
+                                "get-something", "get-something-method", "get-something-with-choose", "shouldnt-work"],
+        ["unbound"] = ["p1"],
+        ["user-inop"] = ["unord-p"],
     };
 
     public static IEnumerable<object[]> ProblemFiles() =>
@@ -164,6 +166,15 @@ public class JsonEquivalenceTests
         var actual = warnings.Select(w => $"{w.Path}: {w.Message}").ToList();
         var allowed = AllowedWarnings.TryGetValue(domainFile, out var a) ? a : [];
         Assert.Equal(allowed.Order(StringComparer.Ordinal), actual.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Corpus_HasExpectedCases()
+    {
+        var expected = ExpectedCases.SelectMany(kv => kv.Value.Select(c => $"{kv.Key}.{c}.problem.json"))
+            .Order(StringComparer.Ordinal);
+        var actual = ProblemFiles().Select(r => (string)r[0]).Order(StringComparer.Ordinal);
+        Assert.Equal(expected, actual);
     }
 
     /// <summary>A domain file no problem uses would never be planned.</summary>

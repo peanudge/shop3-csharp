@@ -17,7 +17,8 @@ internal static class CrossCheck
     /// Checks a domain document: duplicate operator names and method ids; called functions (<c>call</c>,
     /// <c>comparator</c>) neither callable Lisp built-ins (forbidden forms such as <c>SETF</c> do not count) nor
     /// declared in <c>functions</c>; declared functions missing from <paramref name="functions"/> (skipped when <c>null</c>); method subtasks whose name or argument count matches no
-    /// operator or method head of the document. Warns about singleton variables and constants in heads.
+    /// operator or method head of the document. Warns about singleton variables (a method or axiom head variable is
+    /// never one) and constants in heads.
     /// </summary>
     public static void Domain(JsonNode doc, FunctionRegistry? functions, List<JsonDiagnostic> errors, List<JsonDiagnostic> warnings)
     {
@@ -62,7 +63,7 @@ internal static class CrossCheck
             HeadConstants(m["task"], $"method '{name}'", warnings);
             var i = 0;
             foreach (var b in Items(m["branches"]))
-                Singletons([m["task"], b], $"method '{name}' (branch {i++})", warnings);
+                Singletons([m["task"], b], $"method '{name}' (branch {i++})", warnings, exempt: m["task"]);
         }
         foreach (var a in axioms)
         {
@@ -70,7 +71,7 @@ internal static class CrossCheck
             HeadConstants(a["head"], $"axiom '{name}'", warnings);
             var i = 0;
             foreach (var b in Items(a["branches"]))
-                Singletons([a["head"], b], $"axiom '{name}' (branch {i++})", warnings);
+                Singletons([a["head"], b], $"axiom '{name}' (branch {i++})", warnings, exempt: a["head"]);
         }
     }
 
@@ -172,13 +173,19 @@ internal static class CrossCheck
                 warnings.Add(new(Path(a[i]!), $"argument {i} in the head of {owner} is a constant (it contains no variable)"));
     }
 
-    /// <summary>Variables (other than <c>_</c> and <c>_</c>-prefixed ones) occurring exactly once in the scope.</summary>
-    static void Singletons(JsonNode?[] scope, string owner, List<JsonDiagnostic> warnings)
+    /// <summary>
+    /// Variables (other than <c>_</c> and <c>_</c>-prefixed ones) occurring exactly once in the scope. Variables of
+    /// <paramref name="exempt"/> (a method or axiom head) are never reported: a base-case branch that ignores a head
+    /// argument is normal, and the head is shared by all branches.
+    /// </summary>
+    static void Singletons(JsonNode?[] scope, string owner, List<JsonDiagnostic> warnings, JsonNode? exempt = null)
     {
         var occurrences = new Dictionary<string, List<JsonNode>>(StringComparer.Ordinal);
         foreach (var n in scope) CollectVars(n, occurrences);
+        var headVars = new Dictionary<string, List<JsonNode>>(StringComparer.Ordinal);
+        if (exempt is not null) CollectVars(exempt, headVars);
         foreach (var (upper, nodes) in occurrences)
-            if (nodes.Count == 1 && !upper.StartsWith('_'))
+            if (nodes.Count == 1 && !upper.StartsWith('_') && !headVars.ContainsKey(upper))
                 warnings.Add(new(Path(nodes[0]), $"variable '{VarName(nodes[0])}' occurs only once in {owner}"));
     }
 
