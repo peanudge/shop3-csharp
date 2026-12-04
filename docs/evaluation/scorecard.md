@@ -5,7 +5,7 @@
 - 상태 값: `미구현` / `구현됨`(C# 단위 테스트 통과) / `원본 비교 통과`(oracle fixture 통과)
 - 마지막 갱신: M8 (2026-12-04) — 커밋 `2c9ca01`, 단위 테스트 433개, 원본 비교 fixture 330/330, 시나리오 15개 통과
 - 성능 (M8 재측정, `docs/evaluation/benchmark.md`): 위치 16,384개·32단계 계획에서 원본 1.19초, C# 0.14초, 같은 계획 (되돌아가기 있는 `--hard` 기준)
-- 성능 (큰 탐색, 원본 예제): 되돌아가기가 많은 탐색에서는 C#이 원본보다 약 3배 느림 — 아래 §2 표
+- 성능 (큰 탐색, 원본 예제, 2026-12-04 재측정): Release에서 C#은 원본의 0.7–1.4배 시간 (blocks p300은 C#이 빠름). 예전 "약 3배 느림"은 Debug 빌드 값이었다 — 아래 §2 표, `docs/evaluation/benchmark.md`
 
 ## 1. 원본 기능 충실도
 
@@ -106,13 +106,15 @@ logistic 15번 문제(10번째 계획 설정)는 원본 저장소 `shop3/buildap
 
 ### 큰 탐색의 실행 시간 (계획은 같음)
 
-| 문제 | 원본 (SBCL) | C# |
-|---|---|---|
-| blocks p300 | 6.4초 | 17초 |
-| depots pfile18 | 3.9초 | 13초 |
-| logistic 60 | 1.2초 | 3초 |
+| 문제 | 원본 (SBCL, `plan.sh`) | C# Release CLI | C# Debug (테스트 실행 중) |
+|---|---|---|---|
+| blocks p300 | 6.9초 | 4.8초 | 약 18초 |
+| depots pfile18 | 4.2초 | 5.0초 | 약 13초 |
+| logistic 60 (`log-ran-60-1`) | 1.3초 | 1.8초 | 약 3초 |
 
-실험실 규모 측정(상태가 크고 되돌아가기가 적음)에서는 C#이 빠르고, 되돌아가기가 많은 탐색에서는 원본이 약 3배 빠르다. 목표(30단계, 1분 이내)에는 영향 없음. 원본 비교 테스트 전체는 3분 15초 걸린다.
+측정: 문제 하나만 남긴 `.lisp`를 `plan.sh`와 Release CLI로 5회씩 실행한 wall time(기동·로드 포함, Apple M2 Pro). 방법과 고정 비용은 `docs/evaluation/benchmark.md` "큰 탐색".
+Release에서는 C#이 원본의 0.7–1.4배 시간이다. 이전 판의 "원본이 약 3배 빠름"은 테스트 프로젝트가 쓰는 Debug 빌드로 잰 값이라 틀렸다(Debug는 Release보다 약 3.5–4배 느림). 목표(30단계, 1분 이내)에는 영향 없음.
+원본 비교 테스트 전체는 Release로 약 1분 15초 걸린다. 개발 중에는 큰 fixture를 빼고 돌린다(`dotnet test --filter "Category!=OracleLarge"`, `docs/getting-started/README.md`).
 
 추가 확인 (fixture 외): 원본 예제 13개 문제의 첫 계획이 원본과 글자 단위로 같음 — ordering p1–p3, unbound p1, optimize-example 6개, depots pfile01–03 (211/409/625단계). C# CLI와 `plan.sh` 출력 비교(`scripts/compare-cli.sh`)는 delivery, basic-example에서 MATCH.
 
