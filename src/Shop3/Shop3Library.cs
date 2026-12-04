@@ -103,7 +103,7 @@ public sealed class Shop3Library
     /// When <see cref="PlanOptions.TimeLimit"/> (wall-clock) expires, the plans found so far are returned with
     /// <see cref="PlanResult.TimedOut"/> set; a cancelled <paramref name="cancellationToken"/> throws
     /// <see cref="OperationCanceledException"/>. Both are checked at every search node and every
-    /// <see cref="Planner.ProverCheckInterval"/> theorem-prover inferences.
+    /// 256 theorem-prover inferences.
     /// </summary>
     public PlanResult FindPlans(Problem problem, PlanOptions? options = null, CancellationToken cancellationToken = default)
     {

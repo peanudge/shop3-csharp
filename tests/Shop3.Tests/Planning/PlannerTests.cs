@@ -65,6 +65,16 @@ public class PlannerTests
     }
 
     // delivery's go-to "already-there" and deliver-all "done" branches have empty nets, i.e. (!!inop).
+    // Final review C1: a reused Planner returned 2 plans on its second Run (per-run state was never reset).
+    [Fact] public void Planner_SecondRun_Throws()
+    {
+        var lib = new Shop3Library();
+        lib.LoadFile(Repo("tests/fixtures/getting-started/delivery.lisp"));
+        var planner = new Planner(lib.LastDomain!, new Evaluator(lib.Functions), new PlanOptions(), default);
+        Assert.Single(planner.Run(lib.LastProblem!).Plans);
+        Assert.Throws<InvalidOperationException>(() => planner.Run(lib.LastProblem!));
+    }
+
     [Fact] public void Inop_IsStrippedFromPlanSteps()
     {
         var r = RunFile("tests/fixtures/getting-started/delivery.lisp");

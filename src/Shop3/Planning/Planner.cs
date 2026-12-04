@@ -13,8 +13,9 @@ public sealed class ShopPlanningException(string message) : Exception(message);
 
 /// <summary>
 /// The classic SHOP3 depth-first planner: port of SEEK-PLANS and its helpers (shop3/planning-engine/search.lisp) as
-/// driven by FIND-PLANS / FIND-PLANS-1 / ID-SEARCH (shop3/shop3.lisp:93-360). One instance runs one search; not
-/// thread-safe. Implements every <see cref="Which"/> mode, <c>:optimize-cost</c> (T or a numeric bound),
+/// driven by FIND-PLANS / FIND-PLANS-1 / ID-SEARCH (shop3/shop3.lisp:93-360). Internal: <see cref="Shop3Library.FindPlans(Model.Problem, PlanOptions?, CancellationToken)"/>
+/// creates one per call, with the domain's local functions chained to the library's. One instance runs exactly one
+/// search (<see cref="Run"/> throws on a second call); not thread-safe. Implements every <see cref="Which"/> mode, <c>:optimize-cost</c> (T or a numeric bound),
 /// <c>:plan-num-limit</c>, <c>:depth-cutoff</c>, <c>:tasks</c>, protections, a wall-clock time limit, cancellation,
 /// <c>:plan-tree</c> (which implies <c>:collect-state</c>, shop3.lisp:172), <c>:collect-state</c> and <c>:explanation</c>.
 /// Dependency recording (<c>*record-dependencies-p*</c>) is never on: the Lisp enables it only in the explicit-stack
@@ -27,7 +28,7 @@ public sealed class ShopPlanningException(string message) : Exception(message);
 /// inferences. They are not checked inside a single unification, evaluation of a Lisp expression, or a C# function
 /// a domain calls.
 /// </remarks>
-public sealed class Planner
+internal sealed class Planner
 {
     /// <summary>The search recurses a few frames per expansion, as the Lisp does; give it a deep stack.</summary>
     const int SearchStackBytes = 256 * 1024 * 1024;
@@ -79,8 +80,13 @@ public sealed class Planner
     /// <summary>A partial plan: newest step first, as the Lisp <c>(cons cost (cons action partial-plan))</c>.</summary>
     sealed record PartialPlan(object Action, object Cost, PartialPlan? Previous);
 
+    bool ran;
+
     public PlanResult Run(Problem problem)
     {
+        // The search state (plans found, counters, clock, cutoffs, state) is per run: a second run would mix results.
+        if (ran) throw new InvalidOperationException("a Planner runs one search; create a new one (Shop3Library.FindPlans does)");
+        ran = true;
         bool timedOut = false;
         ExceptionDispatchInfo? error = null;
         var worker = new Thread(() =>
