@@ -10,6 +10,22 @@ namespace Shop3;
 /// Public entry point: loads SHOP3 source files and owns the domain/problem tables
 /// (the per-instance analogue of the original's global tables) and the C# function registry.
 /// </summary>
+/// <remarks>
+/// <para><b>Thread safety.</b> Set a library up first, then plan:</para>
+/// <list type="bullet">
+/// <item>Setup — <see cref="LoadFile"/>, <see cref="LoadText"/>, <see cref="AddDomain"/>, <see cref="AddProblem"/>,
+/// <see cref="CreateProblem"/> and <c>Functions.Register</c> — is not thread-safe: run it on one thread, and never
+/// while a <see cref="FindPlans(Problem, PlanOptions?, CancellationToken)"/> call on the same library is running.</item>
+/// <item>Once setup is finished, any number of <see cref="FindPlans(Problem, PlanOptions?, CancellationToken)"/> calls
+/// may run concurrently on one library, on the same or different domains and problems. Each call has its own search
+/// state (planner, state, binding cells, plan-tree tables); domains, problems and registered functions are only read.
+/// C# functions a domain calls must themselves be safe to call concurrently.</item>
+/// </list>
+/// <para><b>Threads.</b> Each FindPlans call runs its search on a dedicated new thread with a 256 MB stack (reserved
+/// address space; the search recurses a few frames per expansion, as the Lisp does) and blocks the calling thread
+/// until the search ends. Call it from a worker thread (e.g. <c>Task.Run</c>), not from a UI or request thread you
+/// must keep responsive.</para>
+/// </remarks>
 public sealed class Shop3Library
 {
     readonly Dictionary<string, Domain> domains = new();
