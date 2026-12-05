@@ -5,7 +5,7 @@ using Shop3.Planning;
 namespace Shop3.Cli;
 
 /// <summary>
-/// <c>shop3 plan [--tree] [--which W] [--optimize-cost] FILE...</c>: the C# counterpart of <c>scripts/lisp/plan.sh</c>.
+/// <c>shop3 plan [--tree] [--json] [--which W] [--optimize-cost] FILE...</c>: the C# counterpart of <c>scripts/lisp/plan.sh</c>.
 /// Loads the files (.lisp, or .json domain/problem documents), solves the last defined problem and prints the first plan.
 /// Exit 0 = plan found, 1 = error or no plan. <c>shop3 to-lisp FILE.json...</c> prints the SHOP3 text of JSON documents;
 /// <c>shop3 validate FILE.json...</c> reports their errors and warnings.
@@ -13,10 +13,12 @@ namespace Shop3.Cli;
 public static class Program
 {
     const string Usage = """
-        Usage: shop3 plan [--tree] [--which first|all|shallowest|all-shallowest|id-first|id-all|random] [--optimize-cost] FILE...
+        Usage: shop3 plan [--tree] [--json] [--which first|all|shallowest|all-shallowest|id-first|id-all|random] [--optimize-cost] FILE...
           FILE...          .lisp files with defdomain + defproblem, or .json domain/problem documents (mixable);
                            the last problem defined is solved.
           --tree           also print the plan tree (on one line; plan.sh pretty-prints it).
+          --json           print every plan found as a JSON document (format: ShopJson.PlanSchema), with the plan
+                           tree when --tree is given; with no plan, a document with no plans (exit 1).
           --which W        search mode (default first).
           --optimize-cost  keep searching for cheaper plans.
         Output: plan between two '=====' lines, one step per line. Exit: 0 = plan found, 1 = error or no plan.
@@ -44,13 +46,14 @@ public static class Program
 
         var files = new List<string>();
         var options = new PlanOptions();
-        bool tree = false;
+        bool tree = false, json = false;
         for (int i = 1; i < args.Length; i++)
         {
             switch (args[i])
             {
                 case "--help" or "-h": stdout.WriteLine(Usage); return 0;
                 case "--tree": tree = true; options = options with { PlanTree = true }; break;
+                case "--json": json = true; break;
                 case "--optimize-cost": options = options with { OptimizeCost = true }; break;
                 case "--which":
                     if (++i >= args.Length) return Fail(stderr, "--which needs a value");
@@ -104,7 +107,9 @@ public static class Program
             foreach (var w in lib.Warnings) stderr.WriteLine($"plan: warning: {w}");
             if (lib.LastProblem is not { } problem) return Fail(stderr, "no problem defined (use defproblem)");
             var result = lib.FindPlans(problem, options);
+            if (json) stdout.WriteLine(ShopJson.WritePlans(result, problem));
             if (result.Plans.Count == 0) return Fail(stderr, $"no plan for {problem.Name}");
+            if (json) return 0;
             stdout.Write(PlanFormatter.FormatPlanSh(result.Plans[0]));
             // plan.lisp prints the tree with PPRINT (a newline, the form, then TERPRI). SBCL's pretty-printer layout
             // (line breaks, fill/fun-call styles per head symbol) is not reproduced: the form is printed on one line,

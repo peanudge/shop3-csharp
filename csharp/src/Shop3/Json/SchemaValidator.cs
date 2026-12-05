@@ -23,9 +23,11 @@ internal static class SchemaValidator
 
     static readonly Lazy<LoadedSchema> Domain = new(() => new(ReadResource("shop3-domain.schema.json")));
     static readonly Lazy<LoadedSchema> Problem = new(() => new(ReadResource("shop3-problem.schema.json")));
+    static readonly Lazy<string> Plan = new(() => ReadResource("shop3-plan.schema.json"));
 
     public static string DomainSchemaText => Domain.Value.Text;
     public static string ProblemSchemaText => Problem.Value.Text;
+    public static string PlanSchemaText => Plan.Value;
 
     /// <summary>Every schema violation in <paramref name="doc"/>, empty when the document matches its schema.</summary>
     public static IReadOnlyList<JsonDiagnostic> Check(JsonNode doc, bool isProblem)

@@ -1,7 +1,10 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using Json.Schema;
 using Shop3.Json;
 using Shop3.Model;
 using Shop3.Planning;
+using Shop3.Syntax;
 
 namespace Shop3.OracleTests;
 
@@ -154,6 +157,46 @@ public class JsonEquivalenceTests
             var actual = Plans(roundTrip, roundTrip.GetProblem(name), which, null);
             Assert.True(expected == actual, $"{problemFile} ({which}): ToLisp text plans differ from .lisp:\n--- .lisp\n{expected}+++ ToLisp\n{actual}\n{text}");
         }
+    }
+
+    /// <summary>
+    /// ADR-009 on the whole corpus: the JSON plan output (every plan, with final state, and with tree) matches the plan schema,
+    /// and every action written without a variable or a Lisp escape, put back into a problem document as a fact, reads
+    /// as the same Lisp value.
+    /// </summary>
+    [Theory, MemberData(nameof(ProblemFiles))]
+    public void PlanOutput_MatchesSchemaAndReadsBack(string problemFile)
+    {
+        var (lib, problem) = JsonLibrary(problemFile);
+        var schema = JsonSchema.FromText(ShopJson.PlanSchema);
+        // The plan tree too, where the search can build one: like SBCL's STRIP-TREE-TAGS, :plan-tree fails on a plan
+        // with no step from a nonprimitive task (ShopPlanningException), a reproduced quirk outside the JSON output.
+        try
+        {
+            var withTree = ShopJson.WritePlans(lib.FindPlans(problem, new PlanOptions { Which = Which.All, PlanTree = true }), problem);
+            Assert.True(schema.Evaluate(JsonDocument.Parse(withTree).RootElement).IsValid, $"{problemFile}: the plan output with tree does not match the plan schema");
+        }
+        catch (ShopPlanningException) { }
+
+        var result = lib.FindPlans(problem, new PlanOptions { Which = Which.All, CollectState = true });
+        var text = ShopJson.WritePlans(result, problem);
+        Assert.True(schema.Evaluate(JsonDocument.Parse(text).RootElement).IsValid, $"{problemFile}: the plan output does not match the plan schema");
+
+        var doc = JsonNode.Parse(text)!;
+        var actions = new List<(JsonNode Json, object Lisp)>();
+        var plans = doc["plans"]!.AsArray();
+        Assert.Equal(result.Plans.Count, plans.Count);
+        for (int p = 0; p < plans.Count; p++)
+            for (int i = 0; i < result.Plans[p].Steps.Count; i++)
+            {
+                var action = plans[p]!["steps"]![i]!["action"]!;
+                var json = action.ToJsonString();
+                if (!json.Contains("\"var\":") && !json.Contains("\"lisp\":")) actions.Add((action, result.Plans[p].Steps[i].Action));
+            }
+        if (actions.Count == 0) return;
+        var facts = new JsonArray([.. actions.Select(a => a.Json.DeepClone())]);
+        var back = ShopJson.ReadProblem(new JsonObject { ["problem"] = "read-back", ["facts"] = facts }.ToJsonString());
+        Assert.Equal(actions.Select(a => SExprPrinter.Prin1(a.Lisp)), back.State.Select(f => SExprPrinter.Prin1(f)));
     }
 
     [Theory, MemberData(nameof(DomainFiles))]

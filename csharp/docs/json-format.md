@@ -335,7 +335,8 @@ methods[0].task[1]: argument 1 in the head of method 'go' is a constant (it cont
 | `ReadProblem(json, domain?, warnings?)` | 검증하고 `Problem`을 만든다. `domain`을 주면 문서의 `domain` 이름과 작업 이름·인자 개수도 검사 |
 | `Validate(json, functions?, domain?)` | 예외 없이 `JsonValidationResult(Errors, Warnings)`를 돌려준다. 도메인·문제 모두 받는다. 유효한 도메인 문서면 해석한 `Domain`도 담긴다(검사용) |
 | `ToLisp(json, warnings?)` | `(defdomain ...)` / `(defproblem ...)` 텍스트(1·2단계만 검사) |
-| `DomainSchema`, `ProblemSchema` | 스키마 텍스트 |
+| `WritePlans(result, problem?, indented?)` | 계획 결과(`PlanResult`)를 JSON 문서로 만든다([계획 결과](#계획-결과)) |
+| `DomainSchema`, `ProblemSchema`, `PlanSchema` | 스키마 텍스트 |
 
 `functions`에는 보통 `library.Functions`를 넘긴다. 읽을 때 선언한 함수가 등록됐는지 확인하는 용도이며, 실제 호출은 계획을 찾을 때 `Shop3Library.Functions`에서 한다.
 
@@ -350,17 +351,72 @@ dotnet run --project src/Shop3.Cli -- validate samples/GettingStarted/delivery.d
 - `plan`: `.json`와 `.lisp`를 섞어 넘길 수 있다. 마지막으로 정의된 문제를 푼다. 경고는 stderr로 나온다.
   CLI에는 C# 함수를 등록할 방법이 없으므로, `functions`를 선언한 도메인은 CLI에서 등록 확인 오류가 난다. 그런 도메인은 라이브러리로 테스트한다.
   JSON 파일의 3단계 오류는 `plan: 파일: operators[0]: 메시지` 형태로 나온다.
+- `plan --json`: 찾은 계획을 모두 [계획 결과](#계획-결과) JSON으로 출력한다(`--tree`를 주면 트리 포함). 계획이 없으면 `plans`가 빈 문서를 출력하고 종료 코드 1이다.
 - `to-lisp FILE.json...`: 문서마다 `.lisp` 텍스트 한 줄을 출력한다. 원본과 비교하려면 이 결과를 `../scripts/lisp/plan.sh`에 넣는다. 경고는 stderr에 `to-lisp: warning: 파일: 경로: 메시지`로 나온다.
 - `validate FILE.json...`: `파일: error: 경로: 메시지`, `파일: warning: 경로: 메시지`, 오류가 없으면 `파일: ok`를 출력한다. 오류가 하나라도 있으면 종료 코드 1이다. 문제 문서는 같은 호출에 넘긴 도메인 문서로 작업 이름·인자 개수를 검사한다(도메인 파일을 문제 파일보다 앞에 둔다). 문제가 이름으로 가리킨 도메인이 호출에 없으면 `파일: warning: domain: domain 'X' was not given; task checks skipped`를 출력한다(오류가 있는 도메인이면 `... has errors; ...`).
   C# 함수 등록 여부는 확인하지 않는다(선언한 함수는 임시 함수로 해석한다).
 
 원본과 비교하는 스크립트는 `scripts/json/oracle-check.sh`다.
 
+## 계획 결과
+
+`ShopJson.WritePlans(result, problem)`과 `shop3 plan --json`이 만드는 출력이다(ADR-009). 형식은 `ShopJson.PlanSchema`(`shop3-plan.schema.json`)다.
+
+```json
+{
+  "problem": "morning-mail",
+  "domain": "delivery",
+  "plans": [
+    {
+      "cost": 11.0,
+      "steps": [
+        { "action": ["!move", "r1", "hall", "office"], "cost": 1.0 },
+        { "action": ["!pick-up", "r1", "letter", "office"], "cost": 1.0 }
+      ],
+      "tree": [
+        { "task": ["deliver-all"], "method": "next", "children": [
+          { "task": ["deliver", "letter", "lab"], "method": null, "children": [
+            { "task": ["go-to", "r1", "office"], "method": "one-step", "children": [
+              { "step": 0, "action": ["!move", "r1", "hall", "office"], "cost": 1.0 } ] },
+            { "step": 1, "action": ["!pick-up", "r1", "letter", "office"], "cost": 1.0 } ] } ] }
+      ]
+    }
+  ],
+  "timedOut": false,
+  "stats": { "expansions": 22, "inferences": 64, "elapsedMs": 12 }
+}
+```
+
+(일부만 보였다. 실제 출력은 들여쓰기가 더 깊다.)
+
+| 키 | 뜻 |
+|---|---|
+| `problem`, `domain` | 문제와 그 문제가 가리키는 도메인 이름(소문자). `WritePlans`에 문제를 넘기지 않으면 없다 |
+| `plans` | 찾은 계획 전부(찾은 순서). 계획이 없으면 빈 배열 |
+| `plans[].cost`, `steps[].cost` | 비용. 그냥 JSON 숫자다 |
+| `steps[].action` | 적용한 operator. 첫 원소가 operator 이름이고 `!`가 그대로 붙어 있다(도메인의 operator 이름과 같다) |
+| `tree` | `PlanTree` 옵션(CLI `--tree`)을 켰을 때만. 복합 작업 노드 `{task, method, children}`과 원시 작업 노드 `{step, action, cost}`. `step`은 `steps` 배열의 위치(0부터). 이름 없는 분기는 `method`가 `null`이다. 분기를 구분하려면 도메인에서 분기에 `name`을 붙인다 |
+| `finalState` | `CollectState`(또는 `PlanTree`) 옵션을 켰을 때만. 계획을 마친 뒤의 사실 목록 |
+| `timedOut` | 시간 제한으로 탐색이 멈췄는지 |
+| `stats` | `expansions`, `inferences`, `elapsedMs`(정수 밀리초) |
+
+값은 [문제 문서](#문제-문서) 표기로 쓴다. 그래서 출력의 행동이나 사실을 문제 문서의 `facts`·`tasks`에 그대로 넣으면 같은 값으로 읽힌다.
+
+| Lisp 값 | 출력 |
+|---|---|
+| 기호 `HALL`, 키워드 `:K` | `"hall"`, `":k"` (소문자) |
+| 변수 `?X` (계획에 남은 미결정 변수) | `{"var": "x"}` |
+| 문자열 | `{"str": "..."}` |
+| 정수 / single-float | `3` / `1.0` (single-float는 정수 값이어도 `.0`이 붙는다) |
+| `NIL`, 리스트 | `[]`, 배열 |
+| double, 분수, `long` 범위 밖 정수, 점 리스트, 소문자로 쓰면 다른 기호로 읽히는 이름 | `{"lisp": "1.5d0"}`처럼 Lisp 표기 |
+
 ## 스키마
 
-형식 규칙은 JSON Schema(draft 2020-12) 두 개에 정의되어 있다.
+형식 규칙은 JSON Schema(draft 2020-12)에 정의되어 있다. 입력 두 개와 출력 하나다.
 
 - `src/Shop3/Json/Schemas/shop3-domain.schema.json`
 - `src/Shop3/Json/Schemas/shop3-problem.schema.json`
+- `src/Shop3/Json/Schemas/shop3-plan.schema.json` (계획 결과)
 
 라이브러리는 같은 파일을 어셈블리에 포함해 읽을 때 검증한다. 문서를 만드는 쪽도 `ShopJson.DomainSchema` / `ShopJson.ProblemSchema`로 같은 스키마를 꺼내 쓰거나, 위 파일을 복사해서 자체 검증이나 편집기 자동 완성에 쓸 수 있다. 스키마는 1단계(형식)만 검증한다. 2단계 규칙(작업 정의, 함수 선언, 경고)은 라이브러리나 `shop3 validate`로만 확인된다.

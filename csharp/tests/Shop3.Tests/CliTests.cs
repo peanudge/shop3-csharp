@@ -1,4 +1,6 @@
+using System.Text.Json.Nodes;
 using Shop3.Cli;
+using Shop3.Planning;
 
 namespace Shop3.Tests;
 
@@ -283,5 +285,68 @@ public class CliTests
             Assert.Contains($"to-lisp: warning: {d}: operators[0].task[1]: ", e);
         }
         finally { File.Delete(d); }
+    }
+
+    // ---- plan --json (ADR-009) ----
+
+    static string Delivery => TestPaths.Repo("../docs/getting-started/delivery.lisp");
+
+    [Fact] public void PlanJson_Delivery_PrintsJsonDocument()
+    {
+        var (code, o, e) = Run("plan", "--json", Delivery);
+        Assert.Equal(0, code);
+        Assert.Equal("", e);
+        var doc = JsonNode.Parse(o)!;
+        Assert.Equal("morning-mail", (string?)doc["problem"]);
+        var steps = Assert.Single(doc["plans"]!.AsArray())!["steps"]!.AsArray();
+        Assert.Equal(11, steps.Count);
+        Assert.Equal("""["!move","r1","hall","office"]""", steps[0]!["action"]!.ToJsonString());
+        Assert.DoesNotContain("=====", o);
+    }
+
+    [Fact] public void PlanJson_StepsAreTheTextPlan()
+    {
+        var text = Run("plan", Delivery).Out.Split('\n').Where(l => l.Contains(": (")).Select(l => l.Split(": ")[1]).ToList();
+        var steps = JsonNode.Parse(Run("plan", "--json", Delivery).Out)!["plans"]![0]!["steps"]!.AsArray();
+        Assert.Equal(text, steps.Select(s => Shop3.Syntax.SExprPrinter.Print(Shop3.Json.JsonToSexpr.Term(s!["action"]!))).ToList());
+    }
+
+    [Fact] public void PlanJson_WhichAll_EveryPlan()
+    {
+        var lib = new Shop3Library();
+        lib.LoadFile(Delivery);
+        int expected = lib.FindPlans(lib.LastProblem!, new PlanOptions { Which = Which.All }).Plans.Count;
+        Assert.True(expected > 1);
+        var doc = JsonNode.Parse(Run("plan", "--json", "--which", "all", Delivery).Out)!;
+        Assert.Equal(expected, doc["plans"]!.AsArray().Count);
+    }
+
+    [Fact] public void PlanJson_Tree()
+    {
+        var (code, o, _) = Run("plan", "--json", "--tree", Delivery);
+        Assert.Equal(0, code);
+        var root = JsonNode.Parse(o)!["plans"]![0]!["tree"]![0]!;
+        Assert.Equal("""["deliver-all"]""", root["task"]!.ToJsonString());
+    }
+
+    [Fact] public void PlanJson_JsonInput()
+    {
+        var (code, o, _) = Run("plan", "--json", Json("delivery.domain.json"), Json("delivery.morning-mail.problem.json"));
+        Assert.Equal(0, code);
+        Assert.Equal(11, JsonNode.Parse(o)!["plans"]![0]!["steps"]!.AsArray().Count);
+    }
+
+    [Fact] public void PlanJson_NoPlan_EmptyPlansAndExit1()
+    {
+        var f = Path.GetTempFileName() + ".lisp";
+        File.WriteAllText(f, File.ReadAllText(Delivery).Replace("(destination letter lab)", "(destination letter roof)"));
+        try
+        {
+            var (code, o, e) = Run("plan", "--json", f);
+            Assert.Equal(1, code);
+            Assert.Empty(JsonNode.Parse(o)!["plans"]!.AsArray());
+            Assert.Contains("no plan for MORNING-MAIL", e);
+        }
+        finally { File.Delete(f); }
     }
 }

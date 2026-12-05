@@ -360,9 +360,10 @@ dotnet run --project src/Shop3.Cli -- to-lisp samples/GettingStarted/delivery.do
 ../scripts/lisp/plan.sh delivery-from-json.lisp   # 같은 문서를 원본 SHOP3로 푼다
 dotnet run --project src/Shop3.Cli -- validate samples/GettingStarted/delivery.domain.json samples/GettingStarted/morning-mail.problem.json
 dotnet run --project src/Shop3.Cli -- plan samples/GettingStarted/delivery.domain.json samples/GettingStarted/morning-mail.problem.json
+dotnet run --project src/Shop3.Cli -- plan --json samples/GettingStarted/delivery.domain.json samples/GettingStarted/morning-mail.problem.json   # 결과도 JSON으로
 ```
 
-`validate`는 문서마다 오류와 경고를 경로와 함께 출력하고, 오류가 있으면 종료 코드 1을 돌려준다. `plan`은 `.json`과 `.lisp`를 섞어 받는다. 자세한 형식은 [JSON 형식 참고](json-format.md)를 본다.
+`validate`는 문서마다 오류와 경고를 경로와 함께 출력하고, 오류가 있으면 종료 코드 1을 돌려준다. `plan`은 `.json`과 `.lisp`를 섞어 받는다. `--json`을 주면 계획 결과를 JSON으로 출력한다(라이브러리에서는 `ShopJson.WritePlans(result, problem)`). 자세한 형식은 [JSON 형식 참고](json-format.md)를 본다.
 
 ## 8. 연습
 

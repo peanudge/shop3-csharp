@@ -20,7 +20,7 @@ dotnet run --project src/Shop3.Cli -- plan samples/GettingStarted/delivery.domai
 | 경로 | 내용 |
 |---|---|
 | `src/Shop3` | 라이브러리: 엔진, `.lisp` 텍스트 입력, C# 빌더(`Shop3.Building`), JSON 입력(`Shop3.Json`) |
-| `src/Shop3.Cli` | CLI `shop3`: `plan`, `to-lisp`, `validate` |
+| `src/Shop3.Cli` | CLI `shop3`: `plan`(`--json`이면 결과도 JSON), `to-lisp`, `validate` |
 | `samples/GettingStarted` | 시작 예제 |
 | `tests/` | 일반 테스트, 원본 비교 테스트(`tests/fixtures`), 실험실 로봇 시나리오 |
 | `scripts/` | 원본 비교(`compare-cli.sh`, `json/oracle-check.sh`), fixture 생성(`oracle/`), 벤치마크(`bench/`) |
