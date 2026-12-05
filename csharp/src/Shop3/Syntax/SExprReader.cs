@@ -246,6 +246,8 @@ public static class SExprReader
                 if (num != null) return num;
             }
             if (leadingColon && !escaped) return Symbol.Keyword(token.TrimStart(':'));
+            // :|abc| is the keyword named "abc", as in SBCL: the escape covers the name, not the leading colon.
+            if (leadingColon) return Symbol.Keyword(token[1..]);
             if (lastColon >= 0 && !escaped) token = token[(lastColon + 1)..];
             return Symbol.Intern(token);
         }

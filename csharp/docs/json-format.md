@@ -393,23 +393,24 @@ dotnet run --project src/Shop3.Cli -- validate samples/GettingStarted/delivery.d
 |---|---|
 | `problem`, `domain` | 문제와 그 문제가 가리키는 도메인 이름(소문자). `WritePlans`에 문제를 넘기지 않으면 없다 |
 | `plans` | 찾은 계획 전부(찾은 순서). 계획이 없으면 빈 배열 |
-| `plans[].cost`, `steps[].cost` | 비용. 그냥 JSON 숫자다 |
+| `plans[].cost`, `steps[].cost` | 비용. 그냥 JSON 숫자다. 정수가 아닌 비용은 소수점이나 지수를 가진다(double·분수는 double로 근사). NaN·무한대 비용이면 `WritePlans`가 `InvalidOperationException`을 던진다 |
 | `steps[].action` | 적용한 operator. 첫 원소가 operator 이름이고 `!`가 그대로 붙어 있다(도메인의 operator 이름과 같다) |
-| `tree` | `PlanTree` 옵션(CLI `--tree`)을 켰을 때만. 복합 작업 노드 `{task, method, children}`과 원시 작업 노드 `{step, action, cost}`. `step`은 `steps` 배열의 위치(0부터). 이름 없는 분기는 `method`가 `null`이다. 분기를 구분하려면 도메인에서 분기에 `name`을 붙인다 |
+| `tree` | `PlanTree` 옵션(CLI `--tree`)을 켰을 때만. 복합 작업 노드 `{task, method, children}`과 원시 작업 노드 `{step, action, cost}`. `step`은 `steps` 배열의 위치(0부터). 이름 없는 분기는 `method`가 `null`이다. 이름은 소문자로 쓰되, 소문자로 쓰면 다른 이름이 되는 경우는 `|Mixed|`처럼 Lisp 표기로 쓴다. 분기를 구분하려면 도메인에서 분기에 `name`을 붙인다 |
 | `finalState` | `CollectState`(또는 `PlanTree`) 옵션을 켰을 때만. 계획을 마친 뒤의 사실 목록 |
 | `timedOut` | 시간 제한으로 탐색이 멈췄는지 |
 | `stats` | `expansions`, `inferences`, `elapsedMs`(정수 밀리초) |
 
-값은 [문제 문서](#문제-문서) 표기로 쓴다. 그래서 출력의 행동이나 사실을 문제 문서의 `facts`·`tasks`에 그대로 넣으면 같은 값으로 읽힌다.
+값은 [문제 문서](#문제-문서) 표기로 쓴다. 그래서 출력의 행동이나 사실을 문제 문서의 `facts`·`tasks`에 그대로 넣으면 같은 값으로 읽힌다. 예외는 `{"var"}`(문제 문서는 변수를 받지 않는다)와 `{"lisp"}`다. `{"lisp"}`의 텍스트는 `.lisp` 표기라 SHOP3 Lisp 리더로 읽으면 같은 값이 된다.
 
 | Lisp 값 | 출력 |
 |---|---|
 | 기호 `HALL`, 키워드 `:K` | `"hall"`, `":k"` (소문자) |
 | 변수 `?X` (계획에 남은 미결정 변수) | `{"var": "x"}` |
 | 문자열 | `{"str": "..."}` |
-| 정수 / single-float | `3` / `1.0` (single-float는 정수 값이어도 `.0`이 붙는다) |
+| 정수 / single-float | `3` / `1.0`, `1E+20` (single-float에는 소수점이나 지수가 항상 있다) |
 | `NIL`, 리스트 | `[]`, 배열 |
-| double, 분수, `long` 범위 밖 정수, 점 리스트, 소문자로 쓰면 다른 기호로 읽히는 이름 | `{"lisp": "1.5d0"}`처럼 Lisp 표기 |
+| double, 분수, `long` 범위 밖 정수, 점 리스트, 소문자로 쓰면 다른 기호로 읽히는 이름 | `{"lisp": "1.5d0"}`, `{"lisp": "|Mixed|"}`, `{"lisp": ":|abc|"}`처럼 Lisp 표기 |
+| SHOP3가 만든 uninterned 기호, NaN·무한대 float | `{"lisp": "#:G12"}`처럼 사람이 읽는 표기. 다시 읽어 같은 값을 만들 수는 없다 |
 
 ## 스키마
 

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SHOP3 plan result",
-  "description": "Plans found for a SHOP3 problem (ADR-009). Values use the problem-document notation of the JSON domain language: a bare string is a constant, {\"var\": name} a variable, {\"str\": text} a string, {\"lisp\": text} any other Lisp value; an integer has no '.', 'e' or 'E', any other number is a single-float.",
+  "description": "Plans found for a SHOP3 problem (ADR-009). Values use the problem-document notation of the JSON domain language: a bare string is a constant, {\"var\": name} a variable, {\"str\": text} a string; an integer has no '.', 'e' or 'E', any other number is a single-float. Any other Lisp value is {\"lisp\": text}, Lisp text the SHOP3 reader reads back (except uninterned symbols and NaN/infinite floats, written for people only).",
   "type": "object",
   "required": ["plans", "timedOut", "stats"],
   "additionalProperties": false,
@@ -46,7 +46,7 @@
       "description": "an operator applied: [\"!name\", values...]",
       "type": "array",
       "minItems": 1,
-      "prefixItems": [{ "type": "string" }],
+      "prefixItems": [{ "anyOf": [{ "type": "string" }, { "$ref": "#/$defs/lisp" }] }],
       "items": { "$ref": "#/$defs/value" }
     },
     "node": {
@@ -58,7 +58,7 @@
           "additionalProperties": false,
           "properties": {
             "task": { "$ref": "#/$defs/value" },
-            "method": { "type": ["string", "null"] },
+            "method": { "type": ["string", "null"], "description": "the branch label, lower case when that reads back (else as Lisp text, e.g. |Mixed|)" },
             "children": { "type": "array", "items": { "$ref": "#/$defs/node" } }
           }
         },
@@ -82,8 +82,9 @@
         { "type": "array", "items": { "$ref": "#/$defs/value" } },
         { "type": "object", "required": ["var"], "additionalProperties": false, "properties": { "var": { "type": "string" } } },
         { "type": "object", "required": ["str"], "additionalProperties": false, "properties": { "str": { "type": "string" } } },
-        { "type": "object", "required": ["lisp"], "additionalProperties": false, "properties": { "lisp": { "type": "string" } } }
+        { "$ref": "#/$defs/lisp" }
       ]
-    }
+    },
+    "lisp": { "type": "object", "required": ["lisp"], "additionalProperties": false, "properties": { "lisp": { "type": "string" } } }
   }
 }

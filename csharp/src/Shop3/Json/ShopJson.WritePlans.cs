@@ -34,8 +34,8 @@ public static partial class ShopJson
             w.WriteStartObject();
             if (problem is not null)
             {
-                w.WriteString("problem", problem.Name.ToLowerInvariant());
-                if (problem.DomainName.Length > 0) w.WriteString("domain", problem.DomainName.ToLowerInvariant());
+                w.WriteString("problem", PlanJson.Name(problem.Name));
+                if (problem.DomainName.Length > 0) w.WriteString("domain", PlanJson.Name(problem.DomainName));
             }
             w.WriteStartArray("plans");
             for (int n = 0; n < result.Plans.Count; n++) WritePlan(w, result, n);
@@ -113,12 +113,14 @@ static class PlanJson
                 w.WriteStartArray();
                 w.WriteEndArray();
                 return;
-            case Symbol { IsVariable: true } s:
+            case Symbol { IsVariable: true } s when Constant(s) is { } variable:
                 w.WriteStartObject();
-                w.WriteString("var", s.Name[1..].ToLowerInvariant());
+                w.WriteString("var", variable[1..]);
                 w.WriteEndObject();
                 return;
-            case Symbol s when Constant(s) is { } text:
+            case Symbol { IsVariable: true }:
+                break;   // an uninterned variable (no equal value can be read) or a name lower case would change
+            case Symbol { IsVariable: false } s when Constant(s) is { } text:
                 w.WriteStringValue(text);
                 return;
             case string str:
@@ -140,13 +142,15 @@ static class PlanJson
                 foreach (var item in Lisp.Iterate(c)) Value(w, item);
                 w.WriteEndArray();
                 return;
-            default:
-                w.WriteStartObject();
-                w.WriteString("lisp", Escape(x));
-                w.WriteEndObject();
-                return;
         }
+        w.WriteStartObject();
+        w.WriteString("lisp", Escape(x));
+        w.WriteEndObject();
     }
+
+    /// <summary>A name (problem, domain, method label) as a string: lower case when that reads back, else as is.</summary>
+    public static string Name(string name) =>
+        name == name.ToUpperInvariant() && Constant(Symbol.Intern(name)) is { } text ? text : name;
 
     /// <summary>A cost: a plain JSON number (single-floats keep a <c>.</c> or exponent).</summary>
     public static void Cost(Utf8JsonWriter w, object cost)
@@ -157,9 +161,10 @@ static class PlanJson
             case int i: w.WriteNumberValue(i); break;
             case float f when float.IsFinite(f): w.WriteRawValue(Single(f)); break;
             default:
+                // double, ratio (approximated), big integer: a plain number with a '.' or exponent, as JSON can hold it.
                 var d = Numbers.ToDouble(cost);
                 if (!double.IsFinite(d)) throw new InvalidOperationException($"plan cost {SExprPrinter.Prin1(cost)} is not a finite number");
-                w.WriteNumberValue(d);
+                w.WriteRawValue(Decimal(d.ToString("R", CultureInfo.InvariantCulture)));
                 break;
         }
     }
@@ -185,7 +190,7 @@ static class PlanJson
         {
             w.WritePropertyName("task");
             Value(w, parts[0]);
-            if (parts[1] is Symbol { IsInterned: true } label && !Lisp.IsNil(label)) w.WriteString("method", label.Name.ToLowerInvariant());
+            if (parts[1] is Symbol { IsInterned: true } label && !Lisp.IsNil(label)) w.WriteString("method", Constant(label) ?? Escape(label));
             else w.WriteNull("method");
             w.WriteStartArray("children");
             foreach (var child in Lisp.Iterate(parts[2])) Node(w, child);
@@ -201,23 +206,23 @@ static class PlanJson
     /// </summary>
     static string? Constant(Symbol s)
     {
-        if (!s.IsInterned || s.Name.Length == 0 || s.Name != s.Name.ToUpperInvariant() || s.Name.Contains(':')) return null;
+        if (!s.IsInterned || s.Name.Length == 0 || s.Name != s.Name.ToUpperInvariant() || s.Name.Contains(':') || s.Name.All(c => c == '.')) return null;
         var text = (s.IsKeyword ? ":" : "") + s.Name.ToLowerInvariant();
         try
         {
             var forms = SExprReader.ReadAll(text);
             if (forms.Count != 1 || !ReferenceEquals(forms[0], s)) return null;
+            if (s.IsVariable) { Dsl.ToSymbol(text[1..], "variable"); return text; }   // {"var"} drops the '?'; same name rules
             return ReferenceEquals(Dsl.ToSymbol(text, "name"), s) ? text : null;
         }
         catch (Exception e) when (e is ReaderException or ArgumentException) { return null; }
     }
 
     /// <summary>Shortest round-trip text of a single-float, with <c>.0</c> added when it has no <c>.</c> or exponent.</summary>
-    static string Single(float f)
-    {
-        var text = f.ToString("R", CultureInfo.InvariantCulture);
-        return text.IndexOfAny(['.', 'E', 'e']) < 0 ? text + ".0" : text;
-    }
+    static string Single(float f) =>
+        Decimal(f.ToString("R", CultureInfo.InvariantCulture));
+
+    static string Decimal(string text) => text.IndexOfAny(['.', 'E', 'e']) < 0 ? text + ".0" : text;
 
     static bool IsProperList(Cons c)
     {
@@ -226,7 +231,12 @@ static class PlanJson
         return Lisp.IsNil(rest);
     }
 
-    /// <summary>Lisp text for the <c>{"lisp"}</c> escape; a symbol name the reader would change is written between bars.</summary>
+    /// <summary>
+    /// Lisp text for the <c>{"lisp"}</c> escape, which the SHOP3 reader reads back as the same value: a symbol name the
+    /// reader would change is written between bars (<c>|Mixed|</c>, <c>:|abc|</c>). Two values have no readable form and
+    /// are written for people only: an uninterned symbol (<c>#:G12</c>, no read gives back that symbol) and a NaN or
+    /// infinite float.
+    /// </summary>
     static string Escape(object x) => x switch
     {
         Symbol { IsInterned: true, IsKeyword: false } s => "|" + s.Name.Replace("\\", "\\\\").Replace("|", "\\|") + "|",

@@ -203,4 +203,80 @@ public class PlanOutputTests
         var back = JsonToSexpr.Term(JsonNode.Parse(ShopJson.WriteValue(value))!);
         Assert.Equal(SExprPrinter.Prin1(value), SExprPrinter.Prin1(back));
     }
+
+    // ---- {"lisp"} escapes read back with the SHOP3 reader (review findings) ----
+
+    public static TheoryData<object> EscapedValues => new()
+    {
+        1.5d,
+        new Ratio(1, 3),
+        BigInteger.Parse("123456789012345678901234567890"),
+        TestPaths.R("(a . b)"),
+        TestPaths.R("(1 . 2)"),
+        Symbol.Intern("Mixed"),
+        Symbol.Intern("A B"),
+        Symbol.Intern("A|B"),
+        Symbol.Intern("123"),
+        Symbol.Intern("."),
+        Symbol.Intern("ZONE:1"),
+        Symbol.Keyword("abc"),
+        Symbol.Keyword("A:B"),
+        Symbol.Intern("?Mixed"),
+        Symbol.Intern("??X"),
+    };
+
+    [Theory, MemberData(nameof(EscapedValues))]
+    public void LispEscape_ReadsBackWithTheReader(object value)
+    {
+        var node = JsonNode.Parse(ShopJson.WriteValue(value))!;
+        var text = (string?)node["lisp"];
+        Assert.True(text is not null, $"expected a {{\"lisp\"}} escape, got {node.ToJsonString()}");
+        var back = SExprReader.ReadOne(text);
+        if (value is Symbol s) Assert.Same(s, back);
+        else Assert.Equal(SExprPrinter.Prin1(value), SExprPrinter.Prin1(back));
+    }
+
+    [Fact] public void Reader_KeywordWithBars_IsTheKeyword()
+    {
+        Assert.Same(Symbol.Keyword("abc"), SExprReader.ReadOne(":|abc|"));
+        Assert.Same(Symbol.Keyword("ABC"), SExprReader.ReadOne(":abc"));
+    }
+
+    [Fact] public void UninternedSymbols_AreLispTextNotVariables()
+    {
+        Assert.Equal("""{"lisp":"#:G12"}""", ShopJson.WriteValue(Symbol.MakeUninterned("G12")));
+        Assert.Equal("""{"lisp":"#:?Z123"}""", ShopJson.WriteValue(Symbol.MakeUninterned("?Z123")));
+        Assert.Equal("""{"var":"x"}""", ShopJson.WriteValue(Symbol.Intern("?X")));
+    }
+
+    [Fact] public void ActionWithEscapedHead_MatchesSchema()
+    {
+        var plan = new Plan([new PlanStep(TestPaths.R("(|!Go| a)"), 1f)], 1f);
+        var text = ShopJson.WritePlans(new PlanResult([plan], TimeSpan.Zero, false, null, null));
+        Assert.Contains("""{"lisp":"|!Go|"}""", text.Replace(" ", "").Replace("\n", "").Replace("\r", ""));
+        var schema = JsonSchema.FromText(ShopJson.PlanSchema);
+        Assert.True(schema.Evaluate(JsonDocument.Parse(text).RootElement).IsValid);
+    }
+
+    [Fact] public void Costs_DoubleKeepsADecimalPoint_NaNThrows()
+    {
+        var steps = new[] { new PlanStep(TestPaths.R("(!a)"), 2d), new PlanStep(TestPaths.R("(!b)"), new Ratio(1, 4)) };
+        var doc = JsonNode.Parse(ShopJson.WritePlans(new PlanResult([new Plan(steps, 7L)], TimeSpan.Zero, false, null, null)))!;
+        var plan = doc["plans"]![0]!;
+        Assert.Equal("7", plan["cost"]!.ToJsonString());
+        Assert.Equal("2.0", plan["steps"]![0]!["cost"]!.ToJsonString());
+        Assert.Equal("0.25", plan["steps"]![1]!["cost"]!.ToJsonString());
+        var nan = new PlanResult([new Plan([new PlanStep(TestPaths.R("(!a)"), float.NaN)], float.NaN)], TimeSpan.Zero, false, null, null);
+        Assert.Throws<InvalidOperationException>(() => ShopJson.WritePlans(nan));
+    }
+
+    [Fact] public void MethodLabel_KeepsCaseWhenLowerCaseWouldChangeIt()
+    {
+        var tree = TestPaths.R("(((t1) |Mixed| ((1.0 (!a) 0))) ((t2) named ((1.0 (!b) 1))))");
+        var plan = new Plan([new PlanStep(TestPaths.R("(!a)"), 1f), new PlanStep(TestPaths.R("(!b)"), 1f)], 2f);
+        var doc = JsonNode.Parse(ShopJson.WritePlans(new PlanResult([plan], TimeSpan.Zero, false, [tree], null)))!;
+        var roots = doc["plans"]![0]!["tree"]!.AsArray();
+        Assert.Equal("|Mixed|", (string?)roots[0]!["method"]);
+        Assert.Equal("named", (string?)roots[1]!["method"]);
+    }
 }

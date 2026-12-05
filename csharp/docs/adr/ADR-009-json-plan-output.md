@@ -19,7 +19,8 @@
 ## Constraint
 
 - 계획 결과의 JSON은 `ShopJson.WritePlans` 한 곳에서 만든다. CLI(`plan --json`)도 이 함수를 쓴다.
-- 행동과 사실의 값은 입력 JSON의 문제 문서 표기로 쓴다. 출력한 값을 `JsonToSexpr.Term`으로 다시 읽으면 원래 Lisp 값과 같아야 한다. 그렇게 쓸 수 없는 값만 `{"lisp": "..."}`로 쓴다.
+- 행동과 사실의 값은 입력 JSON의 문제 문서 표기로 쓴다. 출력한 값을 `JsonToSexpr.Term`으로 다시 읽으면 원래 Lisp 값과 같아야 한다.
+- 그렇게 쓸 수 없는 값만 `{"lisp": "..."}`로 쓴다. 그 텍스트를 SHOP3 Lisp 리더(`SExprReader`)로 읽으면 원래 값과 같아야 한다. 예외는 읽어서 같은 값을 만들 수 없는 두 가지뿐이다: uninterned 기호(`#:G12`)와 NaN·무한대 float. 이 둘은 사람이 읽도록만 쓴다.
 - operator 이름의 `!`는 지우지 않는다. 이름은 소문자로 쓴다.
 - 출력 형식은 `src/Shop3/Json/Schemas/shop3-plan.schema.json`에 정의한다. 형식을 바꿀 때는 스키마, `WritePlans`, `docs/json-format.md`, 테스트를 함께 바꾼다. 하위 호환이 깨지는 변경은 새 ADR로 남긴다.
 - JSON 출력에는 계획 탐색 결과만 담는다. 계획을 바꾸거나 고르는 처리를 출력 단계에 넣지 않는다.
