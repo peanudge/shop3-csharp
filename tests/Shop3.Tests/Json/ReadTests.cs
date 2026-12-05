@@ -155,4 +155,10 @@ public class ReadTests
         var delivery = ShopJson.ReadDomain(SchemaTests.DeliveryDomain);
         Assert.Equal("p", ShopJson.ReadProblem("""{"problem": "p", "domain": "DELIVERY", "tasks": [["deliver-all"]]}""", delivery).Name, ignoreCase: true);
     }
+
+    [Fact] public void ReadProblem_KeywordDomainName_MatchesItself()
+    {
+        var keyword = ShopJson.ReadDomain(SchemaTests.DeliveryDomain.Replace("\"domain\": \"delivery\"", "\"domain\": \":kd\""));
+        Assert.Equal("p", ShopJson.ReadProblem("""{"problem": "p", "domain": ":kd", "tasks": [["deliver-all"]]}""", keyword).Name, ignoreCase: true);
+    }
 }

@@ -85,7 +85,8 @@ internal static class CrossCheck
     public static void Problem(JsonNode doc, Domain? domain, List<JsonDiagnostic> errors, List<JsonDiagnostic> warnings)
     {
         if (domain is null) return;
-        if (Text(doc["domain"]) is { } named && !string.Equals(named, domain.Name, StringComparison.OrdinalIgnoreCase))
+        // A keyword name (":kd") reads as the symbol KD, which is the name the parsed domain carries.
+        if (Text(doc["domain"]) is { } named && !string.Equals(named.StartsWith(':') ? named[1..] : named, domain.Name, StringComparison.OrdinalIgnoreCase))
         {
             errors.Add(new(Path(doc["domain"]!), $"the problem names domain '{named}', but it is checked against domain '{domain.Name}'"));
             return;
