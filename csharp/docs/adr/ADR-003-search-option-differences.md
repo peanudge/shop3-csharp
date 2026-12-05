@@ -4,10 +4,10 @@
 
 ## Context
 
-`find-plans` 옵션 대부분은 원본과 같게 동작한다(oracle fixture로 확인). 다만 몇 가지는 .NET 서비스 안에서 의미가 다르거나 원본과 같게 만들 수 없다.
+`find-plans` 옵션 대부분은 Lisp 원본과 같게 동작한다(저장된 정답 결과로 확인). 다만 몇 가지는 .NET 서비스 안에서 의미가 다르거나 Lisp 원본과 같게 만들 수 없다.
 설계 §9에서 설계자 판단으로 정한 항목들이고, ADR-001에 따라 차이를 기록한다.
 
-| # | 원본 (SBCL) | C# | 이유 |
+| # | Lisp 원본 (SBCL) | C# | 이유 |
 |---|---|---|---|
 | 1 | `:time-limit`은 **CPU 시간** (`get-internal-run-time`) | **경과 시간(wall-clock)**. 시간이 지나면 그때까지 찾은 계획을 `TimedOut = true`로 반환. 별도로 `CancellationToken` 지원 | 서비스에는 응답 시간이 의미 있고, 스레드 CPU 시간 측정은 .NET에서 번거롭다(§9) |
 | 2 | `:which :random`, `(:random ...)` 질의는 SBCL `*random-state*`를 쓴다 | `PlanOptions.RandomSeed`로 만든 `System.Random`. 같은 시드면 같은 결과 | SBCL 난수열은 재현할 수 없다 |
@@ -18,7 +18,7 @@
 
 - `TimeLimit`은 `Stopwatch` 경과 시간으로 잰다. 만료되면 예외를 던지지 않고 찾은 계획과 `TimedOut = true`를 반환한다. 시간과 취소는 `SEEK-PLANS` 진입마다, 그리고 증명기 안에서 256 추론마다 확인한다. CPU 시간으로 바꾸지 않는다.
 - 취소(`CancellationToken`)는 `OperationCanceledException`을 던진다. 시간 제한과 섞지 않는다.
-- `:random` 계열은 `PlanOptions.RandomSeed`로 만든 생성기 하나(플래너와 증명기가 공유)만 쓴다. SBCL 결과와 비교하는 fixture를 만들지 않는다. 대신 같은 시드가 같은 결과를 내는지 테스트한다.
+- `:random` 계열은 `PlanOptions.RandomSeed`로 만든 생성기 하나(플래너와 증명기가 공유)만 쓴다. SBCL 결과와 비교할 정답 결과를 저장하지 않는다. 대신 같은 시드가 같은 결과를 내는지 테스트한다.
 - `:state-type` 값은 검사만 하고 무시한다. `:mixed` 외 상태 표현을 구현하지 않는다.
 - 플래너는 콘솔에 쓰지 않는다. `Verbose`는 파싱만 한다. 진단 정보가 필요하면 `PlanResult`에 필드를 추가한다.
 
@@ -32,6 +32,6 @@
 
 ## Consequences
 
-- 같은 `:time-limit`이라도 기기 부하에 따라 찾는 계획 수가 달라질 수 있다. 시간 제한이 걸린 결과는 원본과 비교하지 않는다.
-- `:random` 결과는 원본과 비교할 수 없고, 시드로만 재현된다.
+- 같은 `:time-limit`이라도 기기 부하에 따라 찾는 계획 수가 달라질 수 있다. 시간 제한이 걸린 결과는 Lisp 원본과 비교하지 않는다.
+- `:random` 결과는 Lisp 원본과 비교할 수 없고, 시드로만 재현된다.
 - `:verbose`로 디버깅하던 습관은 `PlanResult` 값을 로그로 남기는 것으로 바꿔야 한다.

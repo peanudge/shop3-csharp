@@ -1,20 +1,20 @@
-# JSON equivalence corpus
+# JSON example set (equivalence tests)
 
-Existing `.lisp` fixture domains rewritten by hand in the JSON domain language (spec
+Domains of the saved expected results (`.lisp` files under `tests/fixtures/`) rewritten by hand in the JSON domain language (spec
 `docs/superpowers/specs/2026-12-04-json-front-end-design.md` §4, ADR-008). `tests/Shop3.OracleTests/JsonEquivalenceTests.cs`
 plans every `<name>.<case>.problem.json` against the domains `<name>.domain.json` and `<name>.*.domain.json`, and
 the problem of the same name (the JSON `problem` value) from the one `tests/fixtures/**/<name>.lisp` outside this
 folder, with `:which :first` and `:which :all`; steps and costs must print identically. It also plans the `ShopJson.ToLisp`
 text of the JSON files, and requires the JSON domains to load without cross-check warnings (`AllowedWarnings` is empty).
-The expected cases per fixture are listed in `ExpectedCases`; keep it in step with the table below. To add one: copy
-the `.lisp` domain item by item (same variable names, same branch order), write one problem file per `.lisp` problem the fixture's `.options` use, register any Lisp `defun` the domain calls in
+The expected cases per `.lisp` file are listed in `ExpectedCases`; keep it in step with the table below. To add one: copy
+the `.lisp` domain item by item (same variable names, same branch order), write one problem file per `.lisp` problem that its `.options` file uses, register any Lisp `defun` the domain calls in
 `FixtureFunctions.RegisterFor`, and list the functions in the domain's `functions`.
 
 Problem files name their domain. A `.lisp` problem without a domain (`axiom-else-bug`, `sort-by`) is planned with that
 domain as `:domain`; `sort-by` has one problem file per domain (`sort-by.simple-sort-by[-highest].problem.json`,
 both `"problem": "simple-sort-by"`).
 
-| Fixture (`.lisp`) | Problems | Constructs |
+| `.lisp` file | Problems | Constructs |
 |---|---|---|
 | getting-started/delivery | morning-mail | named branches, `not`, constants in tasks |
 | scenarios/lab-robot | all 7 | `first`, `call` of a C# function (`can-reach`), `not`/`and` |
@@ -38,7 +38,7 @@ both `"problem": "simple-sort-by"`).
 
 **Left out**
 - axiom-else-bug: the axiom `(:- (:unbound :unbound) nil)`; an axiom head name cannot start with `:` in JSON. It is
-  reached only by `testing-check-constraint`, which has no oracle case (it errors in SBCL).
+  reached only by `testing-check-constraint`, which has no saved expected result (it errors in SBCL).
 - test-assign-star: the problems whose tasks hold a variable (`(!pickup2 ?a)`, `need-second`, …); a JSON problem cannot
   contain variables. Planned: get-something, shouldnt-work, get-something-with-choose, get-many-things-no-choose1/2,
   get-many-things-no-var, get-something-method. Of these only get-something-with-choose reaches the `choose` axiom

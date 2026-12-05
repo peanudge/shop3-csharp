@@ -6,7 +6,7 @@
 
 - 위치: `docs/adr/ADR-NNN-<kebab-case-title>.md` (번호는 001부터, 재사용하지 않음)
 - 새 ADR은 `docs/adr/TEMPLATE.md`를 복사해서 작성한다.
-- 기존 결정을 바꿀 때는 원본을 고치지 말고 새 ADR을 쓴 뒤, 원본의 상태를 `SUPERSEDED by ADR-NNN`으로 바꾼다.
+- 기존 결정을 바꿀 때는 기존 ADR을 고치지 말고 새 ADR을 쓴 뒤, 기존 ADR의 상태를 `SUPERSEDED by ADR-NNN`으로 바꾼다.
 - 아래 **목록**에 한 줄씩 추가한다.
 
 ## 상태 값
@@ -29,18 +29,18 @@
    - 좋은 예: "State는 `ImmutableHashSet<Atom>`으로 표현한다. 탐색 중 State를 제자리에서 수정하지 않는다."
    - 금지 조항을 쓸 때는 "대신 무엇을 하라"를 반드시 함께 쓴다.
 4. **코드 참조를 단다** — 결정이 적용되는 파일, 또는 따라 할 예시 코드의 경로(`path/to/File.cs:line`)나 링크를 적는다.
-   Lisp 원본에서 가져온 결정이면 원본 파일 경로도 적는다.
+   Lisp 원본에서 가져온 결정이면 Lisp 원본의 파일 경로도 적는다.
 
 ## 목록
 
 | ADR | 제목 | 상태 |
 |---|---|---|
-| [ADR-001](ADR-001-lisp-shop3-as-oracle.md) | 원본 Lisp SHOP3를 정답 확인용(oracle)으로 사용 | APPROVED |
+| [ADR-001](ADR-001-lisp-shop3-as-oracle.md) | Lisp 원본의 실행 결과를 정답으로 사용 | APPROVED |
 | [ADR-002](ADR-002-lisp-text-front-end-differences.md) | Lisp 텍스트 입력(읽기·로드)의 의도적 차이 | PROPOSED |
 | [ADR-003](ADR-003-search-option-differences.md) | 탐색 옵션의 의도적 차이 (시간 제한, `:random`, `:state-type`, `:verbose`) | PROPOSED |
 | [ADR-004](ADR-004-cli-tree-one-line.md) | CLI `--tree`는 계획 트리를 한 줄로 출력 | PROPOSED |
-| [ADR-005](ADR-005-id-first-reproduced.md) | `:id-first`/`:id-all`은 반복 사이 상태 유지까지 원본대로 재현 | PROPOSED |
-| [ADR-006](ADR-006-reproduced-lisp-quirks.md) | 원본의 특이 동작(공유 바인딩 셀, 중첩 cut, `:all` + `:optimize-cost`)을 그대로 재현 | PROPOSED |
+| [ADR-005](ADR-005-id-first-reproduced.md) | `:id-first`/`:id-all`은 반복 사이 상태 유지까지 Lisp 원본대로 재현 | PROPOSED |
+| [ADR-006](ADR-006-reproduced-lisp-quirks.md) | Lisp 원본의 특이 동작(공유 바인딩 셀, 중첩 cut, `:all` + `:optimize-cost`)을 그대로 재현 | PROPOSED |
 | [ADR-007](ADR-007-library-thread-safety.md) | `Shop3Library`는 준비 후 `FindPlans` 동시 호출을 지원 | PROPOSED |
 | [ADR-008](ADR-008-json-domain-language.md) | 도메인 정의는 별도로 설계한 JSON 언어를 주 입력 형식으로 삼는다 | APPROVED |
 | [ADR-009](ADR-009-json-plan-output.md) | 계획 결과는 입력 JSON과 같은 값 표기의 JSON으로도 내보낸다 | APPROVED |

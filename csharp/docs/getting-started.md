@@ -1,19 +1,19 @@
 # Getting Started — C# SHOP3로 도메인을 정의하고 계획 만들기
 
-C# 이식판(`src/Shop3`)으로 도메인을 정의하고 계획을 만들어 보는 안내서다. 순서대로 따라 하면 30분쯤 걸린다.
-여기 나오는 출력은 모두 실제로 실행해서 확인했고, 원본 Lisp SHOP3의 결과와 같다.
+C# 버전(`src/Shop3`)으로 도메인을 정의하고 계획을 만들어 보는 안내서다. 순서대로 따라 하면 30분쯤 걸린다.
+여기 나오는 출력은 모두 실제로 실행해서 확인했고, Lisp 원본의 결과와 같다.
 
 - 바로 실행해 보기: [1. 예제 실행](#1-예제-실행)
 - 도메인 정의 방법: [3. 텍스트 파일로](#3-방법-a--텍스트-파일lisp로-정의) / [4. C# 코드로](#4-방법-b--c-빌더로-정의) / [JSON으로](#json으로-정의하기)
 - 내 코드를 조건·비용에 쓰기: [7. C# 코드 끼워 넣기](#7-c-코드-끼워-넣기)
 - 직접 바꿔 보기: [8. 연습](#8-연습)
 
-원본 Lisp로 해 보는 안내서는 저장소 루트의 [docs/getting-started/README.md](../../docs/getting-started/README.md)다. 같은 배달 예제를 쓰므로 두 문서를 나란히 보면 비교가 쉽다.
+Lisp 원본으로 해 보는 안내서는 저장소 루트의 [docs/getting-started/README.md](../../docs/getting-started/README.md)다. 같은 배달 예제를 쓰므로 두 문서를 나란히 보면 비교가 쉽다.
 
 ## 0. 준비
 
 - .NET 10 SDK (`dotnet --version`이 `10.`으로 시작)
-- `csharp/` 폴더에서 실행한다(`cd csharp`). Lisp 환경은 필요 없다. [9. 원본과 비교](#9-테스트로-고정하고-원본과-비교하기)에서만 쓴다.
+- `csharp/` 폴더에서 실행한다(`cd csharp`). Lisp 환경은 필요 없다. [9. Lisp 원본과 비교](#9-테스트로-고정하고-lisp-원본과-비교하기)에서만 쓴다.
 
 ## 1. 예제 실행
 
@@ -56,7 +56,7 @@ dotnet run --project samples/GettingStarted
 | `DeliveryDomain.cs` | [`delivery.lisp`](../../docs/getting-started/delivery.lisp)를 C# 빌더로 옮긴 것 |
 | `delivery.domain.json`, `morning-mail.problem.json` | 같은 도메인과 문제를 JSON으로 쓴 것. [JSON으로 정의하기](#json으로-정의하기) |
 
-CLI로도 `.lisp` 파일을 바로 풀 수 있다. 출력은 원본 `plan.sh`와 같은 형식이다.
+CLI로도 `.lisp` 파일을 바로 풀 수 있다. 출력은 `plan.sh`(Lisp 원본)와 같은 형식이다.
 
 ```bash
 dotnet run --project src/Shop3.Cli -- plan ../docs/getting-started/delivery.lisp
@@ -64,7 +64,7 @@ dotnet run --project src/Shop3.Cli -- plan --which all ../docs/getting-started/d
 dotnet run --project src/Shop3.Cli -- --help
 ```
 
-종료 코드는 원본과 같다. 계획을 찾으면 `0`, 계획이 없거나 오류가 나면 `1`이다.
+종료 코드는 Lisp 원본과 같다. 계획을 찾으면 `0`, 계획이 없거나 오류가 나면 `1`이다.
 
 ## 2. 핵심 개념
 
@@ -100,7 +100,7 @@ dotnet run --project src/Shop3.Cli -- --help
 
 ## 3. 방법 A — 텍스트 파일(.lisp)로 정의
 
-원본 SHOP3 문법 그대로다. 원본 예제와 원본 문서를 그대로 쓸 수 있다.
+Lisp 원본의 문법 그대로다. Lisp 원본의 예제와 문서를 그대로 쓸 수 있다.
 
 ```csharp
 using Shop3;
@@ -206,7 +206,7 @@ Console.WriteLine(Numbers.FormatCost(result.Plans[0].Cost));   // "11.00"
 |---|---|
 | `Plans` | 찾은 계획들. 계획마다 `Steps`(행동 + 비용)와 `Cost` |
 | `TimedOut` | `TimeLimit`이 다 돼서 멈췄는지. 그때까지 찾은 계획은 `Plans`에 들어 있다 |
-| `Expansions`, `Inferences` | 탐색량. 원본 `Totals` 줄의 같은 이름 값과 같다(예제 `:all`: 42, 114) |
+| `Expansions`, `Inferences` | 탐색량. Lisp 원본 `Totals` 줄의 같은 이름 값과 같다(예제 `:all`: 42, 114) |
 | `Elapsed` | 걸린 시간 |
 | `Trees`, `FinalStates` | `PlanTree` / `CollectState` 옵션을 켰을 때만 채워진다 |
 
@@ -222,7 +222,7 @@ lib.FindPlans(problem, new PlanOptions { PlanTree = true });                   /
 lib.FindPlans(problem, options, cancellationToken);                            // 취소 → OperationCanceledException
 ```
 
-| `PlanOptions` | 원본 `find-plans` | 뜻 |
+| `PlanOptions` | Lisp 원본 `find-plans` | 뜻 |
 |---|---|---|
 | `Which = First` (기본) / `All` / `Shallowest` / `AllShallowest` / `IdFirst` / `IdAll` / `Random` | `:which` | 탐색 방식 |
 | `OptimizeCost = true` | `:optimize-cost t` | 더 싼 계획을 계속 찾는다 |
@@ -265,7 +265,7 @@ lib.FindPlans("visit-office");   // (!ENTER OFFICE) (!WAIT)
 ```
 
 > **주의: 기호 인자는 `'?r`처럼 따옴표를 붙인다.** `call`은 인자를 Lisp 식으로 계산한다. 그래서 `?r`에 `OFFICE`가 들어가면 `OFFICE`라는 변수를 찾다가
-> `unbound variable: OFFICE` 오류가 난다. 원본 SHOP3도 똑같다(`The variable OFFICE is unbound`). 숫자 인자(`(call < ?n 3)`)는 따옴표가 필요 없다.
+> `unbound variable: OFFICE` 오류가 난다. Lisp 원본도 똑같다(`The variable OFFICE is unbound`). 숫자 인자(`(call < ?n 3)`)는 따옴표가 필요 없다.
 > 빌더의 `Test`/`Fn`은 이 처리를 대신 해 준다.
 
 ## JSON으로 정의하기
@@ -345,11 +345,11 @@ methods[0].branches[0].subtasks[0]: task '!move' has 1 argument, but its definit
 methods[0].branches[0].subtasks[1]: task '!mvoe' is not defined by any operator or method
 ```
 
-경로(`methods[0].branches[0].subtasks[1]`)는 JSON 문서 안의 위치다. 정의되지 않은 작업과 인자 개수 불일치는 원본 `.lisp`에서는 "계획이 없다"로만 나타나지만, JSON에서는 오류로 거부한다.
+경로(`methods[0].branches[0].subtasks[1]`)는 JSON 문서 안의 위치다. 정의되지 않은 작업과 인자 개수 불일치는 `.lisp` 입력에서는 Lisp 원본처럼 "계획이 없다"로만 나타나지만, JSON에서는 오류로 거부한다.
 
 ### `.lisp`로 바꾸기와 CLI
 
-JSON을 원본 SHOP3로 돌려 보려면 `.lisp`로 바꾼다.
+JSON을 Lisp 원본으로 돌려 보려면 `.lisp`로 바꾼다.
 
 ```csharp
 string lisp = ShopJson.ToLisp(File.ReadAllText("delivery.domain.json"));   // (DEFDOMAIN ...)
@@ -357,7 +357,7 @@ string lisp = ShopJson.ToLisp(File.ReadAllText("delivery.domain.json"));   // (D
 
 ```bash
 dotnet run --project src/Shop3.Cli -- to-lisp samples/GettingStarted/delivery.domain.json samples/GettingStarted/morning-mail.problem.json > delivery-from-json.lisp
-../scripts/lisp/plan.sh delivery-from-json.lisp   # 같은 문서를 원본 SHOP3로 푼다
+../scripts/lisp/plan.sh delivery-from-json.lisp   # 같은 문서를 Lisp 원본으로 푼다
 dotnet run --project src/Shop3.Cli -- validate samples/GettingStarted/delivery.domain.json samples/GettingStarted/morning-mail.problem.json
 dotnet run --project src/Shop3.Cli -- plan samples/GettingStarted/delivery.domain.json samples/GettingStarted/morning-mail.problem.json
 dotnet run --project src/Shop3.Cli -- plan --json samples/GettingStarted/delivery.domain.json samples/GettingStarted/morning-mail.problem.json   # 결과도 JSON으로
@@ -375,7 +375,7 @@ dotnet run --project src/Shop3.Cli -- plan --json samples/GettingStarted/deliver
 4. `!move`의 전제조건에 `Test((string room) => room != "KITCHEN", to)`를 넣는다. 소포를 가지러 갈 수 없으니 `no plan`이 된다. 편지만이라도 배달하는 계획이 나오지 않는 이유는 다음 연습에서 알 수 있다.
 5. `deliver-all` 메서드의 두 분기 순서를 바꾼다(`done`을 먼저). 0단계 계획 하나가 나온다. 한 메서드의 분기는 if / else-if처럼 **전제조건이 맞는 첫 분기만** 쓴다. 조건이 없는 `done`이 언제나 먼저 맞으므로 `next`는 시도되지 않는다. 4번에서 `next`가 실패해도 `done`으로 넘어가지 않는 것도 같은 이유다.
 
-## 9. 테스트로 고정하고 원본과 비교하기
+## 9. 테스트로 고정하고 Lisp 원본과 비교하기
 
 ### xUnit 테스트로 기대 계획 고정
 
@@ -397,13 +397,13 @@ public void MorningMail_DeliversLetterFirst()
 
 저장소의 시나리오 테스트(`tests/Shop3.Scenarios`)는 `ScenarioAssert.Solves`로 같은 일을 한다. 다르면 처음 달라진 단계를 보여 준다.
 
-### 원본과 비교
+### Lisp 원본과 비교
 
-[ADR-001](adr/ADR-001-lisp-shop3-as-oracle.md)에 따라 정답은 원본 Lisp SHOP3다. 결과가 이상하면 같은 도메인을 `.lisp`로 써서 원본으로 돌려 본다(Lisp 환경 설치는 [Lisp 안내서 1장](../../docs/getting-started/README.md#1-준비)).
+[ADR-001](adr/ADR-001-lisp-shop3-as-oracle.md)에 따라 정답은 Lisp 원본이다. 결과가 이상하면 같은 도메인을 `.lisp`로 써서 Lisp 원본으로 돌려 본다(Lisp 환경 설치는 [Lisp 안내서 1장](../../docs/getting-started/README.md#1-준비)).
 
 ```bash
-../scripts/lisp/plan.sh my-domain.lisp           # 원본의 계획
-scripts/compare-cli.sh my-domain.lisp         # 원본과 C# CLI를 함께 돌려 MATCH / MISMATCH
+../scripts/lisp/plan.sh my-domain.lisp           # Lisp 원본의 계획
+scripts/compare-cli.sh my-domain.lisp         # Lisp 원본과 C# CLI를 함께 돌려 MATCH / MISMATCH
 ```
 
 빌더 도메인은 `.lisp` 쌍둥이 파일을 만들어 비교한다. 실험실 예제가 그렇게 한다(`tests/fixtures/lab-robot/`).
@@ -413,10 +413,10 @@ scripts/compare-cli.sh my-domain.lisp         # 원본과 C# CLI를 함께 돌�
 | 증상 | 원인과 해결 |
 |---|---|
 | 계획이 없다(`Plans.Count == 0`) | 전제조건을 만족하는 상태가 없다. 플래너는 이유를 알려 주지 않는다. 작은 문제로 줄이거나 `PlanTree`로 어디까지 갔는지 본다. 실험실 예제의 `FindBlockedRequests`처럼 C#에서 따로 확인하는 것도 방법이다 |
-| 불가능한 요청이 하나만 있어도 아주 오래 걸린다 | 요청을 아무 순서로나 처리하게 두면, 실패를 확정하려고 순서 조합 전체를 탐색한다(요청 9건에서 1분 초과, 원본도 같음). `First(...)`로 지금 가능한 요청 하나를 고르는 식으로 쓴다(`LabRobotDomain.cs`의 `move-all`) |
-| `unbound variable: ...` | 텍스트 `call`의 기호 인자에 따옴표가 없거나(7장), 식에 값이 정해지지 않은 변수를 썼다. 원본도 같은 오류를 낸다 |
+| 불가능한 요청이 하나만 있어도 아주 오래 걸린다 | 요청을 아무 순서로나 처리하게 두면, 실패를 확정하려고 순서 조합 전체를 탐색한다(요청 9건에서 1분 초과, Lisp 원본도 같음). `First(...)`로 지금 가능한 요청 하나를 고르는 식으로 쓴다(`LabRobotDomain.cs`의 `move-all`) |
+| `unbound variable: ...` | 텍스트 `call`의 기호 인자에 따옴표가 없거나(7장), 식에 값이 정해지지 않은 변수를 썼다. Lisp 원본도 같은 오류를 낸다 |
 | `.lisp`의 `2.5`와 C# `2.5`가 맞지 않는다 | C# `2.5`(double)는 Lisp `2.5d0`이다. `.lisp`의 `2.5`와 맞추려면 `2.5f`를 쓴다 |
-| 같은 문제인데 결과가 원본과 다르다 | 버그다. `.lisp`와 `plan.sh` 출력을 함께 남겨 알려 준다 |
+| 같은 문제인데 결과가 Lisp 원본과 다르다 | 버그다. `.lisp`와 `plan.sh` 출력을 함께 남겨 알려 준다 |
 
 오류는 모두 `Shop3Exception`을 상속한다. 읽기는 `ReaderException`, 불러오기는 `DomainParseException`, 식 계산은 `ShopEvaluationException`이다.
 없는 도메인·문제 이름은 `KeyNotFoundException`, 취소는 `OperationCanceledException`이다.
@@ -430,6 +430,6 @@ scripts/compare-cli.sh my-domain.lisp         # 원본과 C# CLI를 함께 돌�
 ## 11. 더 보기
 
 - 실험실 로봇 도메인과 시나리오: `tests/Shop3.Scenarios/Domains/LabRobotDomain.cs`, `LabRobotScenarios.cs`
-- 원본과 의도적으로 다른 점: [`docs/adr/`](adr/README.md) (ADR-002~007)
-- 기능별 원본 일치 현황과 성능: [평가표](evaluation/scorecard.md), [벤치마크](evaluation/benchmark.md)
-- 원본 예제 도메인: `../shop3/examples/`. `LoadFile`로 불러올 수 있다(예: `../shop3/examples/toy/basic-example.lisp`). 파일 안의 `defun`은 실행되지 않고 `lib.Warnings`에 `ignored top-level form DEFUN` 경고만 남는다. 도메인이 그 함수를 쓰면 같은 이름의 함수를 `lib.Functions.Register`로 C#에서 등록한다
+- Lisp 원본과 의도적으로 다른 점: [`docs/adr/`](adr/README.md) (ADR-002~007)
+- 기능별 Lisp 원본 일치 현황과 성능: [평가표](evaluation/scorecard.md), [벤치마크](evaluation/benchmark.md)
+- Lisp 원본의 예제 도메인: `../shop3/examples/`. `LoadFile`로 불러올 수 있다(예: `../shop3/examples/toy/basic-example.lisp`). 파일 안의 `defun`은 실행되지 않고 `lib.Warnings`에 `ignored top-level form DEFUN` 경고만 남는다. 도메인이 그 함수를 쓰면 같은 이름의 함수를 `lib.Functions.Register`로 C#에서 등록한다

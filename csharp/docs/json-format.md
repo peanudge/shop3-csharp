@@ -1,10 +1,10 @@
 # JSON 도메인·문제 형식 참고
 
-SHOP3 도메인과 문제를 JSON으로 쓰는 방법의 참고 문서다. 도메인을 **프로그램으로 생성**하는 쪽 개발자를 위한 문서이며, 모든 구문을 원본 Lisp 표기와 나란히 보여 준다.
+SHOP3 도메인과 문제를 JSON으로 쓰는 방법의 참고 문서다. 도메인을 **프로그램으로 생성**하는 쪽 개발자를 위한 문서이며, 모든 구문을 Lisp 원본의 표기와 나란히 보여 준다.
 
 - 처음이라면 [C# 시작 안내서의 "JSON으로 정의하기"](getting-started.md#json으로-정의하기)를 먼저 본다.
 - 형식의 결정 배경: [설계 문서](superpowers/specs/2026-12-04-json-front-end-design.md), [ADR-008](adr/ADR-008-json-domain-language.md)
-- 완성된 예: [`delivery.domain.json`](../samples/GettingStarted/delivery.domain.json), [`morning-mail.problem.json`](../samples/GettingStarted/morning-mail.problem.json). 더 많은 예는 `tests/fixtures/json/`에 있다.
+- 완성된 예: [`delivery.domain.json`](../samples/GettingStarted/delivery.domain.json), [`morning-mail.problem.json`](../samples/GettingStarted/morning-mail.problem.json). 더 많은 예는 JSON 예제 모음(`tests/fixtures/json/`)에 있다.
 
 JSON 문서는 같은 내용의 `.lisp`와 **똑같은 계획**을 만든다. 다르면 버그다. 내용을 `.lisp`로 확인하려면 `shop3 to-lisp`를 쓴다([CLI](#cli)).
 
@@ -181,7 +181,7 @@ operator의 `cost`에 식을 쓴다. 생략하면 `1.0`(single-float)이다.
 - 상수·변수·리스트는 따옴표를 붙여 변환한다(`'?r`). `.lisp`의 `(call door-open ?r)`에서 나는 `unbound variable` 함정이 JSON에는 없다.
 - 숫자·문자열·키워드는 그대로 전달한다.
 - 중첩된 `call`과 `lisp` 인자는 평가한 결과를 전달한다.
-- `enforce`의 `error` 인자는 평가하지 않은 채 전달한다(원본과 같다).
+- `enforce`의 `error` 인자는 평가하지 않은 채 전달한다(Lisp 원본과 같다).
 - 이 규칙은 Lisp 내장 함수를 부를 때도 같다. 변수에 Lisp 코드를 담아 평가하는 용법은 지원하지 않는다. 필요하면 `{"lisp": "..."}`를 쓴다.
 
 ```json
@@ -267,7 +267,7 @@ Lisp와 비교하면 다음과 같다.
 
 JSON 구조로 표현하지 않는 구문은 Lisp 원문을 문자열로 넣는다. 조건, 효과, 식, method의 `subtasks` 전체에서 쓸 수 있다. 도메인 항목(operator, method, axiom) 자리에서는 쓸 수 없다.
 
-쓰는 경우: backquote 작업망, double-float 리터럴(`"1.5d0"`), `#'함수` 식, Lisp 특수형식(`if`, `when`, `unless`, `progn`)이 들어간 식. `let`, `lambda`, `setf` 같은 형식은 C# 이식판이 지원하지 않아 3단계에서 거부된다.
+쓰는 경우: backquote 작업망, double-float 리터럴(`"1.5d0"`), `#'함수` 식, Lisp 특수형식(`if`, `when`, `unless`, `progn`)이 들어간 식. `let`, `lambda`, `setf` 같은 형식은 C# 버전이 지원하지 않아 3단계에서 거부된다.
 같은 구문을 자꾸 탈출구로 쓰게 되면 JSON 구조를 추가해야 한다는 신호다. 알려 준다.
 
 ## 검증
@@ -302,7 +302,7 @@ operators[0].pre[0].call: function 'door-open' is neither a Lisp built-in nor de
 - method `subtasks`의 작업이 이 도메인에 정의되어 있지 않음, 또는 인자 개수가 맞지 않음
 - 문제의 `tasks`도 같은 검사를 한다(도메인을 넘긴 경우). 문제의 `domain`이 넘긴 도메인 이름과 다르면(대소문자 무시) 경로 `domain`에서 오류다
 
-원본 SHOP3는 정의되지 않은 작업이나 인자 개수 불일치를 검사하지 않고 그냥 계획을 못 찾는다. JSON은 이것을 오류로 거부하므로 **`.lisp`보다 엄격하다**(의도한 차이다).
+Lisp 원본은 정의되지 않은 작업이나 인자 개수 불일치를 검사하지 않고 그냥 계획을 못 찾는다. JSON은 이것을 오류로 거부하므로 **`.lisp`보다 엄격하다**(의도한 차이다).
 
 **경고**(문서는 받아들이고 경고 목록에 담는다)
 
@@ -352,11 +352,11 @@ dotnet run --project src/Shop3.Cli -- validate samples/GettingStarted/delivery.d
   CLI에는 C# 함수를 등록할 방법이 없으므로, `functions`를 선언한 도메인은 CLI에서 등록 확인 오류가 난다. 그런 도메인은 라이브러리로 테스트한다.
   JSON 파일의 3단계 오류는 `plan: 파일: operators[0]: 메시지` 형태로 나온다.
 - `plan --json`: 찾은 계획을 모두 [계획 결과](#계획-결과) JSON으로 출력한다(`--tree`를 주면 트리 포함). 계획이 없으면 `plans`가 빈 문서를 출력하고 종료 코드 1이다.
-- `to-lisp FILE.json...`: 문서마다 `.lisp` 텍스트 한 줄을 출력한다. 원본과 비교하려면 이 결과를 `../scripts/lisp/plan.sh`에 넣는다. 경고는 stderr에 `to-lisp: warning: 파일: 경로: 메시지`로 나온다.
+- `to-lisp FILE.json...`: 문서마다 `.lisp` 텍스트 한 줄을 출력한다. Lisp 원본과 비교하려면 이 결과를 `../scripts/lisp/plan.sh`에 넣는다. 경고는 stderr에 `to-lisp: warning: 파일: 경로: 메시지`로 나온다.
 - `validate FILE.json...`: `파일: error: 경로: 메시지`, `파일: warning: 경로: 메시지`, 오류가 없으면 `파일: ok`를 출력한다. 오류가 하나라도 있으면 종료 코드 1이다. 문제 문서는 같은 호출에 넘긴 도메인 문서로 작업 이름·인자 개수를 검사한다(도메인 파일을 문제 파일보다 앞에 둔다). 문제가 이름으로 가리킨 도메인이 호출에 없으면 `파일: warning: domain: domain 'X' was not given; task checks skipped`를 출력한다(오류가 있는 도메인이면 `... has errors; ...`).
   C# 함수 등록 여부는 확인하지 않는다(선언한 함수는 임시 함수로 해석한다).
 
-원본과 비교하는 스크립트는 `scripts/json/oracle-check.sh`다.
+Lisp 원본과 비교하는 스크립트는 `scripts/json/oracle-check.sh`다.
 
 ## 계획 결과
 

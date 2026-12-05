@@ -1,6 +1,6 @@
-# Lisp SHOP3 기준(reference) 환경 구성
+# Lisp 원본 환경 구성
 
-C# 재구현의 **정답 확인용(oracle)** 으로 원본 Lisp SHOP3를 이 저장소에서 빌드·실행하는 방법과,
+C# 재구현이 정답으로 삼는 **Lisp 원본**(upstream Common Lisp SHOP3)을 이 저장소에서 빌드·실행하는 방법과,
 그 과정에서 확인한 사항을 기록한다. (최초 구성: 2026-12-03, macOS / Apple Silicon)
 
 ## 빠른 시작
@@ -8,14 +8,14 @@ C# 재구현의 **정답 확인용(oracle)** 으로 원본 Lisp SHOP3를 이 저
 ```bash
 scripts/lisp/setup.sh                                    # 1회: 도구 설치 + submodule + VAL 빌드
 scripts/lisp/run.sh shop3/examples/toy/basic-example.lisp  # 도메인/문제 파일 실행
-scripts/lisp/test.sh                                     # 원본 테스트 스위트 (10분 이상)
+scripts/lisp/test.sh                                     # Lisp 원본의 테스트 스위트 (10분 이상)
 scripts/lisp/test.sh test-shop-unifier.lisp              # 스위트 하나만
 ```
 
 | 스크립트 | 하는 일 |
 |---|---|
 | `scripts/lisp/setup.sh` | Homebrew로 `sbcl`, `bison`, `flex`, `bash` 설치 → `jenkins/ext/*` submodule 초기화 → VAL 계획 검증기 빌드. 재실행해도 안전 |
-| `scripts/lisp/plan.sh` | CLI. 파일들을 로드하고 마지막 문제의 첫 계획을 원본 CLI(`shop`/`ess-shop`)와 같은 형식으로 출력. 사용법: [Getting Started](getting-started/README.md) |
+| `scripts/lisp/plan.sh` | CLI. 파일들을 로드하고 마지막 문제의 첫 계획을 Lisp 원본의 CLI(`shop`/`ess-shop`)와 같은 형식으로 출력. 사용법: [Getting Started](getting-started/README.md) |
 | `scripts/lisp/run.sh` | SBCL에 `shop3` 시스템을 로드하고 `shop-user` 패키지에서 주어진 `.lisp` 파일을 차례로 `load`. 컴파일러 노트(`;` 줄)는 걸러냄 |
 | `scripts/lisp/test.sh` | `jenkins/run-tests.sh sbcl`을 bash 5로 실행. 로그는 `jenkins/tmp/results/sbcl.text` |
 
@@ -62,5 +62,5 @@ Plans:
 ```
 
 - `Plans`: 찾은 계획 수, `Mincost`/`Maxcost`: 계획 비용(오퍼레이터 비용 기본값 1.0)
-- `Expansions`: 작업 분해 횟수, `Inferences`: 정리 증명기 추론 횟수 — 탐색 경로가 원본과 같은지 확인하는 지표로 쓸 수 있다.
+- `Expansions`: 작업 분해 횟수, `Inferences`: 정리 증명기 추론 횟수 — 탐색 경로가 Lisp 원본과 같은지 확인하는 지표로 쓸 수 있다.
 - 기호는 Lisp 관례대로 대문자로 출력된다.
