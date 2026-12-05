@@ -240,6 +240,9 @@ public class PlanOutputTests
     {
         Assert.Same(Symbol.Keyword("abc"), SExprReader.ReadOne(":|abc|"));
         Assert.Same(Symbol.Keyword("ABC"), SExprReader.ReadOne(":abc"));
+        Assert.Same(Symbol.Keyword("x"), SExprReader.ReadOne("::|x|"));      // like ::x → :X, every leading ':' goes
+        Assert.Same(Symbol.Keyword(":x"), SExprReader.ReadOne(":|:x|"));     // an escaped ':' stays in the name
+        Assert.Same(Symbol.Intern(":abc"), SExprReader.ReadOne("|:abc|"));
     }
 
     [Fact] public void UninternedSymbols_AreLispTextNotVariables()

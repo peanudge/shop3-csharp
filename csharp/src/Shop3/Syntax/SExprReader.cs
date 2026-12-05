@@ -207,6 +207,7 @@ public static class SExprReader
             bool escaped = false;
             int lastColon = -1;
             bool leadingColon = false;
+            int leadingColons = 0;    // unescaped ':' before any other character
             while (!AtEnd && !IsDelimiter(Peek))
             {
                 char c = Next();
@@ -233,6 +234,7 @@ public static class SExprReader
                     if (c == ':')
                     {
                         if (raw.Length == 0) leadingColon = true;
+                        if (raw.Length == leadingColons) leadingColons++;
                         lastColon = raw.Length;
                     }
                     raw.Append(char.ToUpperInvariant(c));
@@ -247,7 +249,7 @@ public static class SExprReader
             }
             if (leadingColon && !escaped) return Symbol.Keyword(token.TrimStart(':'));
             // :|abc| is the keyword named "abc", as in SBCL: the escape covers the name, not the leading colon.
-            if (leadingColon) return Symbol.Keyword(token[1..]);
+            if (leadingColon) return Symbol.Keyword(token[leadingColons..]);
             if (lastColon >= 0 && !escaped) token = token[(lastColon + 1)..];
             return Symbol.Intern(token);
         }
