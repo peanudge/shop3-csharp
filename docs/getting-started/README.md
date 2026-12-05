@@ -1,7 +1,7 @@
 # Getting Started — SHOP3 플래너 써 보기
 
 C# 재구현 전에, 원본 Lisp SHOP3로 직접 계획을 만들어 보는 안내서다.
-C# 이식판으로 도메인을 정의하고 계획을 만들려면 [csharp.md](csharp.md)를 본다.
+C# 이식판으로 도메인을 정의하고 계획을 만들려면 [csharp/docs/getting-started.md](../../csharp/docs/getting-started.md)를 본다.
 Lisp를 몰라도 따라 할 수 있게 썼다. 순서대로 하면 30분 정도 걸린다.
 
 - 처음 한 번만 하는 환경 구성: [1. 준비](#1-준비)
@@ -15,7 +15,7 @@ Lisp를 몰라도 따라 할 수 있게 썼다. 순서대로 하면 30분 정도
 | 도메인·문제 파일로 계획 하나 얻기 | `scripts/lisp/plan.sh` (CLI) |
 | 탐색 옵션 바꿔 보기 (모든 계획, 비용 최적화 등) | 파일 안에 `find-plans` 호출을 적고 `scripts/lisp/run.sh` |
 | 원본 테스트 스위트 돌리기 | `scripts/lisp/test.sh` |
-| C# 구현의 기대값 만들기 | `plan.sh` 출력을 기대값으로 사용 ([ADR-001](../adr/ADR-001-lisp-shop3-as-oracle.md)) |
+| C# 구현의 기대값 만들기 | `plan.sh` 출력을 기대값으로 사용 ([ADR-001](../../csharp/docs/adr/ADR-001-lisp-shop3-as-oracle.md)) |
 
 ## 1. 준비
 
@@ -171,7 +171,7 @@ SHOP3는 메서드에 적힌 순서대로 탐색하므로, 좋은 계획을 먼�
 
 ## 6. C# 구현과 비교하기
 
-[ADR-001](../adr/ADR-001-lisp-shop3-as-oracle.md)에 따라 원본 실행 결과가 정답이다.
+[ADR-001](../../csharp/docs/adr/ADR-001-lisp-shop3-as-oracle.md)에 따라 원본 실행 결과가 정답이다.
 
 1. 테스트할 도메인과 문제를 `.lisp` 파일로 작성한다.
 2. `scripts/lisp/plan.sh 파일.lisp`로 기대 계획을 얻는다.
@@ -180,12 +180,14 @@ SHOP3는 메서드에 적힌 순서대로 탐색하므로, 좋은 계획을 먼�
 
 ### C# 테스트 실행
 
+`csharp/` 폴더에서 실행한다.
+
 | 용도 | 명령 | 시간 (Apple M2 Pro) |
 |---|---|---|
 | 개발 중 반복 (큰 원본 비교 제외) | `dotnet test --filter "Category!=OracleLarge"` | 원본 비교 약 35초 (Debug), 약 13초 (Release) |
 | 병합 전·CI (전체) | `dotnet test -c Release` | 약 1분 15초 |
 
-- 큰 원본 비교 fixture(Debug에서 하나에 약 2초 이상: blocks p200/p300, depots pfile5·6·15–22, logistic-45–60)는 `tests/fixtures/large.txt`에 적혀 있고 `OracleLargeFixtureTests`(`Category=OracleLarge`)에서 돈다. 필터 없이 돌리면 모두 포함된다.
+- 큰 원본 비교 fixture(Debug에서 하나에 약 2초 이상: blocks p200/p300, depots pfile5·6·15–22, logistic-45–60)는 `csharp/tests/fixtures/large.txt`에 적혀 있고 `OracleLargeFixtureTests`(`Category=OracleLarge`)에서 돈다. 필터 없이 돌리면 모두 포함된다.
 - 전체 실행은 **Release**로 한다. 테스트 프로젝트가 쓰는 Debug 빌드는 큰 탐색에서 약 4배 느리다(blocks p300: Debug 18초, Release 4.5초).
 - 새 fixture가 Debug에서 2초 이상 걸리면 `large.txt`에 패턴을 추가한다.
 
