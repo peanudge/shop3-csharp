@@ -1,0 +1,47 @@
+{
+  "domain": "lab-robot",
+  "functions": ["can-reach"],
+  "operators": [
+    { "task": ["!move-arm", {"var": "robot"}, {"var": "from"}, {"var": "to"}],
+      "pre": [["arm-at", {"var": "robot"}, {"var": "from"}]],
+      "delete": [["arm-at", {"var": "robot"}, {"var": "from"}]],
+      "add": [["arm-at", {"var": "robot"}, {"var": "to"}]] },
+    { "task": ["!pick", {"var": "robot"}, {"var": "lw"}, {"var": "pos"}],
+      "pre": [["arm-at", {"var": "robot"}, {"var": "pos"}], ["at", {"var": "lw"}, {"var": "pos"}], ["gripper-free", {"var": "robot"}]],
+      "delete": [["at", {"var": "lw"}, {"var": "pos"}], ["gripper-free", {"var": "robot"}]],
+      "add": [["holding", {"var": "robot"}, {"var": "lw"}], ["empty", {"var": "pos"}]] },
+    { "task": ["!place", {"var": "robot"}, {"var": "lw"}, {"var": "pos"}],
+      "pre": [["arm-at", {"var": "robot"}, {"var": "pos"}], ["holding", {"var": "robot"}, {"var": "lw"}], ["empty", {"var": "pos"}]],
+      "delete": [["holding", {"var": "robot"}, {"var": "lw"}], ["empty", {"var": "pos"}]],
+      "add": [["at", {"var": "lw"}, {"var": "pos"}], ["gripper-free", {"var": "robot"}]] }
+  ],
+  "methods": [
+    { "task": ["go-to", {"var": "robot"}, {"var": "to"}],
+      "branches": [
+        { "name": "already-there", "pre": [["arm-at", {"var": "robot"}, {"var": "to"}]], "subtasks": [] },
+        { "name": "move-arm", "pre": [["arm-at", {"var": "robot"}, {"var": "from"}]],
+          "subtasks": [["!move-arm", {"var": "robot"}, {"var": "from"}, {"var": "to"}]] }
+      ] },
+    { "task": ["move-labware", {"var": "lw"}, {"var": "dest"}],
+      "branches": [
+        { "name": "pick-and-place",
+          "pre": {"first": [
+            ["at", {"var": "lw"}, {"var": "src"}], ["empty", {"var": "dest"}],
+            ["robot", {"var": "robot"}], ["gripper-free", {"var": "robot"}],
+            {"call": "can-reach", "args": [{"var": "robot"}, {"var": "src"}]},
+            {"call": "can-reach", "args": [{"var": "robot"}, {"var": "dest"}]}]},
+          "subtasks": [
+            ["go-to", {"var": "robot"}, {"var": "src"}], ["!pick", {"var": "robot"}, {"var": "lw"}, {"var": "src"}],
+            ["go-to", {"var": "robot"}, {"var": "dest"}], ["!place", {"var": "robot"}, {"var": "lw"}, {"var": "dest"}]] }
+      ] },
+    { "task": ["move-all"],
+      "branches": [
+        { "name": "next",
+          "pre": {"first": [["move-request", {"var": "lw"}, {"var": "dest"}], {"not": ["at", {"var": "lw"}, {"var": "dest"}]}, ["empty", {"var": "dest"}]]},
+          "subtasks": [["move-labware", {"var": "lw"}, {"var": "dest"}], ["move-all"]] },
+        { "name": "done",
+          "pre": [{"not": {"and": [["move-request", {"var": "lw"}, {"var": "dest"}], {"not": ["at", {"var": "lw"}, {"var": "dest"}]}]}}],
+          "subtasks": [] }
+      ] }
+  ]
+}

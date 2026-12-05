@@ -1,0 +1,6 @@
+{
+  "problem": "p1",
+  "domain": "ab",
+  "facts": [["foo", 3, 7], ["foo", 8, 3], ["foo", -2]],
+  "tasks": [["a"]]
+}

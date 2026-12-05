@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- AssemblyName stays Shop3.Cli: "shop3" collides case-insensitively with the Shop3 library in NuGet restore. -->
+    <PackAsTool>false</PackAsTool>
+    <RootNamespace>Shop3.Cli</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Shop3.Tests" />
+    <ProjectReference Include="..\Shop3\Shop3.csproj" />
+  </ItemGroup>
+
+</Project>

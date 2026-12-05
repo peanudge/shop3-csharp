@@ -1,0 +1,6 @@
+{
+  "problem": "p3",
+  "domain": "ab",
+  "facts": [["foo", "smurf"]],
+  "tasks": [["a-and-b", "smurf"]]
+}

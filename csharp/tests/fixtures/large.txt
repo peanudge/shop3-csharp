@@ -1,0 +1,21 @@
+# Oracle fixtures that take about 2 s or more each in a Debug build (measured 2026-12-04 on an Apple M2 Pro; blocks p300
+# takes about 18 s in Debug, 4.5 s in Release). They run in OracleLargeFixtureTests, [Trait("Category","OracleLarge")];
+# every other fixture runs in OracleFixtureTests. Skip them in the inner loop with
+#   dotnet test --filter "Category!=OracleLarge"
+# One pattern per line, relative to tests/fixtures; '*' matches any characters except '/'. Every pattern must match.
+blocks/blocks.p200-*.options
+blocks/blocks.p300-*.options
+depots/depots.pfile5-*.options
+depots/depots.pfile6-*.options
+depots/depots.pfile15-*.options
+depots/depots.pfile16-*.options
+depots/depots.pfile17-*.options
+depots/depots.pfile18-*.options
+depots/depots.pfile19-*.options
+depots/depots.pfile20-*.options
+depots/depots.pfile21-*.options
+depots/depots.pfile22-*.options
+logistic/logistic-45.*.options
+logistic/logistic-50.*.options
+logistic/logistic-55.*.options
+logistic/logistic-60.*.options

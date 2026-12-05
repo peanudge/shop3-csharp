@@ -1,0 +1,1 @@
+(:problem p-150-both :which :shallowest :optimize-cost t)

@@ -13,14 +13,18 @@ Use the scripts; they encode macOS-specific workarounds. Usage tutorial: `docs/g
 
 To check C# behavior against the oracle, write the domain + problem as a `.lisp` file using `defdomain`/`defproblem` (see `docs/getting-started/delivery.lisp`), get the expected plan with `plan.sh`, and compare as ADR-001 specifies.
 
+## The C# port
+
+Lives in `csharp/` (entry: `csharp/README.md`). Run `dotnet` commands and its scripts from `csharp/`. Paths in its code and docs are relative to `csharp/`; a `../` path points back to the repository (the Lisp tooling and upstream).
+
 ## Architecture decisions (ADR)
 
-Decisions live in `docs/adr/` as binding constraints.
+Decisions live in `csharp/docs/adr/` as binding constraints.
 
-- Before designing or changing C# code, read the ADRs in `docs/adr/README.md`'s list marked `APPROVED` and follow their **Constraint** sections. Skip `DEPRECATED` and `SUPERSEDED` ones; treat `PROPOSED` as context only.
-- When the user makes a design decision, record it: copy `docs/adr/TEMPLATE.md`, write the Constraint in the imperative, add code references, and add a row to the list. Authoring rules: `docs/adr/README.md`.
+- Before designing or changing C# code, read the ADRs in `csharp/docs/adr/README.md`'s list marked `APPROVED` and follow their **Constraint** sections. Skip `DEPRECATED` and `SUPERSEDED` ones; treat `PROPOSED` as context only.
+- When the user makes a design decision, record it: copy `csharp/docs/adr/TEMPLATE.md`, write the Constraint in the imperative, add code references, and add a row to the list. Authoring rules: `csharp/docs/adr/README.md`.
 - To change a decision, write a new ADR and mark the old one `SUPERSEDED by ADR-NNN`.
 
 ## Upstream code
 
-Treat `shop3/` and `jenkins/` as upstream: leave them unmodified unless the user asks. Our additions live in `scripts/`, `docs/`, and the C# project.
+Treat `shop3/` and `jenkins/` as upstream: leave them unmodified unless the user asks. Our additions live in `scripts/lisp/` and `docs/` (Lisp oracle tooling) and in `csharp/` (the C# port: code, tests, samples, its scripts and docs, ADRs).

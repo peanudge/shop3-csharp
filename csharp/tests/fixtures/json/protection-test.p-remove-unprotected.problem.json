@@ -1,0 +1,6 @@
+{
+  "problem": "p-remove-unprotected",
+  "domain": "protection-test-domain",
+  "facts": [["prop"]],
+  "tasks": [["!remove-protect"], ["!negative-op"]]
+}

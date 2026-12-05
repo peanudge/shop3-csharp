@@ -1,0 +1,6 @@
+{
+  "problem": "shouldnt-work",
+  "domain": "basic-example",
+  "facts": [["on-table", "banjo"]],
+  "tasks": [["!pickup", "kiwi"]]
+}

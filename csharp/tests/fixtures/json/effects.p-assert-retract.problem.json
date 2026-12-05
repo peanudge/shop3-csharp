@@ -1,0 +1,6 @@
+{
+  "problem": "p-assert-retract",
+  "domain": "effects",
+  "facts": [],
+  "tasks": [["assert-retract", [["clear", "z"]], "z"]]
+}

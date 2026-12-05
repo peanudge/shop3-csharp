@@ -1,0 +1,6 @@
+{
+  "problem": "p-backtrack-unordered",
+  "domain": "protection-test-domain",
+  "facts": [["prop"]],
+  "tasks": [{"ordered": [["!add-protect"], {"unordered": [["!negative-op"], ["!remove-protect"]]}]}]
+}

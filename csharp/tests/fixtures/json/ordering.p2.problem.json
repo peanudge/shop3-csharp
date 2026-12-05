@@ -1,0 +1,6 @@
+{
+  "problem": "p2",
+  "domain": "ab",
+  "facts": [],
+  "tasks": [{"unordered": [["a", "smurf"], ["b", "smurf"]]}]
+}

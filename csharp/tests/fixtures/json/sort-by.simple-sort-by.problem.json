@@ -1,0 +1,6 @@
+{
+  "problem": "simple-sort-by",
+  "domain": "sort-by",
+  "facts": [["alt", "a", 1], ["alt", "b", 2], ["alt", "c", 3]],
+  "tasks": [["sorting"]]
+}
