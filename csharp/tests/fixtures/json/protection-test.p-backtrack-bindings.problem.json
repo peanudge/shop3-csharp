@@ -1,0 +1,6 @@
+{
+  "problem": "p-backtrack-bindings",
+  "domain": "protection-test-domain",
+  "facts": [["at", "a"], ["at", "b"]],
+  "tasks": [["guard-and-leave"]]
+}

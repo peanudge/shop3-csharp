@@ -1,0 +1,16 @@
+{
+  "domain": "ab",
+  "operators": [
+    { "task": ["!a1", {"var": "n1"}, {"var": "n2"}, {"var": "n3"}, {"var": "n4"}],
+      "pre": [{"eval": {"call": "<", "args": [{"var": "n1"}, {"var": "n2"}]}},
+              ["foo", {"var": "n3"}, {"var": "n1"}],
+              {"assign": {"var": {"var": "n4"}, "value": {"call": "+", "args": [{"var": "n1"}, {"var": "n2"}]}}}],
+      "delete": [["foo", {"var": "n1"}, {"var": "n2"}]],
+      "add": [["foo", {"var": "n3"}, {"var": "n4"}]] }
+  ],
+  "methods": [
+    { "task": ["a"],
+      "branches": [{ "pre": [["foo", {"var": "x"}, {"var": "y"}]],
+                     "subtasks": [["!a1", {"var": "x"}, {"var": "y"}, {"var": "_q"}, {"var": "_w"}]] }] }
+  ]
+}

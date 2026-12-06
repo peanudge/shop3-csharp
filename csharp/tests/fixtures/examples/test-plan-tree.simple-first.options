@@ -1,0 +1,1 @@
+(:which :first :plan-tree t :problem simple-plan-tree-test)

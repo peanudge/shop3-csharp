@@ -1,0 +1,6 @@
+{
+  "problem": "unord-p",
+  "domain": "unord",
+  "facts": [["free", "a"], ["free", "b"], ["free", "c"], ["free", "e"]],
+  "tasks": [["top"]]
+}

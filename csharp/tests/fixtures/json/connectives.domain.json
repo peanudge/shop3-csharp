@@ -1,0 +1,64 @@
+{
+  "domain": "connectives",
+  "operators": [
+    { "task": ["!found", {"var": "_what"}, {"var": "_x"}] },
+    { "task": ["!none", {"var": "_what"}] }
+  ],
+  "methods": [
+    { "task": ["test-exists"],
+      "branches": [{
+        "pre": [["block", {"var": "b"}],
+                {"exists": {"vars": [{"var": "x"}], "bounds": [["on", {"var": "x"}, {"var": "b"}]], "cond": [["clear", {"var": "x"}]]}}],
+        "subtasks": [["!found", {"const": "exists"}, {"var": "b"}]] }] },
+    { "task": ["test-exists-first"],
+      "branches": [{
+        "pre": [["block", {"var": "b"}],
+                {"lisp": "(exists (?x) (:first (on ?x ?b)) ((clear ?x)))"}],
+        "subtasks": [["!found", {"const": "exists-first"}, {"var": "b"}]] }] },
+    { "task": ["test-forall"],
+      "branches": [{
+        "pre": [["block", {"var": "b"}], ["on", {"var": "_y"}, {"var": "b"}],
+                {"forall": {"vars": [{"var": "x"}], "bounds": [["on", {"var": "x"}, {"var": "b"}]], "cond": [["red", {"var": "x"}]]}}],
+        "subtasks": [["!found", {"const": "forall"}, {"var": "b"}]] }] },
+    { "task": ["test-forall-first"],
+      "branches": [{
+        "pre": [["block", {"var": "b"}], ["on", {"var": "_y"}, {"var": "b"}],
+                {"lisp": "(forall (?x) (:first (on ?x ?b)) ((red ?x)))"}],
+        "subtasks": [["!found", {"const": "forall-first"}, {"var": "b"}]] }] },
+    { "task": ["test-first-exists"],
+      "branches": [{
+        "pre": {"first": [["block", {"var": "b"}],
+                          {"exists": {"vars": [{"var": "x"}], "bounds": [["on", {"var": "x"}, {"var": "b"}]], "cond": [["red", {"var": "x"}]]}}]},
+        "subtasks": [["!found", {"const": "first-exists"}, {"var": "b"}]] }] },
+    { "task": ["test-bagof"],
+      "branches": [{
+        "pre": [{"bagOf": {"term": {"var": "c"}, "cond": ["colour", {"var": "_x"}, {"var": "c"}], "result": {"var": "cs"}}}],
+        "subtasks": [["!found", {"const": "bagof"}, {"var": "cs"}]] }] },
+    { "task": ["test-setof"],
+      "branches": [{
+        "pre": [{"setOf": {"term": {"var": "c"}, "cond": ["colour", {"var": "_x"}, {"var": "c"}], "result": {"var": "cs"}}}],
+        "subtasks": [["!found", {"const": "setof"}, {"var": "cs"}]] }] },
+    { "task": ["test-bagof-none"],
+      "branches": [
+        { "name": "branch-bag",
+          "pre": [{"bagOf": {"term": {"var": "c"},
+                             "cond": {"and": [["colour", {"var": "x"}, {"var": "c"}], ["missing", {"var": "x"}]]},
+                             "result": {"var": "cs"}}}],
+          "subtasks": [["!found", {"const": "bagof-none"}, {"var": "cs"}]] },
+        { "name": "branch-none", "pre": [], "subtasks": [["!none", {"const": "bagof"}]] }] },
+    { "task": ["test-imply", {"var": "b"}],
+      "branches": [
+        { "name": "branch-yes",
+          "pre": [{"imply": [["red", {"var": "b"}], ["clear", {"var": "b"}]]}],
+          "subtasks": [["!found", {"const": "imply"}, {"var": "b"}]] },
+        { "name": "branch-no", "pre": [], "subtasks": [["!none", {"const": "imply"}]] }] },
+    { "task": ["test-enforce"],
+      "branches": [{
+        "pre": [{"enforce": {"cond": ["clear", {"var": "x"}], "error": [{"str": "no clear block"}]}}],
+        "subtasks": [["!found", {"const": "enforce"}, {"var": "x"}]] }] },
+    { "task": ["test-external"],
+      "branches": [{
+        "pre": {"external": [["on", {"var": "x"}, {"var": "_y"}], ["red", {"var": "x"}]]},
+        "subtasks": [["!found", {"const": "external"}, {"var": "x"}]] }] }
+  ]
+}

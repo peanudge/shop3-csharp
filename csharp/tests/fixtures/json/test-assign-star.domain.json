@@ -1,0 +1,24 @@
+{
+  "domain": "basic-example",
+  "functions": ["print-current-state"],
+  "operators": [
+    { "task": ["!pickup", {"var": "a"}], "pre": [["on-table", {"var": "a"}]], "delete": [], "add": [["have", {"var": "a"}]] },
+    { "task": ["!pickup2", {"var": "a"}], "pre": [["choose", {"var": "a"}], ["on-table", {"var": "a"}]], "delete": [], "add": [["have", {"var": "a"}]] },
+    { "task": ["!check", {"var": "a"}], "pre": [["have", {"var": "a"}], ["different", {"var": "a"}, {"const": "banjo"}]], "delete": [], "add": [["checked", {"var": "a"}]] }
+  ],
+  "methods": [
+    { "task": ["pickup", {"var": "a"}], "branches": [{ "pre": [["on-table", {"var": "a"}]], "subtasks": [["!pickup", {"var": "a"}]] }] },
+    { "task": ["pickup2", {"var": "a"}], "branches": [{ "pre": [["on-table", {"var": "a"}]], "subtasks": [["!pickup2", {"var": "a"}]] }] },
+    { "task": ["pickup3", {"var": "a"}], "branches": [{ "pre": [["on-table", {"var": "a"}]], "subtasks": [["!pickup2", {"var": "a"}], ["!check", {"var": "a"}]] }] },
+    { "task": ["print-current-state"], "branches": [{ "pre": [{"eval": {"call": "print-current-state", "args": []}}], "subtasks": [] }] }
+  ],
+  "axioms": [
+    { "head": ["choose", {"var": "a"}],
+      "branches": [{ "body": [{"assignEach": {"var": {"var": "a"},
+                                               "value": {"call": "list", "args": [{"const": "banjo"}, {"const": "ukelele"}, {"const": "grass-skirt"}]}}}] }] },
+    { "head": ["different", {"var": "x"}, {"var": "y"}],
+      "branches": [{ "body": [{"not": ["same", {"var": "x"}, {"var": "y"}]}] }] },
+    { "head": ["same", {"var": "x"}, {"var": "x"}],
+      "branches": [{ "body": [] }] }
+  ]
+}

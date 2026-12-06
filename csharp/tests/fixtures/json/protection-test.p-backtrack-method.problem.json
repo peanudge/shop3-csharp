@@ -1,0 +1,6 @@
+{
+  "problem": "p-backtrack-method",
+  "domain": "protection-test-domain",
+  "facts": [],
+  "tasks": [["!positive-op"], ["!add-protect"], ["toggle"], ["!remove-protect"]]
+}

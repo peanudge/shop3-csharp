@@ -1,0 +1,14 @@
+PLANS 2
+PLAN 1 COST 5.00
+  1: (!CLEAR-ALL T): 1.00
+  2: (!CHECK A): 1.00
+  3: (!REPORT A T): 1.00
+  4: (!CHECK A): 1.00
+  5: (!CHECK B): 1.00
+PLAN 2 COST 5.00
+  1: (!CLEAR-ALL T): 1.00
+  2: (!CHECK B): 1.00
+  3: (!REPORT B T): 1.00
+  4: (!CHECK A): 1.00
+  5: (!CHECK B): 1.00
+END

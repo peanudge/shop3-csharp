@@ -1,0 +1,1 @@
+(:problem p-150-both :which :first :optimize-cost t)

@@ -1,0 +1,6 @@
+{
+  "problem": "testing-labeled-axioms",
+  "domain": "test-axiom-else-branch",
+  "facts": [],
+  "tasks": [["test"]]
+}

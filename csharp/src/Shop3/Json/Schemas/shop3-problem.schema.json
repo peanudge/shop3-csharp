@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SHOP3 problem",
+  "description": "A SHOP3 planning problem in the JSON domain language (ADR-008). In facts and tasks a bare string is a constant; {\"const\": name} is also accepted; variables and function calls are not allowed.",
+  "type": "object",
+  "required": ["problem"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "problem": { "$ref": "#/$defs/symbolName" },
+    "domain": { "$ref": "#/$defs/symbolName" },
+    "facts": { "type": "array", "items": { "$ref": "#/$defs/atom" } },
+    "tasks": { "$ref": "#/$defs/net" }
+  },
+  "$defs": {
+    "symbolName": {
+      "description": "a name: non-empty, not starting with '?', not ':' alone, not a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots, and without ':' after the first character, whitespace or ( ) \" ; ' ` , | # \\",
+      "type": "string",
+      "pattern": "^(?!(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)(?![\\s\\S]))(?!\\?):?[^\\s()\";'`,|#\\\\:]+(?![\\s\\S])"
+    },
+    "taskName": {
+      "description": "a task name ('!' prefix for an operator): non-empty, not starting with '?' or ':', not a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots, and without ':' after the first character, whitespace or ( ) \" ; ' ` , | # \\",
+      "type": "string",
+      "pattern": "^(?!(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)(?![\\s\\S]))(?![?:])[^\\s()\";'`,|#\\\\:]+(?![\\s\\S])"
+    },
+    "problemTerm": {
+      "description": "a problem value: a constant name (bare string or {\"const\": name}), {\"str\": text}, a number or an array of values (no variables, no calls, no true/false/null)",
+      "type": ["string", "object", "array", "number"],
+      "if": { "type": "object" },
+      "then": { "$ref": "#/$defs/problemTermObject" },
+      "else": {
+        "if": { "type": "array" },
+        "then": { "items": { "$ref": "#/$defs/problemTerm" } },
+        "else": {
+          "if": { "type": "string" },
+          "then": { "$ref": "#/$defs/symbolName" }
+        }
+      }
+    },
+    "problemTermObject": {
+      "description": "a problem value object: {\"const\": name} or {\"str\": text} (variables and calls are not allowed in a problem)",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "const": { "type": "string" },
+        "str": { "type": "string" }
+      },
+      "not": {
+        "description": "a constant name must be non-empty, must not be a Lisp number (123, -2, 1/2, 1.5, 1e3) or only dots, must not start with '?', may contain ':' only as the first character (a keyword), and must not contain whitespace or ( ) \" ; ' ` , | # \\",
+        "required": ["const"],
+        "properties": { "const": { "type": "string", "pattern": "^$|^(?:[+-]?(?:\\d+\\.?|\\d+/\\d+|(?:\\d*\\.\\d+|\\d+\\.\\d*)(?:[esfdlESFDL][+-]?\\d+)?|\\d+[esfdlESFDL][+-]?\\d+)|\\.+)$|^\\?|^:$|^[\\s\\S]+:|[\\s()\";'`,|#\\\\]" } }
+      }
+    },
+    "atom": {
+      "description": "a fact: [predicate, values...]",
+      "type": "array",
+      "minItems": 1,
+      "prefixItems": [{ "$ref": "#/$defs/symbolName" }],
+      "unevaluatedItems": { "$ref": "#/$defs/problemTerm" }
+    },
+    "task": {
+      "description": "a task: [name, values...]",
+      "type": "array",
+      "minItems": 1,
+      "prefixItems": [{ "$ref": "#/$defs/taskName" }],
+      "unevaluatedItems": { "$ref": "#/$defs/problemTerm" }
+    },
+    "net": {
+      "description": "a task list: tasks and {ordered|unordered|immediate} objects",
+      "type": "array",
+      "items": { "$ref": "#/$defs/netItem" }
+    },
+    "netItem": {
+      "description": "a task array or an object with one key: ordered, unordered or immediate",
+      "type": ["array", "object"],
+      "if": { "type": "array" },
+      "then": { "$ref": "#/$defs/task" },
+      "else": {
+        "if": { "type": "object" },
+        "then": { "$ref": "#/$defs/netObject" }
+      }
+    },
+    "netObject": {
+      "description": "a task network object with one key: ordered, unordered or immediate",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "ordered": { "$ref": "#/$defs/net" },
+        "unordered": { "$ref": "#/$defs/net" },
+        "immediate": { "$ref": "#/$defs/task" }
+      }
+    }
+  }
+}

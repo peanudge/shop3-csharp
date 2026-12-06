@@ -1,0 +1,322 @@
+PLANS 40
+PLAN 1 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT A): 1.00
+  3: (!PUT C): 1.00
+  4: (!PUT B): 1.00
+  5: (!MARK C): 2.00
+  6: (!NEED A B): 1.00
+  7: (!!INOP): 0.00
+PLAN 2 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT A): 1.00
+  3: (!PUT C): 1.00
+  4: (!PUT B): 1.00
+  5: (!MARK C): 2.00
+  6: (!!INOP): 0.00
+  7: (!NEED A B): 1.00
+PLAN 3 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT A): 1.00
+  3: (!PUT C): 1.00
+  4: (!PUT B): 1.00
+  5: (!!INOP): 0.00
+  6: (!NEED A B): 1.00
+  7: (!MARK C): 2.00
+PLAN 4 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT A): 1.00
+  3: (!PUT C): 1.00
+  4: (!PUT B): 1.00
+  5: (!!INOP): 0.00
+  6: (!MARK C): 2.00
+  7: (!NEED A B): 1.00
+PLAN 5 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT A): 1.00
+  3: (!PUT C): 1.00
+  4: (!PUT B): 1.00
+  5: (!NEED A B): 1.00
+  6: (!MARK C): 2.00
+  7: (!!INOP): 0.00
+PLAN 6 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT A): 1.00
+  3: (!PUT C): 1.00
+  4: (!PUT B): 1.00
+  5: (!NEED A B): 1.00
+  6: (!!INOP): 0.00
+  7: (!MARK C): 2.00
+PLAN 7 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT A): 1.00
+  3: (!PUT C): 1.00
+  4: (!MARK C): 2.00
+  5: (!PUT B): 1.00
+  6: (!!INOP): 0.00
+  7: (!NEED A B): 1.00
+PLAN 8 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT A): 1.00
+  3: (!PUT C): 1.00
+  4: (!MARK C): 2.00
+  5: (!PUT B): 1.00
+  6: (!NEED A B): 1.00
+  7: (!!INOP): 0.00
+PLAN 9 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT A): 1.00
+  3: (!PUT C): 1.00
+  4: (!MARK C): 2.00
+  5: (!!INOP): 0.00
+  6: (!PUT B): 1.00
+  7: (!NEED A B): 1.00
+PLAN 10 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT A): 1.00
+  3: (!PUT C): 1.00
+  4: (!!INOP): 0.00
+  5: (!PUT B): 1.00
+  6: (!MARK C): 2.00
+  7: (!NEED A B): 1.00
+PLAN 11 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT A): 1.00
+  3: (!PUT C): 1.00
+  4: (!!INOP): 0.00
+  5: (!PUT B): 1.00
+  6: (!NEED A B): 1.00
+  7: (!MARK C): 2.00
+PLAN 12 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT A): 1.00
+  3: (!PUT C): 1.00
+  4: (!!INOP): 0.00
+  5: (!MARK C): 2.00
+  6: (!PUT B): 1.00
+  7: (!NEED A B): 1.00
+PLAN 13 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT A): 1.00
+  3: (!PUT B): 1.00
+  4: (!PUT C): 1.00
+  5: (!NEED A B): 1.00
+  6: (!MARK C): 2.00
+  7: (!!INOP): 0.00
+PLAN 14 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT A): 1.00
+  3: (!PUT B): 1.00
+  4: (!PUT C): 1.00
+  5: (!NEED A B): 1.00
+  6: (!!INOP): 0.00
+  7: (!MARK C): 2.00
+PLAN 15 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT A): 1.00
+  3: (!PUT B): 1.00
+  4: (!PUT C): 1.00
+  5: (!MARK C): 2.00
+  6: (!NEED A B): 1.00
+  7: (!!INOP): 0.00
+PLAN 16 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT A): 1.00
+  3: (!PUT B): 1.00
+  4: (!PUT C): 1.00
+  5: (!MARK C): 2.00
+  6: (!!INOP): 0.00
+  7: (!NEED A B): 1.00
+PLAN 17 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT A): 1.00
+  3: (!PUT B): 1.00
+  4: (!PUT C): 1.00
+  5: (!!INOP): 0.00
+  6: (!NEED A B): 1.00
+  7: (!MARK C): 2.00
+PLAN 18 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT A): 1.00
+  3: (!PUT B): 1.00
+  4: (!PUT C): 1.00
+  5: (!!INOP): 0.00
+  6: (!MARK C): 2.00
+  7: (!NEED A B): 1.00
+PLAN 19 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT A): 1.00
+  3: (!PUT B): 1.00
+  4: (!NEED A B): 1.00
+  5: (!PUT C): 1.00
+  6: (!MARK C): 2.00
+  7: (!!INOP): 0.00
+PLAN 20 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT A): 1.00
+  3: (!PUT B): 1.00
+  4: (!NEED A B): 1.00
+  5: (!PUT C): 1.00
+  6: (!!INOP): 0.00
+  7: (!MARK C): 2.00
+PLAN 21 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT C): 1.00
+  3: (!PUT A): 1.00
+  4: (!MARK C): 2.00
+  5: (!PUT B): 1.00
+  6: (!!INOP): 0.00
+  7: (!NEED A B): 1.00
+PLAN 22 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT C): 1.00
+  3: (!PUT A): 1.00
+  4: (!MARK C): 2.00
+  5: (!PUT B): 1.00
+  6: (!NEED A B): 1.00
+  7: (!!INOP): 0.00
+PLAN 23 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT C): 1.00
+  3: (!PUT A): 1.00
+  4: (!MARK C): 2.00
+  5: (!!INOP): 0.00
+  6: (!PUT B): 1.00
+  7: (!NEED A B): 1.00
+PLAN 24 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT C): 1.00
+  3: (!PUT A): 1.00
+  4: (!!INOP): 0.00
+  5: (!PUT B): 1.00
+  6: (!MARK C): 2.00
+  7: (!NEED A B): 1.00
+PLAN 25 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT C): 1.00
+  3: (!PUT A): 1.00
+  4: (!!INOP): 0.00
+  5: (!PUT B): 1.00
+  6: (!NEED A B): 1.00
+  7: (!MARK C): 2.00
+PLAN 26 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT C): 1.00
+  3: (!PUT A): 1.00
+  4: (!!INOP): 0.00
+  5: (!MARK C): 2.00
+  6: (!PUT B): 1.00
+  7: (!NEED A B): 1.00
+PLAN 27 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT C): 1.00
+  3: (!PUT A): 1.00
+  4: (!PUT B): 1.00
+  5: (!MARK C): 2.00
+  6: (!NEED A B): 1.00
+  7: (!!INOP): 0.00
+PLAN 28 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT C): 1.00
+  3: (!PUT A): 1.00
+  4: (!PUT B): 1.00
+  5: (!MARK C): 2.00
+  6: (!!INOP): 0.00
+  7: (!NEED A B): 1.00
+PLAN 29 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT C): 1.00
+  3: (!PUT A): 1.00
+  4: (!PUT B): 1.00
+  5: (!!INOP): 0.00
+  6: (!NEED A B): 1.00
+  7: (!MARK C): 2.00
+PLAN 30 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT C): 1.00
+  3: (!PUT A): 1.00
+  4: (!PUT B): 1.00
+  5: (!!INOP): 0.00
+  6: (!MARK C): 2.00
+  7: (!NEED A B): 1.00
+PLAN 31 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT C): 1.00
+  3: (!PUT A): 1.00
+  4: (!PUT B): 1.00
+  5: (!NEED A B): 1.00
+  6: (!MARK C): 2.00
+  7: (!!INOP): 0.00
+PLAN 32 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT C): 1.00
+  3: (!PUT A): 1.00
+  4: (!PUT B): 1.00
+  5: (!NEED A B): 1.00
+  6: (!!INOP): 0.00
+  7: (!MARK C): 2.00
+PLAN 33 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT C): 1.00
+  3: (!MARK C): 2.00
+  4: (!PUT A): 1.00
+  5: (!!INOP): 0.00
+  6: (!PUT B): 1.00
+  7: (!NEED A B): 1.00
+PLAN 34 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT C): 1.00
+  3: (!MARK C): 2.00
+  4: (!PUT A): 1.00
+  5: (!PUT B): 1.00
+  6: (!!INOP): 0.00
+  7: (!NEED A B): 1.00
+PLAN 35 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT C): 1.00
+  3: (!MARK C): 2.00
+  4: (!PUT A): 1.00
+  5: (!PUT B): 1.00
+  6: (!NEED A B): 1.00
+  7: (!!INOP): 0.00
+PLAN 36 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT C): 1.00
+  3: (!MARK C): 2.00
+  4: (!!INOP): 0.00
+  5: (!PUT A): 1.00
+  6: (!PUT B): 1.00
+  7: (!NEED A B): 1.00
+PLAN 37 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT C): 1.00
+  3: (!!INOP): 0.00
+  4: (!PUT A): 1.00
+  5: (!MARK C): 2.00
+  6: (!PUT B): 1.00
+  7: (!NEED A B): 1.00
+PLAN 38 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT C): 1.00
+  3: (!!INOP): 0.00
+  4: (!PUT A): 1.00
+  5: (!PUT B): 1.00
+  6: (!MARK C): 2.00
+  7: (!NEED A B): 1.00
+PLAN 39 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT C): 1.00
+  3: (!!INOP): 0.00
+  4: (!PUT A): 1.00
+  5: (!PUT B): 1.00
+  6: (!NEED A B): 1.00
+  7: (!MARK C): 2.00
+PLAN 40 COST 7.00
+  1: (!PUT E): 1.00
+  2: (!PUT C): 1.00
+  3: (!!INOP): 0.00
+  4: (!MARK C): 2.00
+  5: (!PUT A): 1.00
+  6: (!PUT B): 1.00
+  7: (!NEED A B): 1.00
+END

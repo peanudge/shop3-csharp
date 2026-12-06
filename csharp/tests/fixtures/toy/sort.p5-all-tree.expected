@@ -1,0 +1,11 @@
+PLANS 3
+PLAN 1 COST 1.00
+  1: (!B1 1): 1.00
+TREE (((D-FIXED) #:METH-D-FIXED/G1 ((1.0 (!B1 1) 0))))
+PLAN 2 COST 1.00
+  1: (!B1 -2): 1.00
+TREE (((D-FIXED) #:METH-D-FIXED/G1 ((1.0 (!B1 -2) 0))))
+PLAN 3 COST 1.00
+  1: (!B1 3): 1.00
+TREE (((D-FIXED) #:METH-D-FIXED/G1 ((1.0 (!B1 3) 0))))
+END

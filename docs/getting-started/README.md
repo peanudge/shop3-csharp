@@ -1,6 +1,7 @@
 # Getting Started — SHOP3 플래너 써 보기
 
-C# 재구현 전에, 원본 Lisp SHOP3로 직접 계획을 만들어 보는 안내서다.
+C# 재구현 전에, Lisp 원본으로 직접 계획을 만들어 보는 안내서다.
+C# 버전으로 도메인을 정의하고 계획을 만들려면 [csharp/docs/getting-started.md](../../csharp/docs/getting-started.md)를 본다.
 Lisp를 몰라도 따라 할 수 있게 썼다. 순서대로 하면 30분 정도 걸린다.
 
 - 처음 한 번만 하는 환경 구성: [1. 준비](#1-준비)
@@ -13,8 +14,8 @@ Lisp를 몰라도 따라 할 수 있게 썼다. 순서대로 하면 30분 정도
 |---|---|
 | 도메인·문제 파일로 계획 하나 얻기 | `scripts/lisp/plan.sh` (CLI) |
 | 탐색 옵션 바꿔 보기 (모든 계획, 비용 최적화 등) | 파일 안에 `find-plans` 호출을 적고 `scripts/lisp/run.sh` |
-| 원본 테스트 스위트 돌리기 | `scripts/lisp/test.sh` |
-| C# 구현의 기대값 만들기 | `plan.sh` 출력을 기대값으로 사용 ([ADR-001](../adr/ADR-001-lisp-shop3-as-oracle.md)) |
+| Lisp 원본의 테스트 스위트 돌리기 | `scripts/lisp/test.sh` |
+| C# 구현의 기대값 만들기 | `plan.sh` 출력을 기대값으로 사용 ([ADR-001](../../csharp/docs/adr/ADR-001-lisp-shop3-as-oracle.md)) |
 
 ## 1. 준비
 
@@ -66,9 +67,9 @@ scripts/lisp/plan.sh domain.lisp problem.lisp                     # 도메인과
 
 - 종료 코드: 계획을 찾으면 `0`, 오류이거나 계획이 없으면 `1` (`plan: no plan for MORNING-MAIL`).
 - 여러 문제가 정의돼 있으면 **마지막으로 정의된 문제**를 푼다.
-- 원본 저장소의 CLI(`shop3/buildapp`의 `shop`/`ess-shop`)와 같은 탐색을 하고 같은 형식으로 출력한다.
-  원본 CLI 테스트의 기대 출력(logistics 문제, 136단계)과 두 모드 모두 일치하는 것을 확인했다.
-  원본 CLI를 직접 빌드하지 않는 이유는 [7. 참고](#7-참고) 참조.
+- Lisp 원본 저장소의 CLI(`shop3/buildapp`의 `shop`/`ess-shop`)와 같은 탐색을 하고 같은 형식으로 출력한다.
+  Lisp 원본 CLI 테스트의 기대 출력(logistics 문제, 136단계)과 두 모드 모두 일치하는 것을 확인했다.
+  Lisp 원본의 CLI를 직접 빌드하지 않는 이유는 [7. 참고](#7-참고) 참조.
 
 ## 3. 핵심 개념 4가지
 
@@ -164,24 +165,37 @@ scripts/lisp/run.sh my-domain.lisp
 
 SHOP3는 메서드에 적힌 순서대로 탐색하므로, 좋은 계획을 먼저 찾게 하려면 메서드 분기와 전제조건 순서를 잘 정해야 한다.
 
-> 주의: `:which :id-first`(반복 심화 탐색)는 이 예제에서 계획을 찾지 못하고, `:verbose :plans`와 함께 쓰면 원본 코드에서 타입 오류가 난다
-> (`id-search`가 `:verbose`를 숫자로만 가정함). 원본의 문제로 보이며, 쓰지 않는 것을 권장한다.
+> 주의: `:which :id-first`(반복 심화 탐색)는 이 예제에서 계획을 찾지 못하고, `:verbose :plans`와 함께 쓰면 Lisp 원본 코드에서 타입 오류가 난다
+> (`id-search`가 `:verbose`를 숫자로만 가정함). Lisp 원본의 문제로 보이며, 쓰지 않는 것을 권장한다.
 예제는 `shop3/examples/toy/optimize-example.lisp`에 있다. 옵션 전체 목록은 `shop3/shop3.lisp`의 `find-plans` 설명을 본다.
 
 ## 6. C# 구현과 비교하기
 
-[ADR-001](../adr/ADR-001-lisp-shop3-as-oracle.md)에 따라 원본 실행 결과가 정답이다.
+[ADR-001](../../csharp/docs/adr/ADR-001-lisp-shop3-as-oracle.md)에 따라 Lisp 원본의 실행 결과가 정답이다.
 
 1. 테스트할 도메인과 문제를 `.lisp` 파일로 작성한다.
 2. `scripts/lisp/plan.sh 파일.lisp`로 기대 계획을 얻는다.
-3. 그 `.lisp` 파일과 기대 출력을 C# 테스트의 fixture로 함께 커밋한다.
+3. 그 `.lisp` 파일과 기대 출력을 C# 테스트의 저장된 정답 결과로 함께 커밋한다.
 4. 계획 목록(행동, 인자, 순서)과 비용을 비교한다.
+
+### C# 테스트 실행
+
+`csharp/` 폴더에서 실행한다.
+
+| 용도 | 명령 | 시간 (Apple M2 Pro) |
+|---|---|---|
+| 개발 중 반복 (큰 Lisp 원본 비교 제외) | `dotnet test --filter "Category!=OracleLarge"` | Lisp 원본 비교 약 35초 (Debug), 약 13초 (Release) |
+| 병합 전·CI (전체) | `dotnet test -c Release` | 약 1분 15초 |
+
+- 저장된 정답 결과 중 큰 것(Debug에서 하나에 약 2초 이상: blocks p200/p300, depots pfile5·6·15–22, logistic-45–60)는 `csharp/tests/fixtures/large.txt`에 적혀 있고 `OracleLargeFixtureTests`(`Category=OracleLarge`)에서 돈다. 필터 없이 돌리면 모두 포함된다.
+- 전체 실행은 **Release**로 한다. 테스트 프로젝트가 쓰는 Debug 빌드는 큰 탐색에서 약 4배 느리다(blocks p300: Debug 18초, Release 4.5초).
+- 새로 저장한 정답 결과가 Debug에서 2초 이상 걸리면 `large.txt`에 패턴을 추가한다.
 
 ## 7. 참고
 
-- **원본 CLI를 쓰지 않는 이유** — 원본 저장소의 CLI(`shop3/buildapp/`)는 빌드에 buildapp과 Quicklisp(`clingon` 라이브러리)가 필요하다.
-  이 환경에서는 Quicklisp 설치를 하지 않았다. `plan.sh`는 원본 CLI와 같은 함수를 호출하는 얇은 대체물이다(구현: `scripts/lisp/plan.lisp`).
-  원본 CLI가 필요하면 Quicklisp를 설치한 뒤 `shop3/buildapp/README.md`를 따른다.
+- **Lisp 원본의 CLI를 쓰지 않는 이유** — Lisp 원본 저장소의 CLI(`shop3/buildapp/`)는 빌드에 buildapp과 Quicklisp(`clingon` 라이브러리)가 필요하다.
+  이 환경에서는 Quicklisp 설치를 하지 않았다. `plan.sh`는 Lisp 원본 CLI와 같은 함수를 호출하는 얇은 대체물이다(구현: `scripts/lisp/plan.lisp`).
+  Lisp 원본의 CLI가 필요하면 Quicklisp를 설치한 뒤 `shop3/buildapp/README.md`를 따른다.
 - **로딩 로그** — `plan.sh`는 컴파일 메시지를 `jenkins/tmp/plan-load.log`에 남긴다. 파일을 읽다가 오류가 나면 여기를 본다.
 - **더 많은 예제** — `shop3/examples/` (toy, blocks, logistic, depots, rovers, satellite 등).
-- **공식 매뉴얼** — `shop3/docs/` (Texinfo 원본).
+- **공식 매뉴얼** — `shop3/docs/` (Texinfo 소스).

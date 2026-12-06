@@ -1,0 +1,12 @@
+{
+  "problem": "single-move",
+  "domain": "lab-robot",
+  "facts": [
+    ["robot", "r1"],
+    ["arm-at", "r1", "home"],
+    ["gripper-free", "r1"],
+    ["at", "lw-1", "p-1-1-1-1-1"],
+    ["empty", "p-1-1-1-1-2"]
+  ],
+  "tasks": [["move-labware", "lw-1", "p-1-1-1-1-2"]]
+}

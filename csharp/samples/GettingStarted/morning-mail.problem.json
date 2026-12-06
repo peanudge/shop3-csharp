@@ -1,0 +1,13 @@
+{
+  "problem": "morning-mail",
+  "domain": "delivery",
+  "facts": [
+    ["robot", "r1"], ["at", "r1", "hall"], ["hand-empty", "r1"],
+    ["connected", "hall", "office"], ["connected", "office", "hall"],
+    ["connected", "hall", "lab"], ["connected", "lab", "hall"],
+    ["connected", "hall", "kitchen"], ["connected", "kitchen", "hall"],
+    ["at", "letter", "office"], ["destination", "letter", "lab"],
+    ["at", "parcel", "kitchen"], ["destination", "parcel", "office"]
+  ],
+  "tasks": [["deliver-all"]]
+}

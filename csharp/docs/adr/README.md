@@ -1,0 +1,46 @@
+# Architecture Decision Records (ADR)
+
+이 프로젝트의 설계 결정을 기록한다. 사람뿐 아니라 **에이전트가 읽고 그대로 따르는 제약**으로 쓰는 것이 목적이다.
+
+## 파일 규칙
+
+- 위치: `docs/adr/ADR-NNN-<kebab-case-title>.md` (번호는 001부터, 재사용하지 않음)
+- 새 ADR은 `docs/adr/TEMPLATE.md`를 복사해서 작성한다.
+- 기존 결정을 바꿀 때는 기존 ADR을 고치지 말고 새 ADR을 쓴 뒤, 기존 ADR의 상태를 `SUPERSEDED by ADR-NNN`으로 바꾼다.
+- 아래 **목록**에 한 줄씩 추가한다.
+
+## 상태 값
+
+| 상태 | 의미 | 에이전트의 취급 |
+|---|---|---|
+| `PROPOSED` | 검토 중 | 참고만 함. 사용자가 승인하기 전까지 제약으로 쓰지 않음 |
+| `APPROVED` | 유효한 결정 | 반드시 따름 |
+| `DEPRECATED` | 더 이상 유효하지 않음 | 무시함 |
+| `SUPERSEDED by ADR-NNN` | 다른 ADR로 대체됨 | 무시하고 대체한 ADR을 따름 |
+
+## 작성 원칙
+
+1. **제목에 번호와 상태를 함께 적는다** — `# ADR-012: State Management — APPROVED`.
+   오래된 ADR을 잘못 읽어도 상태를 보고 바로 걸러낼 수 있다.
+2. **맥락은 짧게, 이유는 분명하게** — 이 규칙이 왜 생겼는지 적는다.
+   이유를 알아야 규칙에 딱 맞지 않는 상황에서도 결정의 취지에 맞게 판단할 수 있다.
+3. **제약은 명령문으로 쓴다(핵심)** — "~하는 편이 좋다", "~를 선호한다"처럼 해석의 여지를 남기지 않는다.
+   - 나쁜 예: "가능하면 불변 컬렉션을 쓰는 편이 좋다."
+   - 좋은 예: "State는 `ImmutableHashSet<Atom>`으로 표현한다. 탐색 중 State를 제자리에서 수정하지 않는다."
+   - 금지 조항을 쓸 때는 "대신 무엇을 하라"를 반드시 함께 쓴다.
+4. **코드 참조를 단다** — 결정이 적용되는 파일, 또는 따라 할 예시 코드의 경로(`path/to/File.cs:line`)나 링크를 적는다.
+   Lisp 원본에서 가져온 결정이면 Lisp 원본의 파일 경로도 적는다.
+
+## 목록
+
+| ADR | 제목 | 상태 |
+|---|---|---|
+| [ADR-001](ADR-001-lisp-shop3-as-oracle.md) | Lisp 원본의 실행 결과를 정답으로 사용 | APPROVED |
+| [ADR-002](ADR-002-lisp-text-front-end-differences.md) | Lisp 텍스트 입력(읽기·로드)의 의도적 차이 | PROPOSED |
+| [ADR-003](ADR-003-search-option-differences.md) | 탐색 옵션의 의도적 차이 (시간 제한, `:random`, `:state-type`, `:verbose`) | PROPOSED |
+| [ADR-004](ADR-004-cli-tree-one-line.md) | CLI `--tree`는 계획 트리를 한 줄로 출력 | PROPOSED |
+| [ADR-005](ADR-005-id-first-reproduced.md) | `:id-first`/`:id-all`은 반복 사이 상태 유지까지 Lisp 원본대로 재현 | PROPOSED |
+| [ADR-006](ADR-006-reproduced-lisp-quirks.md) | Lisp 원본의 특이 동작(공유 바인딩 셀, 중첩 cut, `:all` + `:optimize-cost`)을 그대로 재현 | PROPOSED |
+| [ADR-007](ADR-007-library-thread-safety.md) | `Shop3Library`는 준비 후 `FindPlans` 동시 호출을 지원 | PROPOSED |
+| [ADR-008](ADR-008-json-domain-language.md) | 도메인 정의는 별도로 설계한 JSON 언어를 주 입력 형식으로 삼는다 | APPROVED |
+| [ADR-009](ADR-009-json-plan-output.md) | 계획 결과는 입력 JSON과 같은 값 표기의 JSON으로도 내보낸다 | APPROVED |

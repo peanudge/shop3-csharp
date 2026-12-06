@@ -1,0 +1,47 @@
+{
+  "domain": "delivery",
+  "operators": [
+    { "task": ["!move", {"var": "robot"}, {"var": "from"}, {"var": "to"}],
+      "pre": [["at", {"var": "robot"}, {"var": "from"}], ["connected", {"var": "from"}, {"var": "to"}]],
+      "delete": [["at", {"var": "robot"}, {"var": "from"}]],
+      "add": [["at", {"var": "robot"}, {"var": "to"}]] },
+    { "task": ["!pick-up", {"var": "robot"}, {"var": "pkg"}, {"var": "room"}],
+      "pre": [["at", {"var": "robot"}, {"var": "room"}], ["at", {"var": "pkg"}, {"var": "room"}], ["hand-empty", {"var": "robot"}]],
+      "delete": [["at", {"var": "pkg"}, {"var": "room"}], ["hand-empty", {"var": "robot"}]],
+      "add": [["holding", {"var": "robot"}, {"var": "pkg"}]] },
+    { "task": ["!drop", {"var": "robot"}, {"var": "pkg"}, {"var": "room"}],
+      "pre": [["at", {"var": "robot"}, {"var": "room"}], ["holding", {"var": "robot"}, {"var": "pkg"}]],
+      "delete": [["holding", {"var": "robot"}, {"var": "pkg"}]],
+      "add": [["at", {"var": "pkg"}, {"var": "room"}], ["hand-empty", {"var": "robot"}]] }
+  ],
+  "methods": [
+    { "task": ["go-to", {"var": "robot"}, {"var": "to"}],
+      "branches": [
+        { "name": "already-there",
+          "pre": [["at", {"var": "robot"}, {"var": "to"}]],
+          "subtasks": [] },
+        { "name": "one-step",
+          "pre": [["at", {"var": "robot"}, {"var": "from"}], ["connected", {"var": "from"}, {"var": "to"}]],
+          "subtasks": [["!move", {"var": "robot"}, {"var": "from"}, {"var": "to"}]] },
+        { "name": "via-hall",
+          "pre": [["at", {"var": "robot"}, {"var": "from"}], ["connected", {"var": "from"}, {"const": "hall"}], ["connected", {"const": "hall"}, {"var": "to"}]],
+          "subtasks": [["!move", {"var": "robot"}, {"var": "from"}, {"const": "hall"}], ["!move", {"var": "robot"}, {"const": "hall"}, {"var": "to"}]] }
+      ] },
+    { "task": ["deliver", {"var": "pkg"}, {"var": "to"}],
+      "branches": [
+        { "pre": [["at", {"var": "pkg"}, {"var": "from"}], ["robot", {"var": "robot"}]],
+          "subtasks": [
+            ["go-to", {"var": "robot"}, {"var": "from"}],
+            ["!pick-up", {"var": "robot"}, {"var": "pkg"}, {"var": "from"}],
+            ["go-to", {"var": "robot"}, {"var": "to"}],
+            ["!drop", {"var": "robot"}, {"var": "pkg"}, {"var": "to"}]] }
+      ] },
+    { "task": ["deliver-all"],
+      "branches": [
+        { "name": "next",
+          "pre": [["destination", {"var": "pkg"}, {"var": "to"}], {"not": ["at", {"var": "pkg"}, {"var": "to"}]}],
+          "subtasks": [["deliver", {"var": "pkg"}, {"var": "to"}], ["deliver-all"]] },
+        { "name": "done", "pre": [], "subtasks": [] }
+      ] }
+  ]
+}

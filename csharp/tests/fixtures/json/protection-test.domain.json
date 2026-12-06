@@ -1,0 +1,23 @@
+{
+  "domain": "protection-test-domain",
+  "operators": [
+    { "task": ["!positive-op"], "pre": [], "delete": [], "add": [["prop"]] },
+    { "task": ["!negative-op"], "pre": [], "delete": [["prop"]], "add": [] },
+    { "task": ["!add-protect"], "pre": [], "delete": [], "add": [{"protect": ["prop"]}] },
+    { "task": ["!remove-protect"], "pre": [], "delete": [{"protect": ["prop"]}], "add": [] },
+    { "task": ["!add-neg-protect"], "pre": [], "delete": [], "add": [{"protect": {"not": ["prop"]}}] },
+    { "task": ["!remove-neg-protect"], "pre": [], "delete": [{"protect": {"not": ["prop"]}}], "add": [] },
+    { "task": ["!refresh"], "pre": [["prop"]], "delete": [["prop"]], "add": [["prop"]] },
+    { "task": ["!protect-at", {"var": "x"}], "pre": [["at", {"var": "x"}]], "delete": [], "add": [{"protect": ["at", {"var": "x"}]}] },
+    { "task": ["!unprotect-at", {"var": "x"}], "pre": [], "delete": [{"protect": ["at", {"var": "x"}]}], "add": [] },
+    { "task": ["!leave", {"var": "x"}], "pre": [["at", {"var": "x"}]], "delete": [["at", {"var": "x"}]], "add": [["left", {"var": "x"}]] }
+  ],
+  "methods": [
+    { "task": ["toggle"], "branches": [{ "pre": [], "subtasks": [["!negative-op"]] }] },
+    { "task": ["toggle"], "branches": [{ "pre": [], "subtasks": [["!refresh"]] }] },
+    { "task": ["guard-and-leave"],
+      "branches": [{
+        "pre": [["at", {"var": "x"}]],
+        "subtasks": [{"ordered": [["!protect-at", {"var": "x"}], ["!leave", {"const": "b"}], ["!unprotect-at", {"var": "x"}]]}] }] }
+  ]
+}

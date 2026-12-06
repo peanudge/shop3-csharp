@@ -1,0 +1,19 @@
+{
+  "domain": "ab",
+  "operators": [
+    { "task": ["!a1", {"var": "x"}], "pre": [], "delete": [], "add": [["foo", {"var": "x"}]] },
+    { "task": ["!a2", {"var": "x"}], "pre": [], "delete": [["foo", {"var": "x"}]], "add": [] },
+    { "task": ["!b1", {"var": "x"}], "pre": [["foo", {"var": "x"}]], "delete": [], "add": [] },
+    { "task": ["!b2", {"var": "_x"}], "pre": [], "delete": [], "add": [] }
+  ],
+  "methods": [
+    { "task": ["a-and-b", {"var": "x"}],
+      "branches": [{ "pre": [],
+        "subtasks": [{"unordered": [{"unordered": [["!a1", {"var": "x"}], ["!a2", {"var": "x"}]]},
+                                    {"ordered": [["!b1", {"var": "x"}], ["!b2", {"var": "x"}]]}]}] }] },
+    { "task": ["a", {"var": "x"}],
+      "branches": [{ "pre": [], "subtasks": [{"unordered": [["!a1", {"var": "x"}], ["!a2", {"var": "x"}]]}] }] },
+    { "task": ["b", {"var": "x"}],
+      "branches": [{ "pre": [], "subtasks": [{"ordered": [["!b1", {"var": "x"}], ["!b2", {"var": "x"}]]}] }] }
+  ]
+}

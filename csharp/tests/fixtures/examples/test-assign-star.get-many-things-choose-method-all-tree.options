@@ -1,0 +1,1 @@
+(:which :all :problem get-many-things-choose-method :plan-tree t :explanation t)

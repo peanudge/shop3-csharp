@@ -1,0 +1,6 @@
+{
+  "problem": "get-many-things-no-var",
+  "domain": "basic-example",
+  "facts": [["on-table", "banjo"], ["on-table", "ukelele"]],
+  "tasks": [["!pickup", "banjo"], ["!pickup", "ukelele"]]
+}

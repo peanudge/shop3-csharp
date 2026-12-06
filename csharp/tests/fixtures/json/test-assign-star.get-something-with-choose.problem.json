@@ -1,0 +1,6 @@
+{
+  "problem": "get-something-with-choose",
+  "domain": "basic-example",
+  "facts": [["on-table", "banjo"]],
+  "tasks": [["!pickup2", "banjo"]]
+}
