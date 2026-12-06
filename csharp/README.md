@@ -33,6 +33,7 @@ dotnet run --project src/Shop3.Cli -- plan samples/GettingStarted/delivery.domai
 | `scripts/` | Lisp 원본 비교(`compare-cli.sh`, `json/oracle-check.sh`), 저장된 정답 결과 생성(`oracle/`), 벤치마크(`bench/`) |
 | `docs/adr` | 설계 결정(ADR). C# 코드를 바꾸기 전에 `APPROVED`인 ADR을 따른다 |
 | `docs/evaluation` | Lisp 원본 일치 평가표, 벤치마크 |
+| `docs/references` | 구현에 참고할 논문 요약과 코드 대응표(SHOP2 JAIR 2003, SHOP3 ELS 2019) |
 | `docs/superpowers` | 설계 문서와 구현 계획(기록용) |
 
 이 폴더의 코드와 문서에 적힌 경로는 `csharp/` 기준이다. `../`로 시작하는 경로는 저장소 루트를 가리킨다. 예외로 `docs/superpowers`의 설계 문서와 계획은 이 폴더로 옮기기 전에 쓴 기록이라 저장소 루트 기준 경로와 옛 용어(이식판, oracle, fixture, front end, 코퍼스 등)를 그대로 둔다.
