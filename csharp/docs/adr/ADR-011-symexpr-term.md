@@ -4,7 +4,7 @@
 
 ## Context
 
-SHOP3의 모든 입력과 출력(도메인, 문제, 상태의 사실, 전제조건, 작업망, 계획)은 Symbolic Expression으로 표현된다. `.lisp` 텍스트, C# 빌더, JSON 세 가지 입력도 결국 모두 Symbolic Expression이 되어 `DomainParser`로 들어간다. 그만큼 문서에 자주 나오는 개념인데, 지금까지 문서는 이것을 "S-식"이라고 불렀다.
+SHOP3의 모든 입력과 출력(도메인, 문제, 상태의 사실, 전제조건, 작업망, 계획)은 Symbolic Expression으로 표현된다. `.lisp` 텍스트, C# 빌더, JSON 세 가지 입력도 결국 모두 Symbolic Expression이 되어 `DomainParser`로 들어간다. 그만큼 문서에 자주 나오는 개념인데, 지금까지 문서는 이것을 "S-식"이라고 불렀다. SymExpr가 프로젝트에서 맡는 역할(공용 데이터 형식, 구조와 의미의 구분)은 ADR-012가 정한다.
 
 "S-식"은 약자의 뜻(Symbolic)이 드러나지 않고, 한국어 자료마다 "S-식", "S-표현식", "S식"으로 표기가 갈린다. 흔한 줄임말 "sexpr"는 파일 이름(`01-sexpr.md`)에서 "sex"로 읽혀 오해를 살 수 있다. 그래서 사용자는 Symbolic을 줄인 것이 분명한 SymExpr로 정했다.
 

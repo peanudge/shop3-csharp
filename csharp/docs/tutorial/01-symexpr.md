@@ -21,6 +21,60 @@ SHOP3의 모든 것은 SymExpr(Symbolic Expression)이다. 도메인, 문제, �
 
 Lisp 원본은 이 텍스트를 Common Lisp의 리더로 읽어 기호와 리스트로 만든다. C# 버전에는 그 리더가 없으므로 `src/Shop3/Syntax/`가 같은 일을 한다. 뒤의 장(단일화, 상태, 증명기, 플래너)은 모두 여기서 만든 객체를 주고받는다. 이 장의 부품만 알면 엔진 어디를 디버깅하든 값이 읽힌다.
 
+## SymExpr의 역할
+
+SymExpr는 이 프로젝트의 **공용 데이터 형식**이다. 세 가지 입력이 SymExpr 하나로 모이고, 엔진은 SymExpr만 다루며, 결과 계획도 SymExpr로 나온다([ADR-012](../adr/ADR-012-engine-works-on-symexpr.md)).
+
+```
+.lisp 텍스트 ─┐
+C# 빌더 ──────┼─▶ SymExpr ─▶ DomainParser ─▶ 엔진(단일화·증명·탐색) ─▶ 계획(SymExpr) ─▶ 텍스트 / JSON
+JSON ─────────┘
+```
+
+모델 타입을 보면 핵심 필드가 모두 `object`, 즉 SymExpr다.
+
+```csharp
+// src/Shop3/Model/Definitions.cs
+public sealed record OperatorDef(object Head, object Precondition, object Delete, object Add, object Cost);
+// src/Shop3/Planning/PlanResult.cs
+public sealed record PlanStep(object Action, object Cost);   // Action = (!MOVE R1 HALL OFFICE)
+```
+
+### 구조는 SymExpr가, 뜻은 플래너가 정한다
+
+SymExpr는 플래너가 해석하는 데이터 구조다. 다만 SymExpr 자체는 모양만 가진다. `(at r1 hall)`은 기호 세 개짜리 리스트일 뿐이고, 그것이 사실인지, 조건인지, 작업인지는 **나무가 놓인 자리**를 보고 플래너가 정한다.
+
+| 놓인 자리 | `(at r1 hall)`의 뜻 | 다루는 부품 |
+|---|---|---|
+| 문제의 초기 상태 | "지금 r1이 hall에 있다" (사실) | 상태 (3장) |
+| 오퍼레이터의 전제조건 | "r1이 hall에 있는가?" (질문) | 정리 증명기 (4장) |
+| 오퍼레이터의 더할 사실 | "이제 r1이 hall에 있게 하라" (변경) | 오퍼레이터 적용 (7장) |
+| 작업망 | "at이라는 작업을 하라" (할 일) | 메서드 분해, 탐색 (8~9장) |
+
+플래너가 뜻을 정할 때 보는 단서는 두 가지다.
+
+- **위치:** `(:operator 머리 전제조건 지울것 더할것)`의 몇 번째 원소인가
+- **기호의 종류:** `?`는 변수, `!`는 기본 작업, `:`는 문법 표지 (1.2)
+
+이 규칙을 읽는 것이 6장의 `DomainParser`다. 그 결과인 `OperatorDef` 같은 레코드는 각 SymExpr에 역할 이름(`Precondition`, `Add` 등)만 붙인다. 내용은 여전히 SymExpr다. JSON에 빗대면 `{"x": 3}`이 좌표인지 수량인지는 앱이 정하는 것과 같다.
+
+### 왜 SymExpr가 필요한가
+
+1. **플래너는 도메인을 모른다.** SHOP3는 도메인 독립 플래너라서 엔진 안에 `Robot`, `Plate` 같은 C# 클래스를 둘 수 없다. 어떤 도메인의 어떤 사실이든 담는 범용 형식이 필요하고, 그것이 SymExpr다. 단일화(나무 모양만 보고 `?r`에 `r1`을 맞춤), 상태(첫 기호로 사실을 묶어 저장), 메서드 분해(변수 자리에 값을 끼워 하위 작업을 만듦)가 모두 이 범용성 위에 선다.
+2. **입력 방식이 셋이어도 엔진은 하나다.** 컴파일러가 여러 언어를 하나의 중간 표현으로 모으듯, `.lisp`·빌더·JSON이 모두 SymExpr가 되어 같은 파서와 엔진을 지난다. 빌더 객체는 "텍스트 리더가 만들 SymExpr와 정확히 같은 것"을 들고 있고(`src/Shop3/Building/Dsl.cs`), JSON은 `src/Shop3/Json/JsonToSexpr.cs`가 바꾼다.
+3. **Lisp 원본과 결과가 같아야 한다**([ADR-001](../adr/ADR-001-lisp-shop3-as-oracle.md)). Lisp 원본의 알고리즘은 모두 SymExpr 위에서 돈다. 같은 데이터 모양을 쓰면 Lisp 함수 하나를 C# 메서드 하나로 옮길 수 있고, 기호의 동일성, `1.5`가 `float`인 것, `Equal`과 `EqualP`의 구분 같은 미묘한 동작까지 똑같이 재현된다. 결과 계획도 `Prin1`로 찍어 글자 그대로 비교할 수 있다.
+
+### 왜 엔진 안을 C# 타입으로 감싸지 않았나
+
+층을 나눴다. 겉은 .NET 사용자가 쓰기 편하게, 속은 Lisp 원본과 똑같이 둔다.
+
+| 층 | 형식 | 이유 |
+|---|---|---|
+| 바깥(API) | C# 빌더, JSON, `PlanResult` 레코드 | .NET에서 쓰기 편해야 한다 |
+| 안쪽(엔진) | SymExpr (`object`) | 도메인 독립성, Lisp 원본과의 일치 |
+
+엔진 안까지 `Atom`, `Task` 같은 C# 타입으로 바꾸면 Lisp 원본과 1:1로 대응시키기 어려워지고, 사소한 동작 차이가 계획 차이로 번진다.
+
 ## 코드 위치
 
 | 개념 | C# | 비고 |
@@ -172,6 +226,8 @@ SExprPrinter.Prin1(form)  // (:TASK DELIVER "letter" 1.5)    다시 읽을 수 �
 - 기호는 이름당 객체 하나여서 참조로 비교한다. 종류(변수, 기본 작업, 키워드)는 이름의 첫 글자가 정한다.
 - 같음은 `Eql` ⊂ `Equal` ⊂ `EqualP` 세 단계다.
 - 리더는 아무것도 실행하지 않는다. 뜻은 뒤 장의 부품이 붙인다.
+- SymExpr는 플래너가 해석하는 공용 데이터 구조다. 구조(나무 모양)는 SymExpr가, 의미(사실·조건·작업)는 놓인 자리를 보고 플래너가 정한다.
+- 세 입력이 SymExpr로 모이고 엔진은 SymExpr만 다룬다. 도메인 독립성과 Lisp 원본과의 일치를 위해서다. C# 타입은 바깥 층(빌더, JSON, `PlanResult`)에만 있다.
 
 ## 다음 장
 
