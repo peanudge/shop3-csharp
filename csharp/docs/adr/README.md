@@ -44,3 +44,4 @@
 | [ADR-007](ADR-007-library-thread-safety.md) | `Shop3Library`는 준비 후 `FindPlans` 동시 호출을 지원 | PROPOSED |
 | [ADR-008](ADR-008-json-domain-language.md) | 도메인 정의는 별도로 설계한 JSON 언어를 주 입력 형식으로 삼는다 | APPROVED |
 | [ADR-009](ADR-009-json-plan-output.md) | 계획 결과는 입력 JSON과 같은 값 표기의 JSON으로도 내보낸다 | APPROVED |
+| [ADR-010](ADR-010-state-journal-backtracking.md) | 탐색 상태는 하나를 고쳐 쓰고 변경 기록으로 되돌린다 (Prolog trail 방식) | APPROVED |
