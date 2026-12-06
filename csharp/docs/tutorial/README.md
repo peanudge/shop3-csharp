@@ -29,12 +29,12 @@ dotnet test tests/Shop3.Tests --filter "FullyQualifiedName~Tutorial.Ch01" --logg
  4 정리 증명기             TheoremProver (전제조건에 답하기)
  3 상태                    MixedState + 변경 기록(journal)
  2 단일화                  Unifier, Bindings
- 1 SymbolicExpr            Symbol, Cons, SExprReader, SExprPrinter
+ 1 SymExpr                 Symbol, Cons, SExprReader, SExprPrinter
 ```
 
 | 장 | 주제 | 핵심 질문 | C# 코드 | Lisp 원본 (`../shop3/`) | 상태 |
 |---|---|---|---|---|---|
-| 1 | [SymbolicExpr](01-sexpr.md) | 도메인 텍스트는 어떤 데이터가 되는가? | `src/Shop3/Syntax/` | Common Lisp 리더 자체, `unification/unify.lisp:83` `variablep`, `decls.lisp:224` `primitivep` | 작성 |
+| 1 | [SymExpr](01-symexpr.md) | 도메인 텍스트는 어떤 데이터가 되는가? | `src/Shop3/Syntax/` | Common Lisp 리더 자체, `unification/unify.lisp:83` `variablep`, `decls.lisp:224` `primitivep` | 작성 |
 | 2 | 단일화 | `(at ?r ?x)`와 `(at r1 hall)`은 어떻게 맞춰지는가? | `src/Shop3/Unification/` | `unification/unify.lisp` | 예정 |
 | 3 | 상태 | 세계의 사실은 어디에 있고, 되돌리기는 어떻게 하는가? | `src/Shop3/State/MixedState.cs` ([ADR-010](../adr/ADR-010-state-journal-backtracking.md)) | `common/state-decls.lisp`, `common/tagged-state.lisp` | 예정 |
 | 4 | 정리 증명기 | 전제조건 `(and (at ?r ?x) (not ...))`의 답은 어떻게 나오는가? | `src/Shop3/Proving/` | `theorem-prover/theorem-prover.lisp` | 예정 |

@@ -4,10 +4,10 @@ using Xunit.Abstractions;
 namespace Shop3.Tests.Tutorial;
 
 /// <summary>
-/// 튜토리얼 1장: SymbolicExpr. 문서는 docs/tutorial/01-sexpr.md. 각 Step은 문서의 같은 번호 절과 짝이다.
+/// 튜토리얼 1장: SymExpr. 문서는 docs/tutorial/01-symexpr.md. 각 Step은 문서의 같은 번호 절과 짝이다.
 /// 실행: dotnet test tests/Shop3.Tests --filter "FullyQualifiedName~Tutorial.Ch01" --logger "console;verbosity=detailed"
 /// </summary>
-public class Ch01_SExprTests(ITestOutputHelper output)
+public class Ch01_SymExprTests(ITestOutputHelper output)
 {
     static object Read(string text) => SExprReader.ReadOne(text);
 
@@ -146,7 +146,7 @@ public class Ch01_SExprTests(ITestOutputHelper output)
         Assert.True(Lisp.Equal(form, Read(SExprPrinter.Prin1(form))));         // Prin1 → Read 왕복
     }
 
-    // 1.8 도메인 파일은 통째로 SymbolicExpr 데이터다.
+    // 1.8 도메인 파일은 통째로 SymExpr 데이터다.
     [Fact]
     public void Step8_ADomainFileIsJustData()
     {

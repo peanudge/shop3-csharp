@@ -17,7 +17,7 @@
 | `eql`/`equal`/`equalp` 의미 | CL | 구현됨 | `ConsTests` |
 | 숫자 체계 (단정밀도 실수, 유리수, BigInteger, 승격) | SBCL | 구현됨 | `NumbersTests` |
 | 비용 출력 `~,2f` | `io/output.lisp` | 구현됨 | `NumbersTests.FormatCost*` |
-| SymbolicExpr 읽기 (대문자화, 패키지 접두사, quote/backquote/`#'`, 점 쌍, 주석) | Lisp reader | 구현됨 | `SExprReaderTests` |
+| SymExpr 읽기 (대문자화, 패키지 접두사, quote/backquote/`#'`, 점 쌍, 주석) | Lisp reader | 구현됨 | `SExprReaderTests` |
 | `#.` 거부, 위치(파일·줄) 기록 | — (§6.4 결정) | 구현됨 | `SExprReaderTests` |
 | SBCL `princ` 형식 출력 | SBCL | 구현됨 | `SExprPrinterTests` |
 | Lisp 식 평가기 부분집합 + C# 함수 등록, 로드 시 검증 | §6.4 | 구현됨 | `EvaluatorTests` |

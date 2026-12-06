@@ -33,7 +33,7 @@ dotnet run --project src/Shop3.Cli -- plan samples/GettingStarted/delivery.domai
 | `scripts/` | Lisp 원본 비교(`compare-cli.sh`, `json/oracle-check.sh`), 저장된 정답 결과 생성(`oracle/`), 벤치마크(`bench/`) |
 | `docs/adr` | 설계 결정(ADR). C# 코드를 바꾸기 전에 `APPROVED`인 ADR을 따른다 |
 | `docs/evaluation` | Lisp 원본 일치 평가표, 벤치마크 |
-| `docs/tutorial` | 엔진을 가장 아래 구성요소(SymbolicExpr)부터 한 장씩 읽는 튜토리얼. 장마다 학습 테스트(`tests/Shop3.Tests/Tutorial/`)가 짝이다 |
+| `docs/tutorial` | 엔진을 가장 아래 구성요소(SymExpr)부터 한 장씩 읽는 튜토리얼. 장마다 학습 테스트(`tests/Shop3.Tests/Tutorial/`)가 짝이다 |
 | `docs/references` | 구현에 참고할 논문 요약과 코드 대응표(SHOP2 JAIR 2003, SHOP3 ELS 2019), SHOP 계열 사용 사례 |
 | `docs/superpowers` | 설계 문서와 구현 계획(기록용) |
 

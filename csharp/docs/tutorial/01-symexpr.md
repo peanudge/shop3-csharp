@@ -1,6 +1,6 @@
-# 1장. SymbolicExpr: 도메인 텍스트는 어떤 데이터가 되는가
+# 1장. SymExpr: 도메인 텍스트는 어떤 데이터가 되는가
 
-[← 전체 지도](README.md) · 테스트: [`tests/Shop3.Tests/Tutorial/Ch01_SExprTests.cs`](../../tests/Shop3.Tests/Tutorial/Ch01_SExprTests.cs)
+[← 전체 지도](README.md) · 테스트: [`tests/Shop3.Tests/Tutorial/Ch01_SymExprTests.cs`](../../tests/Shop3.Tests/Tutorial/Ch01_SymExprTests.cs)
 
 ```bash
 dotnet test tests/Shop3.Tests --filter "FullyQualifiedName~Tutorial.Ch01" --logger "console;verbosity=detailed"
@@ -8,9 +8,9 @@ dotnet test tests/Shop3.Tests --filter "FullyQualifiedName~Tutorial.Ch01" --logg
 
 ## 왜 여기서 시작하나
 
-SHOP3의 모든 것은 SymbolicExpr(Symbolic Expression)이다. 도메인, 문제, 상태의 사실, 전제조건, 작업, 그리고 결과 계획까지 전부 같은 모양의 데이터다.
+SHOP3의 모든 것은 SymExpr(Symbolic Expression)이다. 도메인, 문제, 상태의 사실, 전제조건, 작업, 그리고 결과 계획까지 전부 같은 모양의 데이터다.
 
-> 용어: 이 프로젝트의 글에서는 이 개념을 SymbolicExpr라고 부른다([ADR-011](../adr/ADR-011-symbolicexpr-term.md)). 코드 식별자(`SExprReader`, `SExprPrinter`)의 `SExpr`, 그리고 바깥 자료의 "S-expression"도 같은 것을 가리킨다.
+> 용어: 이 프로젝트의 글에서는 이 개념을 SymExpr라고 부른다([ADR-011](../adr/ADR-011-symexpr-term.md)). 코드 식별자(`SExprReader`, `SExprPrinter`)의 `SExpr`, 그리고 바깥 자료의 "S-expression"도 같은 것을 가리킨다.
 
 ```lisp
 (:operator (!move ?robot ?from ?to)          ; 머리: 작업 이름과 인자
@@ -175,4 +175,4 @@ SExprPrinter.Prin1(form)  // (:TASK DELIVER "letter" 1.5)    다시 읽을 수 �
 
 ## 다음 장
 
-2장 **단일화**: 변수가 든 SymbolicExpr `(at ?robot ?from)`과 사실 `(at r1 hall)`을 맞춰 `?robot = R1, ?from = HALL`을 얻는 과정. 정리 증명기와 메서드 선택이 모두 이 연산 위에 서 있다.
+2장 **단일화**: 변수가 든 SymExpr `(at ?robot ?from)`과 사실 `(at r1 hall)`을 맞춰 `?robot = R1, ?from = HALL`을 얻는 과정. 정리 증명기와 메서드 선택이 모두 이 연산 위에 서 있다.
