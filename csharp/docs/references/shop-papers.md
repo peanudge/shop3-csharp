@@ -134,6 +134,7 @@ SIFT는 약 15년 동안 SHOP을 썼다. 쓰인 곳: 항공 작전과 UAV 계획
 
 ## 함께 볼 문서
 
+- [shop-applications.md](shop-applications.md): SHOP 계열의 사용 사례와 HTN을 고른 이유
 - [ADR-010](../adr/ADR-010-state-journal-backtracking.md): 상태를 하나 두고 변경 기록으로 되돌리는 규칙
 - `../docs/research/htn-book-vs-shop3.md`: 교과서 『Automated Planning and Acting』의 HTN과 SHOP3 비교
 - `../shop3/docs/shop3-manual.texinfo`: SHOP3 매뉴얼. 참고 문헌 절에 SHOP(IJCAI-99)과 SHOP2 관련 논문이 있다
