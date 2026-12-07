@@ -1,6 +1,6 @@
 # 1장. SymExpr: domain 텍스트는 어떤 데이터가 되는가
 
-[← 전체 지도](README.md) · 테스트: [`tests/Shop3.Tests/Tutorial/Ch01_SymExprTests.cs`](../../tests/Shop3.Tests/Tutorial/Ch01_SymExprTests.cs)
+[← 전체 지도](README.md) · [← 0장 SHOP3 써 보기](00-using-shop3.md) · 테스트: [`tests/Shop3.Tests/Tutorial/Ch01_SymExprTests.cs`](../../tests/Shop3.Tests/Tutorial/Ch01_SymExprTests.cs)
 
 ```bash
 dotnet test tests/Shop3.Tests --filter "FullyQualifiedName~Tutorial.Ch01" --logger "console;verbosity=detailed"
