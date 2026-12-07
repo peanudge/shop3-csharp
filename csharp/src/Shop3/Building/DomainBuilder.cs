@@ -100,6 +100,19 @@ public sealed class DomainBuilder
         return AddMethod(s, head, branches);
     }
 
+    /// <summary>
+    /// <c>(:method head pre subtasks)</c>: a method with one branch, written without <see cref="Dsl.Branch(Cond, TaskExpr[])"/>.
+    /// Several methods for the same task are alternatives tried in order; unlike branches, a later one is not limited to
+    /// "when the earlier ones fail", so write that into its <paramref name="precondition"/> when it is meant.
+    /// Use <see cref="Dsl.Always"/> for no precondition.
+    /// </summary>
+    public DomainBuilder Method(TaskExpr head, Cond precondition, params TaskExpr[] subtasks) =>
+        AddMethod(null, head, [Dsl.Branch(precondition, subtasks)]);
+
+    /// <summary><c>(:method id head pre subtasks)</c>: as <see cref="Method(TaskExpr, Cond, TaskExpr[])"/>, with an explicit method id.</summary>
+    public DomainBuilder Method(string id, TaskExpr head, Cond precondition, params TaskExpr[] subtasks) =>
+        Method(id, head, Dsl.Branch(precondition, subtasks));
+
     DomainBuilder AddMethod(Symbol? id, TaskExpr head, MethodBranchSpec[] branches)
     {
         if (Dsl.Req(head.Sexpr, "method head") is not Cons { Car: Symbol { IsKeyword: false, IsPrimitive: false, IsVariable: false } })
