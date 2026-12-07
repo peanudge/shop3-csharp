@@ -10,7 +10,7 @@ dotnet test tests/Shop3.Tests --filter "FullyQualifiedName~Tutorial.Ch01" --logg
 
 ## 왜 여기서 시작하나
 
-SHOP3의 모든 것은 SymExpr(Symbolic Expression)이다. planning domain, planning problem, state의 atom, precondition, task, 그리고 결과 plan까지 전부 같은 모양의 데이터다.
+SHOP3의 모든 것은 SymExpr(Symbolic Expression)로 적는다. planning domain, planning problem, state의 atom, precondition, task, 그리고 결과 plan까지 전부 같은 모양의 데이터다.
 
 ```lisp
 (:operator (!move ?robot ?from ?to)                 ; head
@@ -37,6 +37,59 @@ Lisp 원본은 이 텍스트를 Common Lisp의 리더로 읽어 symbol과 리스
 | plan | plan step(ground operator head, SymExpr)과 cost의 목록이다. 바깥 API에서는 `PlanResult`로 감싼다 |
 
 SymExpr 자체는 symbol, 리스트, 수, 문자열로 된 범용 자료구조라서 planning의 뜻을 갖고 있지 않다. 같은 `(at r1 hall)`라도 state의 atom일 수도, precondition일 수도, add list의 항목일 수도 있다. 어느 쪽인지는 아래 [모양은 SymExpr가, 뜻은 담긴 속성이 정한다](#모양은-symexpr가-뜻은-담긴-속성이-정한다)에서 다룬다.
+
+### SymExpr의 문법과 SHOP3의 문법은 층이 다르다
+
+이 장의 예제 텍스트에는 두 층의 문법이 섞여 있다.
+
+- **SymExpr:** symbol, 리스트, 수, 문자열을 괄호로 겹쳐 트리를 적는 문법이다. 여기까지는 논리식도 아니다. `(at r1 hall)`도 `(hello (world 1 2) "text")`도 똑같이 "리스트"일 뿐이다.
+- **SHOP3:** 그 트리 위에 planning을 위한 뜻을 정한 규칙이다. 어떤 symbol이 variable인지, 어떤 리스트가 logical atom이나 operator인지를 정한다. SHOP3 매뉴얼의 "The SHOP3 Formalism" 장이 이 규칙을 정의한다(`../shop3/docs/shop3-manual.texinfo:1042`).
+
+SHOP3 층은 다시 논리와 planning으로 나뉜다. 튜토리얼의 장도 이 순서로 아래에서 위로 올라간다.
+
+```
+┌───────────────────────┬──────────────────────────────────────────────┬────────┐
+│ SHOP3: planning 개념  │ task atom, task list, operator, method,      │ 6~9장  │
+│                       │ state, plan, planning domain/problem         │        │
+├───────────────────────┼──────────────────────────────────────────────┼────────┤
+│ SHOP3: 논리           │ variable, constant, term, logical atom,      │ 2~5장  │
+│                       │ logical expression(and·or·not·forall), axiom │        │
+├───────────────────────┼──────────────────────────────────────────────┼────────┤
+│ SymExpr               │ symbol, 리스트, 수, 문자열, quote            │ 1장    │
+└───────────────────────┴──────────────────────────────────────────────┴────────┘
+```
+
+같은 텍스트를 두 층에서 읽으면 이렇게 다르다.
+
+| 텍스트 | SymExpr로 읽으면 | SHOP3로 읽으면 | SHOP3 매뉴얼 |
+|---|---|---|---|
+| `?robot` | 이름이 `?ROBOT`인 symbol | variable | Symbols (`:1084`) |
+| `?_` | 이름이 `?_`인 symbol | anonymous variable | Symbols |
+| `!move` | 이름이 `!MOVE`인 symbol | primitive task symbol | Symbols |
+| `!!inop` | 이름이 `!!INOP`인 symbol | internal operator | Internal Operators (`:1829`) |
+| `at`, `r1`, `move-labware` | symbol | predicate, constant, compound task symbol 중 하나. 쓰인 자리가 정한다 | Symbols |
+| `r1`, `37`, `?x` | symbol, 수 | term | Terms (`:1147`) |
+| `(at r1 hall)` | symbol 셋의 리스트 | logical atom: predicate `at`, term `r1` `hall` | Logical Atoms (`:1282`) |
+| `(and (at ?r ?x) (not (busy ?r)))` | 리스트 안의 리스트 | logical expression: conjunction, negation | Logical Expressions (`:1297`) |
+| `(:- (near ?a ?b) ((at ?a ?x) (at ?b ?x)))` | 리스트 | axiom | Axioms (`:1620`) |
+| `(eval (+ ?x 1))` | 리스트 | eval term. 5장에서 계산한다 | Eval Terms (`:1204`) |
+| `(!pick-up r1 pkg hall)` | 리스트 | task atom (primitive) | Task Atoms (`:1663`) |
+| `(:ordered (go-to r1) (!drop r1))` | 리스트 | task list | Task Lists (`:1684`) |
+| `(:operator h pre del add)` | 원소 다섯 개의 리스트 | operator | Operators (`:1742`) |
+| `(:method h pre tail)` | 리스트 | method | Methods (`:1965`) |
+| `(defdomain d (…))`, `(defproblem p d (…) (…))` | 리스트 | planning domain, planning problem | Planning Domain (`:2065`), Planning Problem (`:2207`) |
+
+눈여겨볼 점은 **`?`와 `!`의 뜻도 SHOP3의 규칙**이라는 것이다. 매뉴얼은 variable을 "이름이 물음표로 시작하는 **Lisp symbol**"이라고 정의한다(`:1094`). 리더는 `?robot`을 읽을 때 다른 symbol과 똑같이 다룬다. C#은 편의상 이 판정(`IsVariable`, `IsPrimitive`, `IsInternal`)을 `Symbol`에 두었지만(`src/Shop3/Syntax/Symbol.cs:42`), 그 규칙을 쓰는 것은 unification과 파서다. `:`로 시작하는 keyword만은 Lisp 자체의 규칙이다. SHOP3는 keyword를 `:operator`, `:ordered` 같은 표지로 골라 쓸 뿐이다.
+
+두 층은 검사하는 곳도 다르다.
+
+| 층 | 검사하는 곳 | 틀리면 |
+|---|---|---|
+| SymExpr | `SExprReader`: 괄호 짝, 따옴표, 수 표기 | 읽기 오류 |
+| SHOP3 | `DomainParser`·`ProblemParser`(6장), JSON 스키마 검사 | `DomainParseException` 등 |
+| (어디서도 안 함) | atom의 term 수 | 오류 없이 "plan 없음" |
+
+그래서 SymExpr로는 맞지만 SHOP3로는 틀린 텍스트가 있다. 1.10에서 직접 확인한다.
 
 SymExpr는 이 프로젝트의 **공용 데이터 형식**이다. 세 가지 입력이 SymExpr 하나로 모이고, 엔진은 SymExpr만 다루며, 결과 plan도 SymExpr로 나온다([ADR-012](../adr/ADR-012-engine-works-on-symexpr.md)).
 
@@ -98,14 +151,14 @@ domain과 problem에 담기는 지식은 **논리**다. 세계에는 constant(`r
 
 planner는 이 지식으로 계산해야 한다. precondition을 state의 atom에 맞춰 보고, 찾은 값을 끼워 plan step을 만들고, task를 하위 task로 바꿔 쓴다. 이 계산이 되려면 표기에 네 가지가 있어야 한다.
 
-| 필요한 것 | SymExpr에서는 |
-|---|---|
-| predicate와 term이 나뉜다 | 리스트의 첫 원소가 predicate, 나머지가 term: `(at r1 hall)` |
-| variable과 constant가 구별된다 | `?`로 시작하면 variable: `(at ?r ?from)` |
-| 얼마든지 겹쳐 쓸 수 있다 | `(and (at ?r ?x) (not (holding ?r ?p)))`처럼 logical expression 안에 logical expression |
-| atom, precondition, task, plan이 **같은 형식**이다 | 모두 리스트. 한 단계의 출력이 그대로 다음 단계의 입력이 된다 |
+| 필요한 것 | SymExpr가 주는 것 | SHOP3가 그 위에 정한 규칙 |
+|---|---|---|
+| predicate와 term이 나뉜다 | 리스트 | 첫 원소가 predicate, 나머지가 term: `(at r1 hall)` |
+| variable과 constant가 구별된다 | 이름이 있는 symbol | `?`로 시작하면 variable: `(at ?r ?from)` |
+| 얼마든지 겹쳐 쓸 수 있다 | 리스트 안의 리스트 | `and`, `or`, `not`, `forall`로 logical expression을 겹친다: `(and (at ?r ?x) (not (holding ?r ?p)))` |
+| atom, precondition, task, plan이 **같은 형식**이다 | 모두 리스트 | 담긴 속성이 역할을 정한다. 한 단계의 출력이 그대로 다음 단계의 입력이 된다 |
 
-마지막 줄이 핵심이다. 형식이 하나라서 plan 한 걸음이 이렇게 닫힌 고리로 돈다.
+SymExpr는 재료(트리)만 주고, 그 재료로 논리를 적는 규칙은 SHOP3가 정한다. 마지막 줄이 핵심이다. 형식이 하나라서 plan 한 걸음이 이렇게 닫힌 고리로 돈다.
 
 ```
 precondition (at ?r ?from) ──unification──▶ ?r=R1, ?from=HALL ──대입──▶ plan step (!MOVE R1 HALL OFFICE)
@@ -125,7 +178,7 @@ precondition (at ?r ?from) ──unification──▶ ?r=R1, ?from=HALL ──�
 | 프로그램이 domain을 읽고 고친다 | 빈 task list `()` → `(:ORDERED (:TASK !!INOP))`, variable 목록 뽑기 | `DomainParser`(6장) | 리플렉션이나 별도의 메타 모델이 필요하다 | 1.9.4 |
 | 문법이 달라도 같은 domain이 된다 | JSON domain과 `.lisp` domain이 같은 operator가 된다 | 입력 방식 셋(10장) | 입력 형식마다 엔진과의 연결을 따로 만들어야 한다 | 1.9.5 |
 
-실험실 장비로 바꿔 말하면 이렇다. `(incubated plate1 37)`, `(sealed plate1)` 같은 새 predicate를 domain 파일에 쓰기만 하면 된다. 엔진 코드는 한 줄도 바뀌지 않는다. 엔진이 아는 것은 "리스트의 첫 원소는 predicate, `?`는 variable"뿐이기 때문이다.
+실험실 장비로 바꿔 말하면 이렇다. `(incubated plate1 37)`, `(sealed plate1)` 같은 새 predicate를 domain 파일에 쓰기만 하면 된다. 엔진 코드는 한 줄도 바뀌지 않는다. 엔진이 아는 것은 "리스트의 첫 원소는 predicate, `?`는 variable"이라는 SHOP3의 일반 규칙뿐이고, 개별 predicate는 모르기 때문이다.
 
 #### 프로젝트 차원의 이유
 
@@ -181,6 +234,8 @@ plate1 → PLATE1
 C# 코드에서 symbol을 만들 때는 `Symbol.Of`를 쓴다. `Symbol.Intern("plate1")`이 만드는 소문자 symbol은 domain 텍스트로는 만들 수 없으므로, domain의 어떤 symbol과도 맞지 않는다.
 
 ### 1.2 symbol의 종류는 이름의 첫 글자로 정해진다 — `Step2`
+
+이 절의 규칙은 `:`(keyword)를 빼면 SymExpr가 아니라 SHOP3의 규칙이다([층 구분](#symexpr의-문법과-shop3의-문법은-층이-다르다)). 리더에게 `?robot`은 이름이 `?ROBOT`인 symbol일 뿐이고, C#의 `Symbol`은 SHOP3가 그 이름을 어떻게 볼지 미리 알려 주는 속성을 함께 들고 있다.
 
 ```
 ?ROBOT         var=True  prim=False internal=False kw=False
@@ -340,6 +395,19 @@ domain이 데이터이므로 파서는 그것을 읽어 다른 SymExpr로 다시
 
 텍스트 단계에서는 method 셋이 글자까지 같고, operator는 JSON 쪽이 기본 cost `1.0`을 적어 둔 것만 다르다. 파서가 기본 cost를 채우는 해석 단계에서는 `OperatorDef`의 다섯 속성(head, precondition, delete list, add list, cost)이 모두 같아진다. `!!INOP`은 파서가 모든 domain에 넣어 두는 internal operator다(1.9.4의 빈 task list가 이것을 부른다). 두 입력이 같은 SymExpr가 되므로 같은 plan이 나온다.
 
+### 1.10 SymExpr로 맞아도 SHOP3로는 틀릴 수 있다 — `Step10`
+
+[층 구분](#symexpr의-문법과-shop3의-문법은-층이-다르다)을 직접 확인한다. 리더는 괄호 짝만 맞으면 무엇이든 읽고, SHOP3 규칙은 domain으로 해석할 때 처음 검사된다.
+
+```
+읽힘: (AT ?R HALL)
+읽힘: (HELLO (WORLD 1 2) "text")
+읽힘: (:OPERATOR (!MOVE ?R))
+SHOP3 해석: mal-formed operator (:OPERATOR (!MOVE ?R)) in process-operator
+```
+
+첫 줄은 SHOP3로도 맞는 logical atom이다. 둘째 줄은 planning과 아무 상관이 없지만 똑같이 읽힌다. 셋째 줄은 operator에 precondition, delete list, add list가 빠졌는데도 SymExpr로는 문제가 없다. 이것을 `(defdomain …)` 안에 넣어 `Shop3Library.LoadText`로 해석하면 `DomainParser`가 `DomainParseException`을 낸다. 오류 문구는 Lisp 원본의 `process-operator` 오류와 같다.
+
 ## 바꿔 보기
 
 테스트 파일을 고쳐서 돌려 보고, 예상과 같은지 확인한다.
@@ -355,7 +423,8 @@ domain이 데이터이므로 파서는 그것을 읽어 다른 SymExpr로 다시
 ## 정리
 
 - domain 텍스트는 `Symbol`, `Cons`, 수, 문자열로 된 리스트가 된다. 이것이 엔진의 유일한 데이터 모양이다.
-- symbol은 이름당 객체 하나여서 참조로 비교한다. 종류(variable, primitive task, keyword)는 이름의 첫 글자가 정한다.
+- symbol은 이름당 객체 하나여서 참조로 비교한다. 종류(variable, primitive task, keyword)는 이름의 첫 글자가 정한다. keyword를 빼면 이 구분은 SHOP3의 규칙이다.
+- SymExpr는 트리를 적는 문법일 뿐 논리식도 아니다. variable, logical atom, logical expression, axiom(논리)과 task, operator, method, domain, problem, plan(planning)은 모두 SHOP3가 그 위에 정한 개념이다. 리더는 괄호 짝만 검사하고, SHOP3 규칙은 파서가 검사한다(1.10).
 - 같음은 `Eql` ⊂ `Equal` ⊂ `EqualP` 세 단계다.
 - 리더는 아무것도 실행하지 않는다. 뜻은 뒤 장의 부품이 붙인다.
 - SymExpr는 planner가 해석하는 공용 데이터 구조다. 모양은 SymExpr가 정하고, 뜻은 그것이 담긴 속성(initial state, precondition, add list, task list 등)이 정한다. SymExpr 자신의 term이나 variable은 뜻을 정하지 않는다.

@@ -283,4 +283,25 @@ public class Ch01_SymExprTests(ITestOutputHelper output)
             output.WriteLine($"  {name.Name,-9} 같음 (Cost {SExprPrinter.Prin1(l.Cost)})");
         }
     }
+
+    // 1.10 SymExpr로 맞아도 SHOP3로는 틀릴 수 있다. 리더는 괄호 짝만 보고, SHOP3 규칙은 DomainParser가 검사한다.
+    [Fact]
+    public void Step10_SymExprIsNotShop3()
+    {
+        // (1) SymExpr 층: 괄호 짝만 맞으면 무엇이든 읽힌다. ?x도 리더에게는 그냥 이름이 ?X인 symbol이다.
+        string[] texts =
+        [
+            "(at ?r hall)",                       // SHOP3로도 맞는 logical atom
+            "(hello (world 1 2) \"text\")",       // planning과 상관없는 리스트도 똑같이 읽힌다
+            "(:operator (!move ?r))",             // operator 자리가 모자라도 읽힌다
+        ];
+        foreach (var t in texts)
+            output.WriteLine($"읽힘: {SExprPrinter.Prin1(Read(t))}");
+
+        // (2) SHOP3 층: 같은 텍스트를 domain으로 해석하면 그때서야 규칙을 검사한다.
+        var lib = new Shop3Library();
+        var ex = Assert.Throws<DomainParseException>(() =>
+            lib.LoadText("(defdomain bad ((:operator (!move ?r))))"));
+        output.WriteLine($"SHOP3 해석: {ex.Message}");
+    }
 }
