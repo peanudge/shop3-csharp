@@ -1,4 +1,9 @@
+using Shop3.Json;
+using Shop3.Parsing;
+using Shop3.Planning;
+using Shop3.State;
 using Shop3.Syntax;
+using Shop3.Unification;
 using Xunit.Abstractions;
 
 namespace Shop3.Tests.Tutorial;
@@ -11,7 +16,7 @@ public class Ch01_SymExprTests(ITestOutputHelper output)
 {
     static object Read(string text) => SExprReader.ReadOne(text);
 
-    // 1.1 기호는 이름 하나에 객체 하나다. 리더는 이름을 대문자로 바꾼다.
+    // 1.1 symbol은 이름 하나에 객체 하나다. 리더는 이름을 대문자로 바꾼다.
     [Fact]
     public void Step1_SymbolsAreInternedAndUpperCased()
     {
@@ -22,12 +27,12 @@ public class Ch01_SymExprTests(ITestOutputHelper output)
         Assert.Same(a, b); // 같은 이름 → 같은 객체 (ReferenceEquals)
         Assert.Same(a, c); // Symbol.Of는 리더처럼 대문자로 바꾼다
         Assert.Equal("PLATE1", ((Symbol)a).Name);
-        Assert.NotSame(a, Symbol.Intern("plate1")); // Intern은 이름을 그대로 쓴다: 도메인 텍스트로는 만들 수 없는 기호
+        Assert.NotSame(a, Symbol.Intern("plate1")); // Intern은 이름을 그대로 쓴다: domain 텍스트로는 만들 수 없는 symbol
 
         output.WriteLine($"plate1 → {SExprPrinter.Print(a)}");
     }
 
-    // 1.2 기호의 종류는 이름의 첫 글자로 정해진다.
+    // 1.2 symbol의 종류는 이름의 첫 글자로 정해진다.
     [Fact]
     public void Step2_SymbolKindsComeFromTheName()
     {
@@ -41,11 +46,11 @@ public class Ch01_SymExprTests(ITestOutputHelper output)
         Assert.True(variable.IsVariable);
         Assert.True(anonymous.IsVariable && anonymous.IsAnonymousVariable);
         Assert.True(primitive.IsPrimitive && !primitive.IsInternal);
-        Assert.True(internalOp.IsPrimitive && internalOp.IsInternal); // !!: 내부 오퍼레이터. 기본 작업이기도 하다
+        Assert.True(internalOp.IsPrimitive && internalOp.IsInternal); // !!: internal operator. primitive task이기도 하다
         Assert.True(keyword.IsKeyword && !keyword.IsVariable);
         Assert.False(plain.IsVariable || plain.IsPrimitive || plain.IsKeyword);
 
-        Assert.NotSame(Read("ordered"), keyword); // :ordered와 ordered는 다른 기호다
+        Assert.NotSame(Read("ordered"), keyword); // :ordered와 ordered는 다른 symbol이다
 
         foreach (var s in new[] { variable, anonymous, primitive, internalOp, keyword, plain })
             output.WriteLine($"{SExprPrinter.Prin1(s),-14} var={s.IsVariable,-5} prim={s.IsPrimitive,-5} internal={s.IsInternal,-5} kw={s.IsKeyword}");
@@ -146,7 +151,7 @@ public class Ch01_SymExprTests(ITestOutputHelper output)
         Assert.True(Lisp.Equal(form, Read(SExprPrinter.Prin1(form))));         // Prin1 → Read 왕복
     }
 
-    // 1.8 도메인 파일은 통째로 SymExpr 데이터다.
+    // 1.8 domain 파일은 통째로 SymExpr 데이터다.
     [Fact]
     public void Step8_ADomainFileIsJustData()
     {
@@ -164,7 +169,118 @@ public class Ch01_SymExprTests(ITestOutputHelper output)
         Assert.Equal("(:OPERATOR (!MOVE ?ROBOT ?FROM ?TO) ((AT ?ROBOT ?FROM) (CONNECTED ?FROM ?TO)) ((AT ?ROBOT ?FROM)) ((AT ?ROBOT ?TO)))",
             SExprPrinter.Prin1(firstOperator));
         Assert.True(SourcePositions.TryGet(firstOperator, out var pos)); // 읽은 리스트는 파일 위치를 기억한다
-        output.WriteLine($"첫 오퍼레이터: {SExprPrinter.Prin1(firstOperator)}");
+        output.WriteLine($"첫 operator: {SExprPrinter.Prin1(firstOperator)}");
         output.WriteLine($"위치: {Path.GetFileName(pos.File)}:{pos.Line}");
+    }
+
+    // ---- 1.9 SymExpr로 표현하면 무엇이 가능한가 ----
+
+    static string Show(Bindings? b) =>
+        b is null ? "실패" : string.Join(", ", b.Pairs.Select(p => $"{p.Item1.Name}={SExprPrinter.Prin1(p.Item2)}"));
+
+    // 1.9.1 패턴 하나로 어떤 atom이든 맞춘다: 엔진은 predicate(at, incubated)를 몰라도 된다.
+    [Fact]
+    public void Step9a_OnePatternMatcherForEveryFact()
+    {
+        var b1 = Unifier.Unify(Read("(at ?robot ?room)"), Read("(at r1 hall)"));
+        var b2 = Unifier.Unify(Read("(incubated ?plate ?temp)"), Read("(incubated plate1 37)")); // 처음 보는 predicate
+        var b3 = Unifier.Unify(Read("(at ?x ?x)"), Read("(at r1 hall)"));                       // ?x가 둘 다일 수는 없다
+
+        Assert.NotNull(b1);
+        Assert.True(b1!.TryLookup(Symbol.Of("?robot"), out var robot));
+        Assert.Same(Symbol.Of("r1"), robot);
+        Assert.NotNull(b2);
+        Assert.Null(b3);
+
+        output.WriteLine($"(at ?robot ?room)        ~ (at r1 hall)          → {Show(b1)}");
+        output.WriteLine($"(incubated ?plate ?temp) ~ (incubated plate1 37) → {Show(b2)}");
+        output.WriteLine($"(at ?x ?x)               ~ (at r1 hall)          → {Show(b3)}");
+    }
+
+    // 1.9.2 찾은 값을 operator의 head에 끼우면 그것이 곧 plan의 한 걸음이다.
+    [Fact]
+    public void Step9b_BindingsTurnAnOperatorIntoAnAction()
+    {
+        var head = Read("(!move ?robot ?from ?to)");
+        var bindings = Unifier.Unify(Read("((at ?robot ?from) (connected ?from ?to))"),
+                                     Read("((at r1 hall) (connected hall office))"));
+
+        var action = Substitution.Apply(head, Substitution.From(bindings!));
+
+        Assert.Equal("(!MOVE R1 HALL OFFICE)", SExprPrinter.Prin1(action));
+        output.WriteLine($"{SExprPrinter.Prin1(head)} + {Show(bindings)}");
+        output.WriteLine($"  → {SExprPrinter.Prin1(action)}");
+    }
+
+    // 1.9.3 state는 어떤 atom이든 받는다: 새 predicate를 위해 코드를 고칠 필요가 없다.
+    [Fact]
+    public void Step9c_TheStateAcceptsAnyFact()
+    {
+        var state = new MixedState([Read("(at r1 hall)"), Read("(incubated plate1 37)")]);
+
+        Assert.True(state.Contains(Read("(incubated plate1 37)")));
+        state.Delete(Read("(incubated plate1 37)"));
+        state.Add(Read("(sealed plate1)"));
+        Assert.False(state.Contains(Read("(incubated plate1 37)")));
+        Assert.True(state.Contains(Read("(sealed plate1)")));
+
+        output.WriteLine("(incubated plate1 37)을 지우고 (sealed plate1)을 더함: predicate를 정의한 코드는 어디에도 없다");
+    }
+
+    // 1.9.4 domain은 데이터라서 프로그램이 읽고 고친다.
+    [Fact]
+    public void Step9d_ProgramsReadAndRewriteTheDomain()
+    {
+        var empty = TaskNet.Normalize(Read("()"));
+        var subtasks = TaskNet.Normalize(Read("((go-to ?robot ?from) (!pick-up ?robot ?pkg ?from))"));
+        var vars = Unifier.Variables(Read("((at ?pkg ?from) (robot ?robot))"));
+
+        Assert.Equal("(:ORDERED (:TASK !!INOP))", SExprPrinter.Prin1(empty));
+        Assert.Equal("(:ORDERED (:TASK GO-TO ?ROBOT ?FROM) (:TASK !PICK-UP ?ROBOT ?PKG ?FROM))", SExprPrinter.Prin1(subtasks));
+        Assert.Equal(["?PKG", "?FROM", "?ROBOT"], vars.Select(v => v.Name));
+        Assert.False(Unifier.IsGround(Read("(at ?pkg ?from)")));
+        Assert.True(Unifier.IsGround(Read("(at letter office)")));
+
+        output.WriteLine($"()                     → {SExprPrinter.Prin1(empty)}");
+        output.WriteLine($"((go-to ...) (!pick-up ...)) → {SExprPrinter.Prin1(subtasks)}");
+        output.WriteLine($"variable 목록: {string.Join(" ", vars.Select(v => v.Name))}");
+    }
+
+    // 1.9.5 문법이 달라도 같은 SymExpr: JSON으로 쓴 domain과 .lisp로 쓴 domain이 같은 SymExpr가 된다.
+    [Fact]
+    public void Step9e_OneDomainManySyntaxes()
+    {
+        var json = File.ReadAllText(TestPaths.Repo("samples/GettingStarted/delivery.domain.json"));
+        var lispPath = TestPaths.Repo("../docs/getting-started/delivery.lisp");
+
+        // (1) 텍스트 단계: JSON을 SHOP3 텍스트로 바꿔 읽고, 손으로 쓴 .lisp와 항목별로 비교한다.
+        var fromJson = SExprReader.ReadOne(ShopJson.ToLisp(json));
+        var fromLisp = SExprReader.ReadAll(File.ReadAllText(lispPath), lispPath)
+            .Single(f => f is Cons { Car: Symbol { Name: "DEFDOMAIN" } });
+        static List<object> Items(object defdomain) => Lisp.Iterate(((Cons)((Cons)((Cons)defdomain).Cdr).Cdr).Car).ToList();
+        var a = Items(fromJson);
+        var b = Items(fromLisp);
+
+        Assert.Equal(b.Count, a.Count);
+        Assert.True(Lisp.Equal(a[3], b[3]) && Lisp.Equal(a[4], b[4]) && Lisp.Equal(a[5], b[5])); // method 셋은 글자까지 같다
+        Assert.Equal("1.0", SExprPrinter.Prin1(Lisp.Iterate(a[0]).Last()));                       // JSON 쪽은 기본 cost를 적어 둔다
+        output.WriteLine("텍스트 단계");
+        output.WriteLine($"  JSON  → {SExprPrinter.Prin1(a[0])}");
+        output.WriteLine($"  .lisp → {SExprPrinter.Prin1(b[0])}");
+
+        // (2) 해석 단계: 파서가 기본 cost를 채우면 OperatorDef의 다섯 속성(Head, Precondition, Delete, Add, Cost)이 모두 같다.
+        var lib = new Shop3Library();
+        lib.LoadFile(lispPath);
+        var lispDomain = lib.GetDomain("delivery");
+        var jsonDomain = ShopJson.ReadDomain(json);
+
+        output.WriteLine("해석 단계 (Head, Precondition, Delete, Add, Cost)");
+        foreach (var (name, l) in lispDomain.Operators)
+        {
+            var j = jsonDomain.Operators[name];
+            Assert.True(Lisp.Equal(l.Head, j.Head) && Lisp.Equal(l.Precondition, j.Precondition)
+                        && Lisp.Equal(l.Delete, j.Delete) && Lisp.Equal(l.Add, j.Add) && Lisp.Equal(l.Cost, j.Cost));
+            output.WriteLine($"  {name.Name,-9} 같음 (Cost {SExprPrinter.Prin1(l.Cost)})");
+        }
     }
 }
