@@ -21,40 +21,38 @@ Lisp 원본으로 해 보는 안내서는 저장소 루트의 [docs/getting-star
 dotnet run --project samples/GettingStarted
 ```
 
-예제([`samples/GettingStarted`](../samples/GettingStarted))는 같은 배달 문제를 네 가지 방식으로 푼다.
+예제([`samples/GettingStarted`](../samples/GettingStarted))는 배달 domain과 problem을 **C# 코드로 직접 정의**하고 푼다. 파일을 읽지 않는다.
 
 ```
-== 1. delivery.lisp, first plan
+== 1. first plan
    plan 1: 11 steps, cost 11.00
      1. !MOVE R1 HALL OFFICE
      2. !PICK-UP R1 LETTER OFFICE
      ...
     11. !DROP R1 PARCEL OFFICE
 
-== 2. C# builder, first plan
-   plan 1: 11 steps, cost 11.00          ← 1번과 같은 계획
-   ...
-
-== 3a. all plans
+== 2a. all plans
    plan 1: 11 steps, cost 11.00
    plan 2: 9 steps, cost 9.00            ← 소포를 먼저 배달하면 더 싸다
    ...
 
-== 3b. cheapest plan
+== 2b. cheapest plan
    plan 1: 9 steps, cost 9.00
    ...
 
-== 4. JSON, first plan
-   plan 1: 11 steps, cost 11.00          ← 1번과 같은 계획
+== 3a. robot starts in the office
+   plan 1: 10 steps, cost 10.00          ← 같은 domain, 다른 problem
    ...
-   same plan as run 1
+
+== 3b. no corridor to the lab
+   no plan                               ← 할 수 없으면 예외가 아니라 빈 결과
 ```
 
 | 파일 | 내용 |
 |---|---|
-| `Program.cs` | 불러오기 → 계획 찾기 → 출력. 이 문서 3~6장의 코드 |
-| `DeliveryDomain.cs` | [`delivery.lisp`](../../docs/getting-started/delivery.lisp)를 C# 빌더로 옮긴 것 |
-| `delivery.domain.json`, `morning-mail.problem.json` | 같은 도메인과 문제를 JSON으로 쓴 것. [JSON으로 정의하기](#json으로-정의하기) |
+| `Program.cs` | domain 등록 → 계획 찾기 → 출력. 이 문서 5~6장의 코드 |
+| `DeliveryDomain.cs` | domain(`Build`)과 problem(`MorningMail`, `Problem`)을 C# 빌더로 정의. `Problem`은 방 목록과 `Package` 레코드 같은 C# 데이터에서 사실 목록을 만든다. 같은 domain을 텍스트로 쓴 것이 [`delivery.lisp`](../../docs/getting-started/delivery.lisp)이고, 같은 계획을 낸다 |
+| `delivery.domain.json`, `morning-mail.problem.json` | 같은 domain과 problem을 JSON으로 쓴 것. 예제 프로그램은 쓰지 않고, CLI와 [JSON으로 정의하기](#json으로-정의하기)에서 쓴다 |
 
 CLI로도 `.lisp` 파일을 바로 풀 수 있다. 출력은 `plan.sh`(Lisp 원본)와 같은 형식이다.
 
@@ -168,6 +166,19 @@ Problem problem = new ProblemBuilder("morning-mail", "delivery")
 var lib = new Shop3Library();
 lib.AddDomain(domain);
 PlanResult result = lib.FindPlans(problem);
+```
+
+실제 앱에서는 사실을 하나씩 적지 않고 C# 데이터에서 만든다. 예제의 `DeliveryDomain.Problem`이 그렇게 한다. domain은 한 번 등록해 두고, 상황이 바뀔 때마다 새 problem을 만들어 푼다.
+
+```csharp
+public sealed record Package(string Name, string At, string Destination);
+
+List<Atom> facts = [Fact("robot", "r1"), Fact("at", "r1", robotAt), Fact("hand-empty", "r1")];
+foreach (var room in rooms)
+    facts.AddRange([Fact("connected", "hall", room), Fact("connected", room, "hall")]);
+foreach (var p in packages)
+    facts.AddRange([Fact("at", p.Name, p.At), Fact("destination", p.Name, p.Destination)]);
+Problem problem = new ProblemBuilder(name, "delivery").Facts([.. facts]).Tasks(Task("deliver-all")).Build();
 ```
 
 ### 빌더에서 자주 쓰는 것
@@ -369,9 +380,9 @@ dotnet run --project src/Shop3.Cli -- plan --json samples/GettingStarted/deliver
 
 `samples/GettingStarted/DeliveryDomain.cs`를 고치고 `dotnet run --project samples/GettingStarted`로 확인한다.
 
-1. `Fact("destination", "letter", "lab")`을 `"roof"`로 바꾼다. 갈 수 없는 곳이라 `no plan`이 나온다(예외가 아니라 빈 결과).
-2. `Fact("connected", "office", "lab")`과 `Fact("connected", "lab", "office")`를 추가한다. `one-step` 분기가 쓰여 `!MOVE R1 OFFICE LAB`이 나오고, 계획이 10단계로 줄어든다.
-3. `Fact("robot", "r2")`, `Fact("at", "r2", "kitchen")`, `Fact("hand-empty", "r2")`를 추가한다. 소포 바로 옆에 r2가 있는데도 r1이 모든 배달을 한다. `deliver` 메서드는 `(robot ?robot)`을 만족하는 첫 값(r1)으로 계획을 완성하므로 r2를 시도할 일이 없다. 가까운 로봇을 고르게 하려면 `SortBy`나 전제조건을 바꿔야 한다.
+1. `Mail`에서 letter의 `Destination: "lab"`을 `"roof"`로 바꾼다. 갈 수 없는 곳이라 `no plan`이 나온다(예외가 아니라 빈 결과).
+2. `Problem`의 사실 목록(`facts`)에 `Fact("connected", "office", "lab")`과 `Fact("connected", "lab", "office")`를 추가한다. `one-step` 분기가 쓰여 `!MOVE R1 OFFICE LAB`이 나오고, 계획이 10단계로 줄어든다.
+3. `facts`에 `Fact("robot", "r2")`, `Fact("at", "r2", "kitchen")`, `Fact("hand-empty", "r2")`를 추가한다. 소포 바로 옆에 r2가 있는데도 r1이 모든 배달을 한다. `deliver` 메서드는 `(robot ?robot)`을 만족하는 첫 값(r1)으로 계획을 완성하므로 r2를 시도할 일이 없다. 가까운 로봇을 고르게 하려면 `SortBy`나 전제조건을 바꿔야 한다.
 4. `!move`의 전제조건에 `Test((string room) => room != "KITCHEN", to)`를 넣는다. 소포를 가지러 갈 수 없으니 `no plan`이 된다. 편지만이라도 배달하는 계획이 나오지 않는 이유는 다음 연습에서 알 수 있다.
 5. `deliver-all` 메서드의 두 분기 순서를 바꾼다(`done`을 먼저). 0단계 계획 하나가 나온다. 한 메서드의 분기는 if / else-if처럼 **전제조건이 맞는 첫 분기만** 쓴다. 조건이 없는 `done`이 언제나 먼저 맞으므로 `next`는 시도되지 않는다. 4번에서 `next`가 실패해도 `done`으로 넘어가지 않는 것도 같은 이유다.
 

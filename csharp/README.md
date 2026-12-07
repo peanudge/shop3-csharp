@@ -15,7 +15,7 @@ Common Lisp SHOP3 HTN 플래너를 C# (.NET 10)으로 다시 구현한 프로젝
 
 ```bash
 cd csharp
-dotnet run --project samples/GettingStarted                  # 배달 예제를 네 가지 방식으로 푼다
+dotnet run --project samples/GettingStarted                  # C# 코드로 정의한 배달 예제를 푼다
 dotnet test --filter "Category!=OracleLarge"                 # 큰 Lisp 원본 비교를 뺀 테스트
 dotnet run --project src/Shop3.Cli -- plan samples/GettingStarted/delivery.domain.json samples/GettingStarted/morning-mail.problem.json
 ```
@@ -28,7 +28,7 @@ dotnet run --project src/Shop3.Cli -- plan samples/GettingStarted/delivery.domai
 |---|---|
 | `src/Shop3` | 라이브러리: 엔진, `.lisp` 텍스트 입력, C# 빌더(`Shop3.Building`), JSON 입력(`Shop3.Json`) |
 | `src/Shop3.Cli` | CLI `shop3`: `plan`(`--json`이면 결과도 JSON), `to-lisp`, `validate` |
-| `samples/GettingStarted` | 시작 예제 |
+| `samples/GettingStarted` | 시작 예제: domain과 problem을 C# 빌더로 정의하고 푼다 |
 | `tests/` | 일반 테스트, Lisp 원본 비교 테스트(`tests/fixtures`), 실험실 로봇 시나리오 |
 | `scripts/` | Lisp 원본 비교(`compare-cli.sh`, `json/oracle-check.sh`), 저장된 정답 결과 생성(`oracle/`), 벤치마크(`bench/`) |
 | `docs/adr` | 설계 결정(ADR). C# 코드를 바꾸기 전에 `APPROVED`인 ADR을 따른다 |

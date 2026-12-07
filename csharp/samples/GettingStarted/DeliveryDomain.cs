@@ -4,12 +4,16 @@ using static Shop3.Building.Dsl;
 
 namespace GettingStarted;
 
+/// <summary>A package to deliver: where it is now and where it must go.</summary>
+public sealed record Package(string Name, string At, string Destination);
+
 /// <summary>
-/// The delivery domain of ../docs/getting-started/delivery.lisp, written with the C# builder.
-/// It produces the same plans as the .lisp file.
+/// The delivery domain and its problems, defined in C# with the builder.
+/// The same domain written as SHOP3 text is ../docs/getting-started/delivery.lisp; both give the same plans.
 /// </summary>
 public static class DeliveryDomain
 {
+    /// <summary>The domain: what the robot can do.</summary>
     public static Domain Build()
     {
         // Variables are C# locals: a typo such as `robto` is a compile error.
@@ -21,6 +25,7 @@ public static class DeliveryDomain
 
         return new DomainBuilder("delivery")
             // ---- Operators: primitive actions (names start with !) ----
+            // pre: when the action can be done. delete/add: which facts it removes and adds.
             .Operator(Task("!move", robot, from, to),
                 pre: And(Fact("at", robot, from), Fact("connected", from, to)),
                 delete: [Fact("at", robot, from)],
@@ -50,6 +55,7 @@ public static class DeliveryDomain
                     Task("!pick-up", robot, pkg, from),
                     Task("go-to", robot, to),
                     Task("!drop", robot, pkg, to)))
+            // Repetition is recursion: deliver one package, then deliver-all again; stop when none is left.
             .Method(Task("deliver-all"),
                 Branch("next",
                     And(Fact("destination", pkg, to), Not(Fact("at", pkg, to))),
@@ -58,16 +64,34 @@ public static class DeliveryDomain
             .Build();
     }
 
-    /// <summary>The morning-mail problem of delivery.lisp.</summary>
-    public static Problem MorningMail() =>
-        new ProblemBuilder("morning-mail", "delivery")
-            .Facts(
-                Fact("robot", "r1"), Fact("at", "r1", "hall"), Fact("hand-empty", "r1"),
-                Fact("connected", "hall", "office"), Fact("connected", "office", "hall"),
-                Fact("connected", "hall", "lab"), Fact("connected", "lab", "hall"),
-                Fact("connected", "hall", "kitchen"), Fact("connected", "kitchen", "hall"),
-                Fact("at", "letter", "office"), Fact("destination", "letter", "lab"),
-                Fact("at", "parcel", "kitchen"), Fact("destination", "parcel", "office"))
+    /// <summary>The building: hall connects to every room, both ways.</summary>
+    public static readonly string[] Rooms = ["office", "lab", "kitchen"];
+
+    /// <summary>This morning's mail.</summary>
+    public static readonly Package[] Mail =
+    [
+        new("letter", At: "office", Destination: "lab"),
+        new("parcel", At: "kitchen", Destination: "office"),
+    ];
+
+    /// <summary>The morning-mail problem of delivery.lisp: robot r1 in the hall, <see cref="Mail"/> to deliver.</summary>
+    public static Problem MorningMail() => Problem("morning-mail", robotAt: "hall", Rooms, Mail);
+
+    /// <summary>
+    /// A problem made from plain C# data: the state is a list of facts, the task is (deliver-all).
+    /// In an application this data comes from a database or the devices.
+    /// </summary>
+    public static Problem Problem(string name, string robotAt, IEnumerable<string> rooms, IEnumerable<Package> packages)
+    {
+        List<Atom> facts = [Fact("robot", "r1"), Fact("at", "r1", robotAt), Fact("hand-empty", "r1")];
+        foreach (var room in rooms)
+            facts.AddRange([Fact("connected", "hall", room), Fact("connected", room, "hall")]);
+        foreach (var p in packages)
+            facts.AddRange([Fact("at", p.Name, p.At), Fact("destination", p.Name, p.Destination)]);
+
+        return new ProblemBuilder(name, "delivery")
+            .Facts([.. facts])
             .Tasks(Task("deliver-all"))
             .Build();
+    }
 }
