@@ -21,6 +21,8 @@ scripts/lisp/plan.sh docs/dsl-examples/01-operators.lisp
 | 2 | [02-variables-preconditions.lisp](02-variables-preconditions.lisp) | 같은 동작을 여러 곳에 쓰려면? 못 하는 상황은 어떻게 막나? | `plan.sh` |
 | 3 | [03-methods.lisp](03-methods.lisp) | 큰 일을 작은 일로 어떻게 쪼개나? 방법이 여러 개면? | `plan.sh` |
 | 4 | [04-recursion.lisp](04-recursion.lisp) | 개수를 모르는 일을 '다 될 때까지' 반복하려면? | `plan.sh` |
+| 5 | [05-axioms.lisp](05-axioms.lisp) | state에 적지 않은 사실을 규칙으로 끌어내려면? | `plan.sh` |
+| 6 | [06-ordering.lisp](06-ordering.lisp) | 할 일들의 순서를 정하지 않으면? 끼어들어야 하는 일은? | `plan.sh`, 세 problem 모두는 `run.sh 06-ordering.lisp 06-ordering.run.lisp` |
 
 ## 출력 읽는 법
 
