@@ -25,6 +25,7 @@ scripts/lisp/plan.sh docs/dsl-examples/01-operators.lisp
 | 6 | [06-ordering.lisp](06-ordering.lisp) | 할 일들의 순서를 정하지 않으면? 끼어들어야 하는 일은? | `plan.sh`, 세 problem 모두는 `run.sh 06-ordering.lisp 06-ordering.run.lisp` |
 | 7 | [07-costs.lisp](07-costs.lisp) | 계획마다 값이 다르면? 가장 싼 계획을 찾으려면? | `plan.sh`, 모든·최적 계획은 `run.sh 07-costs.lisp 07-costs.run.lisp` |
 | 8 | [08-numbers.lisp](08-numbers.lisp) | 배터리처럼 줄어드는 값은? '모두 ~한가'는 어떻게 묻나? | `plan.sh` |
+| 9 | [09-capstone.lisp](09-capstone.lisp) | 앞의 기능을 모아 실제 같은 문제를 쓰면 어떤 모양이 되나? | `plan.sh`, 나무는 `plan.sh --tree` |
 
 ## 꼭 알아 둘 것: 갈래와 method는 다르게 되감긴다
 
@@ -52,3 +53,18 @@ plan: no plan for CH02-BLOCKED
 ```
 
 2장 파일의 `ch02-blocked`만 남기고 실행하면 이 출력을 직접 볼 수 있다.
+
+## 9장에서 보이는 두 가지 (C# 재구현에서 맞춰야 할 것)
+
+- **변수 묶임 순서는 적은 순서와 다를 수 있다.** state에는 o1, o2, o3 순서로 적었지만, axiom `open-order`에 물으면 o3부터 답이 나온다(`(order ?o ?b ?to)`를 직접 물으면 o1부터). 같은 계획을 내려면 이 순서까지 같아야 한다.
+- **`--tree` 출력에는 버린 시도도 남는다.** 되감기로 버린 reduction이 자식 없이(`NIL NIL`) 섞여 기록된다. 계획의 operator가 달린 가지만 최종 계획에 쓰인 것이다.
+
+## 내 domain을 만들 때 순서
+
+1. **사실 이름부터 정한다.** 세상을 어떤 `(술어 인자...)`로 적을지. 9장 domain 첫머리의 "사실 이름" 주석처럼 목록을 적어 둔다.
+2. **operator를 쓴다.** 실제로 일어나는 가장 작은 동작마다 하나. precondition, 지울 사실, 더할 사실, 비용.
+3. **operator만 나열한 problem으로 먼저 돌려 본다.** 1장처럼 할 일을 operator로만 적어 계획이 나오는지 확인한다. 안 나오면 precondition이나 처음 state가 틀린 것이다.
+4. **method로 큰 일을 쪼갠다.** if/else로 고를 것은 한 method의 갈래로, 막히면 다른 걸 시도할 대안은 따로 정의한 method로.
+5. **반복은 재귀로, 공통 조건은 axiom으로** 묶는다.
+6. **problem을 쓴다.** 처음 state는 "적힌 것만 참"이다. 빠진 사실이 없는지 본다.
+7. **계획이 이상하면** 할 일을 작게 잘라(예: `(go-to r1 shelf-a)` 하나만) 어디서 막히는지 찾는다.
