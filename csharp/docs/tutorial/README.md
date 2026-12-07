@@ -36,7 +36,7 @@ dotnet test tests/Shop3.Tests --filter "FullyQualifiedName~Tutorial.Ch01" --logg
 | 장 | 주제 | 핵심 질문 | C# 코드 | Lisp 원본 (`../shop3/`) | 상태 |
 |---|---|---|---|---|---|
 | 1 | [SymExpr](01-symexpr.md) | domain 텍스트는 어떤 데이터가 되는가? | `src/Shop3/Syntax/` | Common Lisp 리더 자체, `unification/unify.lisp:83` `variablep`, `decls.lisp:224` `primitivep` | 작성 |
-| 2 | unification | `(at ?r ?x)`와 `(at r1 hall)`은 어떻게 맞춰지는가? | `src/Shop3/Unification/` | `unification/unify.lisp` | 예정 |
+| 2 | [unification](02-unification.md) | `(at ?r ?x)`와 `(at r1 hall)`은 어떻게 맞춰지는가? | `src/Shop3/Unification/` | `unification/unify.lisp` | 작성 |
 | 3 | state | atom은 어디에 저장되고, 되돌리기는 어떻게 하는가? | `src/Shop3/State/MixedState.cs` ([ADR-010](../adr/ADR-010-state-journal-backtracking.md)) | `common/state-decls.lisp`, `common/tagged-state.lisp` | 예정 |
 | 4 | theorem prover | precondition `(and (at ?r ?x) (not ...))`의 답은 어떻게 나오는가? | `src/Shop3/Proving/` | `theorem-prover/theorem-prover.lisp` | 예정 |
 | 5 | eval·call term 평가 | `(call + ?x 1)`, `(eval ...)`은 무엇을 계산하는가? | `src/Shop3/Evaluation/` | `theorem-prover/theorem-prover.lisp`(`call`, `eval`) | 예정 |

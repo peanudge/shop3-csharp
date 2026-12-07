@@ -53,6 +53,9 @@ SHOP3의 소스, 매뉴얼, 오류 메시지, Lisp 원본의 출력은 모두 SH
 | axiom | head atom이 언제 참인지 logical expression으로 정하는 규칙 | `(:- a [name1] E1 …)` | `AxiomDef` |
 | plan | ground operator instance의 head와 cost를 늘어놓은 것 | `((!move r1 hall office) 1.0 …)` | `Plan`, `PlanStep` |
 | unifier / unification | 두 식을 같게 만드는 변수 값 찾기 | `unify.lisp` | `Unifier`, `Bindings` |
+| binding | variable 하나와 그 값의 쌍 | `?r = r1` | `Bindings`의 한 칸, `BindingCell` |
+| binding list (substitution) | binding의 목록. 식에 대입(apply-substitution)한다 | `((?r . r1) (?x . hall))` | `Bindings`, `Substitution` |
+| standardize | unification 전에 정의의 variable 이름을 새것으로 바꾸기 | `?x` → `?x123` | `Unifier.Standardize` |
 | theorem prover | precondition을 state에서 증명 | `theorem-prover.lisp` | `TheoremProver` |
 | task reduction | task를 operator나 method로 처리 | `task-reductions.lisp` | `TaskReduction` |
 
