@@ -6,7 +6,58 @@
 dotnet test tests/Shop3.Tests --filter "FullyQualifiedName~Tutorial.Ch01" --logger "console;verbosity=detailed"
 ```
 
-> 용어: 이 튜토리얼은 SHOP3 매뉴얼의 용어를 그대로 쓴다([ADR-013](../adr/ADR-013-shop3-terminology.md), 용어표 포함). 이 개념 자체는 SymExpr라고 부른다([ADR-011](../adr/ADR-011-symexpr-term.md)). 코드 식별자(`SExprReader`, `SExprPrinter`)의 `SExpr`, 그리고 바깥 자료의 "S-expression"도 같은 것을 가리킨다.
+> 용어: 이 튜토리얼은 SHOP3 매뉴얼의 용어를 그대로 쓴다([ADR-013](../adr/ADR-013-shop3-terminology.md), 용어표 포함). 이 개념 자체는 SymExpr라고 부른다([ADR-011](../adr/ADR-011-symexpr-term.md)). 코드 식별자(`SExprReader`, `SExprPrinter`)의 `SExpr`, 그리고 바깥 자료의 "S-expression"도 같은 것을 가리킨다. 쉬운 설명을 먼저 하고 용어와 코드는 뒤에서 다룬다([ADR-014](../adr/ADR-014-explain-by-plain-question.md)).
+
+## 쉽게 말하면
+
+이 장은 다음 질문에 답한다.
+
+> **"planner가 읽고, 맞춰 보고, 고칠 수 있으려면 지식을 어떤 모양으로 적어 두어야 하나?"**
+
+답은 **괄호로 감싼 목록**이다. 이 모양을 SymExpr라고 부른다.
+
+```
+(at r1 hall)             "r1이 hall에 있다"
+(!move r1 hall office)   "r1을 hall에서 office로 옮겨라"
+```
+
+### 키 이름이 없는 JSON 배열과 같다
+
+SymExpr는 JSON 배열과 거의 같다. 쉼표와 따옴표가 없고, 대괄호 대신 소괄호를 쓸 뿐이다.
+
+| SymExpr | JSON으로 쓰면 |
+|---|---|
+| `(at r1 hall)` | `["at", "r1", "hall"]` |
+| `(on a (box b))` | `["on", "a", ["box", "b"]]` |
+| `(temp plate1 37)` | `["temp", "plate1", 37]` |
+
+재료는 넷뿐이다.
+
+| 재료 | 예 | JSON에 빗대면 |
+|---|---|---|
+| symbol (이름) | `at`, `r1`, `?robot`, `!move` | 문자열 |
+| 리스트 | `(at r1 hall)` | 배열 |
+| 수 | `37`, `1.5` | 숫자 |
+| 문자열 | `"letter"` | 문자열 |
+
+텍스트를 이 데이터로 바꾸는 것이 리더(`SExprReader`, `JSON.parse`에 해당)이고, 데이터를 다시 텍스트로 바꾸는 것이 프린터(`SExprPrinter`, `JSON.stringify`에 해당)다.
+
+### 모양만 있고 뜻은 없다
+
+`["at", "r1", "hall"]`이라는 JSON 배열은 그 자체로는 아무 뜻이 없다. 이 배열을 읽는 프로그램이 "첫 칸은 관계, 나머지는 대상"이라고 정해야 비로소 뜻이 생긴다. SymExpr도 같다.
+
+- `(at r1 hall)`이 "r1이 hall에 있다"는 **사실**인지, "r1이 hall에 있는가?"라는 **질문**인지는 SymExpr만 봐서는 알 수 없다. domain의 어느 칸(state인지 precondition인지)에 적혔는지가 정한다.
+- `?robot`이 "빈칸"(variable)이고 `!move`가 "실제 동작"(primitive task)이라는 것도 SymExpr의 규칙이 아니다. SHOP3가 정한 **이름 규칙**이다. C#에서 `IFoo`가 인터페이스이고 `_count`가 필드라는 것을 이름으로 알아보는 관례와 비슷하다. 다만 SHOP3는 이 규칙을 관례가 아니라 실제 동작에 쓴다.
+
+### 왜 굳이 이 모양인가
+
+모든 지식이 같은 모양이면, 프로그램 하나가 모든 지식을 다룰 수 있다.
+
+- **맞춰 보기:** 질문 `(at ?robot hall)`과 사실 `(at r1 hall)`을 칸마다 맞대어 `?robot = r1`을 알아낸다(2장 unification). `at`이 무슨 뜻인지 몰라도 된다.
+- **채워 넣기:** 알아낸 값을 `(!move ?robot ?from ?to)`에 채우면 그대로 plan의 한 걸음 `(!move r1 hall office)`가 된다.
+- **새 지식 더하기:** `(sealed plate1)` 같은 새 관계를 domain 파일에 쓰기만 하면 된다. C# 클래스를 새로 만들 필요가 없다.
+
+그래서 planner의 엔진은 로봇도 실험실 장비도 모르고, 오직 "괄호로 감싼 목록"만 다룬다. 이 장은 그 목록을 이루는 부품(symbol, 리스트, 수)과 읽기, 쓰기, 같음 비교를 다룬다.
 
 ## 왜 여기서 시작하나
 
@@ -433,4 +484,4 @@ SHOP3 해석: mal-formed operator (:OPERATOR (!MOVE ?R)) in process-operator
 
 ## 다음 장
 
-2장 **unification**: variable이 든 SymExpr `(at ?robot ?from)`과 atom `(at r1 hall)`을 맞춰 `?robot = R1, ?from = HALL`을 얻는 과정. theorem prover와 method 선택이 모두 이 연산 위에 서 있다.
+[2장 **unification**](02-unification.md): variable이 든 SymExpr `(at ?robot ?from)`과 atom `(at r1 hall)`을 맞춰 `?robot = R1, ?from = HALL`을 얻는 과정. theorem prover와 method 선택이 모두 이 연산 위에 서 있다.
