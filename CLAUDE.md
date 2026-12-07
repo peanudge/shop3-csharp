@@ -17,6 +17,16 @@ To check C# behavior against the Lisp original, write the domain + problem as a 
 
 Lives in `csharp/` (entry: `csharp/README.md`). Run `dotnet` commands and its scripts from `csharp/`. Paths in its code and docs are relative to `csharp/`; a `../` path points back to the repository (the Lisp tooling and upstream).
 
+When defining a domain or problem with the C# builder DSL (`Shop3.Building`), write each operator and method to read like documentation. Name every argument with its parameter label (`id:`, `head:`, `pre:`, `delete:`, `add:`, `cost:`, `precondition:`, `subtasks:`), and put each labeled argument on its own line:
+
+```csharp
+.Operator(
+    head: Task("!turn-on", light),
+    pre: Fact("off", light),
+    delete: [Fact("off", light)],
+    add: [Fact("on", light)])
+```
+
 ## Architecture decisions (ADR)
 
 Decisions live in `csharp/docs/adr/` as binding constraints.
