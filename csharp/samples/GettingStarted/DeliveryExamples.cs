@@ -11,7 +11,7 @@ public sealed record Package(string Name, string At, string Destination);
 /// The delivery domain and its problems, defined in C# with the builder.
 /// The same domain written as SHOP3 text is ../docs/getting-started/delivery.lisp; both give the same plans.
 /// </summary>
-public static class DeliveryDomain
+public static class DeliveryExamples
 {
     /// <summary>The domain: what the robot can do.</summary>
     public static Domain Build()
