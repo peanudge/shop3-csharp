@@ -333,13 +333,19 @@ Uniquify: (AT ?_N1 ?_N2) ~ (at r1 hall) → ?_N1=R1, ?_N2=HALL
 (AT ?R HALL) ~ (HOLDING R1 PKG)   → 실패
 답 2개: (AT R1 HALL) / (AT R3 HALL)
 MixedState.Candidates: (AT R3 HALL) (AT R2 OFFICE) (AT R1 HALL)
+실제 plan의 첫 답: (!PICK R1)
 ```
 
 "hall에 있는 로봇은 누구?"(쓰임 2번)에 답하려면 state의 사실을 하나씩 꺼내 unification을 해 본다. 성공한 것이 모두 답이다(`TheoremProver.DoConjunctFromAtoms`, `src/Shop3/Proving/TheoremProver.cs:429`, Lisp `do-conjunct-from-atoms` `theorem-prover.lisp:873`).
 
 **하나씩 시도하는 대상은 값이 아니라 사실**이라는 점을 눈여겨본다. unification 자체는 한 번 맞대면 끝나고, 사실을 하나씩 꺼내 오는 일은 theorem prover가 한다.
 
-마지막 줄은 실제 state가 후보를 내주는 순서다(`MixedState.Candidates`, `src/Shop3/State/MixedState.cs:154`). state는 predicate가 같은 사실만, **최근에 더한 것부터** 내준다. `(holding …)`은 처음부터 빠지고, `(at r2 office)`는 후보로 나왔다가 unification에서 걸러진다. 그래서 실제로는 `?R=R3`이 먼저 나온다. 어느 답을 먼저 쓰느냐가 처음 찾는 plan을 정하므로, 이 순서까지 Lisp 원본과 같아야 한다(3장, 4장).
+아래 두 줄은 실제 엔진에서 순서가 어떻게 정해지는지 보여 준다.
+
+- `MixedState.Candidates`: state는 predicate가 같은 사실만, **최근에 더한 것부터** 후보로 내준다(`src/Shop3/State/MixedState.cs:154`). `(holding …)`은 처음부터 빠지고, `(at r2 office)`는 후보로 나왔다가 unification에서 걸러진다.
+- `실제 plan의 첫 답`: 그런데 theorem prover는 답을 모을 때 **새 답을 앞에 붙인다**(`ShopUnion.Union(newAnswers, answers)`, `src/Shop3/Proving/ShopUnion.cs`, Lisp `shop-union`). 후보를 R3, R1 순서로 맞춰 보면 답 목록은 R1, R3 순서가 된다. 그래서 method의 precondition `(at ?r hall)`로 고른 로봇은 `R1`이다. Lisp 원본(`scripts/lisp/plan.sh`)으로 같은 domain을 돌려도 `(!PICK R1)`이 나온다.
+
+어느 답을 먼저 쓰느냐가 처음 찾는 plan을 정하므로, 이 순서까지 Lisp 원본과 같아야 한다. 순서가 정해지는 자세한 과정은 3장(state)과 4장(theorem prover)에서 본다.
 
 ## 바꿔 보기
 

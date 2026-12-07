@@ -212,5 +212,15 @@ public class Ch02_UnificationTests(ITestOutputHelper output)
         var real = new MixedState(state).Candidates(goal).Select(a => SExprPrinter.Prin1(a)).ToList();
         Assert.Equal(["(AT R3 HALL)", "(AT R2 OFFICE)", "(AT R1 HALL)"], real);
         output.WriteLine($"MixedState.Candidates: {string.Join(" ", real)}");
+
+        // 그런데 theorem prover는 새 답을 앞에 붙여 모으므로(shop-union), 실제로 먼저 쓰이는 답은 R1이다. Lisp 원본도 같다.
+        var lib = new Shop3Library();
+        lib.LoadText("""
+            (defdomain pick ((:operator (!pick ?r) () () ()) (:method (go) ((at ?r hall)) ((!pick ?r)))))
+            (defproblem p pick ((at r1 hall) (at r2 office) (at r3 hall)) ((go)))
+            """);
+        var first = SExprPrinter.Prin1(lib.FindPlans("p").Plans[0].Steps[0].Action);
+        Assert.Equal("(!PICK R1)", first);
+        output.WriteLine($"실제 plan의 첫 답: {first}");
     }
 }
