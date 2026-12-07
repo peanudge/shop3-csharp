@@ -1,6 +1,6 @@
 # ADR-012: 엔진은 domain 지식을 SymExpr로 다루고, C# 타입은 바깥 층에만 둔다 — APPROVED
 
-- 날짜: 2026-12-06 (2026-12-07: 검토한 대안과 판단 1·2 보강)
+- 날짜: 2026-12-06 (2026-12-07: 검토한 대안과 판단 1·2·3 보강)
 
 ## Context
 
@@ -46,7 +46,19 @@ logical expression의 종류를 가르는 곳도 클래스가 아니라 **첫 sy
 - **tail은 실행 중에 만들어질 수 있다.** Lisp 원본의 `process-method`는 tail을 `(quote …)`, backquote, `(simple-backquote …)` 중 하나로 감싸 두고(`shop3/io/input.lisp:405`–`:413`), method를 적용할 때 binding을 대입한 **뒤에** 평가한다. backquote나 `call`이 든 tail은 이 평가에서 비로소 task list가 정해진다(`shop3/decls.lisp:207` `quotify`). 원본의 주석도 이유를 그렇게 적는다: "you can write code to *call a function* at task expansion time to generate (part of) the task network on the fly"(`input.lisp:396`). C#도 같다: `TaskNet.EvaluationKind`가 감싼 종류를 가르고(`src/Shop3/Parsing/TaskNet.cs:41`), `TaskReduction.EvaluateTaskNet`이 실행 중에 평가한다(`src/Shop3/Planning/TaskReduction.cs:357`, `:378`). 파싱 시점에는 그 task list가 아직 없으므로 파서가 `TaskList` 타입으로 미리 바꿔 둘 수 없다. 타입 모델을 쓰려면 실행 중에도 SymExpr를 타입으로 바꾸는 두 번째 변환 경로가 필요하다.
 - **term은 닫힌 타입이 아니다.** SHOP3의 term에는 list term(임의의 리스트), eval term, call term(Lisp 식)이 들어가고(`shop3/docs/shop3-manual.texinfo:1147`), variable에는 리스트도 묶인다. 타입 모델을 만들어도 맨 아래에는 "아무 SymExpr나 담는 칸"이 남는다. 그 칸 안에서는 타입이 주는 이점이 없다.
 
-이 두 판단 때문에, 타입 모델을 만들면 SymExpr 위의 연산을 없애지 못한 채 변환 경로와 클래스 계층만 하나 더 생긴다. 대신 층을 나눈다. 겉은 .NET에서 쓰기 편하게, 속은 Lisp 원본과 똑같이 둔다.
+### 검토한 대안: 겉의 결과만 테스트로 맞추고 안은 객체지향으로 새로 설계하기
+
+겉의 동작을 Lisp 원본과 비교하는 테스트로 검증하고, 엔진 안은 C# 방식으로 자유롭게 설계하자는 대안도 검토했다(2026-12-07). 일반적으로는 좋은 원칙이지만 이 저장소에서는 택하지 않았다.
+
+**판단 3. 이 저장소의 목표는 Lisp SHOP3의 포팅이다.** 사용자가 "Lisp로 만들어진 SHOP3를 포팅하는 것이 목표이니 그대로 유지한다"고 결정했다. 근거는 다음과 같다.
+
+- **겉의 결과가 안의 순서에 묶여 있다.** 결과는 "처음 찾은 plan"이고, 그것은 state에서 atom을 꺼내는 순서(나중에 들어간 predicate가 먼저, 같은 predicate 안에서는 최근 atom이 먼저: `src/Shop3/State/MixedState.cs:8`, `:195`)와 바인딩 셀 공유, 중첩 cut 같은 내부 동작(ADR-006)에 따라 달라진다. 안을 새로 설계해도 이것들을 그대로 재현해야 하므로 설계의 자유가 작다.
+- **테스트는 표본이다.** Lisp 원본과 비교하는 fixture(`tests/fixtures`) 밖의 domain에서 결과가 갈리면, 구조가 같을 때는 Lisp 함수와 C# 메서드를 하나씩 대조해 원인을 찾을 수 있다. 설계가 다르면 그 대조가 불가능하다.
+- **planning 구조는 이미 C# 클래스다.** `Planner`, `PlanTree`, `MixedState`, `ProtectionList`, `TheoremProver`, `Evaluator`, `Substitution`/`BindingCell`이 클래스로 되어 있다. SymExpr로 남긴 것은 domain 지식의 표현(atom, precondition, task)뿐이다.
+
+목표가 "Lisp 원본과 같은 plan"에서 "올바른 plan"(VAL 검증기로 검사)으로 바뀌면 이 판단을 다시 한다. 그때는 ADR-001과 이 ADR을 함께 대체하는 새 ADR을 쓴다.
+
+판단 1과 2 때문에, 타입 모델을 만들면 SymExpr 위의 연산을 없애지 못한 채 변환 경로와 클래스 계층만 하나 더 생긴다. 대신 층을 나눈다. 겉은 .NET에서 쓰기 편하게, 속은 Lisp 원본과 똑같이 둔다.
 
 | 층 | 형식 | 이유 |
 |---|---|---|
