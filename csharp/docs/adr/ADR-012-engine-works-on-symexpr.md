@@ -70,7 +70,7 @@ logical expression의 종류를 가르는 곳도 클래스가 아니라 **첫 sy
 | 안 | 내용 | 다시 검토할 조건 |
 |---|---|---|
 | ① 파서 검사 보강 | term 수, 정의되지 않은 predicate 같은 모양 오류를 `DomainParser`에서 검사한다 | 잘못된 domain이 "plan 없음"으로만 드러나는 일이 문제가 될 때 |
-| ② `object` 대신 전용 타입 | 예: `readonly struct SymExpr`로 감싸 Lisp 데이터만 들어가게 한다. 연산은 그대로 패턴 매칭이다 | 엔진 코드에서 아무 C# 객체가 섞이는 실수가 실제로 생길 때 |
+| ② `object` 대신 전용 타입 | 예: `readonly struct SymExpr`로 감싸 Lisp 데이터만 들어가게 한다. 연산은 그대로 패턴 매칭이다 | 엔진 코드에서 아무 C# 객체가 섞이는 실수가 실제로 생길 때. 2026-12-07 검토 결과와 다시 검토할 조건은 ADR-015 |
 | ③ precondition만 타입 트리로 컴파일 | 파서가 precondition을 `LogicalExpr` 트리로 바꾸고 theorem prover가 실행한다 | theorem prover의 성능이 병목으로 측정될 때. 판단 1의 symbol 규칙 재현이 전제다 |
 
 ## Constraint

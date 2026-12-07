@@ -49,3 +49,4 @@
 | [ADR-012](ADR-012-engine-works-on-symexpr.md) | 엔진은 domain 지식을 SymExpr로 다루고, C# 타입은 바깥 층에만 둔다 | APPROVED |
 | [ADR-013](ADR-013-shop3-terminology.md) | 문서의 용어는 SHOP3 원본의 용어를 그대로 쓴다 | APPROVED |
 | [ADR-014](ADR-014-explain-by-plain-question.md) | 문서는 개념을 이름만 대지 않고, 그 개념이 묻는 질문으로 풀어서 설명한다 | APPROVED |
+| [ADR-015](ADR-015-symexpr-stays-object.md) | SymExpr 값은 `object`로 담는다 (C# 15 union·클래스 계층을 쓰지 않는다) | APPROVED |
