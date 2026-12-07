@@ -26,8 +26,9 @@
               ((at ?b ?room) (hand-empty ?r)))
 
    ;; (:method 머리  갈래이름 precondition subtask들  갈래이름 precondition subtask들 ...)
-   ;; 갈래는 위에서부터 시도한다. precondition이 처음 맞는 갈래를 쓰고,
-   ;; 그 길이 나중에 막히면 되돌아와 다음 갈래를 시도한다.
+   ;; 갈래는 if / else if처럼 동작한다: 위에서부터 precondition을 보고, 처음 맞는 갈래 하나만 쓴다.
+   ;; 그 갈래로 쪼갠 길이 나중에 막혀도 다음 갈래로 돌아가지 않는다.
+   ;; (돌아가서 다른 선택지를 시도하게 하려면 :method를 따로 정의한다 — 7장)
    (:method (go-to ?r ?to)
             already-there                       ; 이미 거기 있으면 할 일 없음
             ((at ?r ?to))

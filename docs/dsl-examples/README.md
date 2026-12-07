@@ -23,6 +23,16 @@ scripts/lisp/plan.sh docs/dsl-examples/01-operators.lisp
 | 4 | [04-recursion.lisp](04-recursion.lisp) | 개수를 모르는 일을 '다 될 때까지' 반복하려면? | `plan.sh` |
 | 5 | [05-axioms.lisp](05-axioms.lisp) | state에 적지 않은 사실을 규칙으로 끌어내려면? | `plan.sh` |
 | 6 | [06-ordering.lisp](06-ordering.lisp) | 할 일들의 순서를 정하지 않으면? 끼어들어야 하는 일은? | `plan.sh`, 세 problem 모두는 `run.sh 06-ordering.lisp 06-ordering.run.lisp` |
+| 7 | [07-costs.lisp](07-costs.lisp) | 계획마다 값이 다르면? 가장 싼 계획을 찾으려면? | `plan.sh`, 모든·최적 계획은 `run.sh 07-costs.lisp 07-costs.run.lisp` |
+| 8 | [08-numbers.lisp](08-numbers.lisp) | 배터리처럼 줄어드는 값은? '모두 ~한가'는 어떻게 묻나? | `plan.sh` |
+
+## 꼭 알아 둘 것: 갈래와 method는 다르게 되감긴다
+
+- 한 `:method` 안의 **갈래**는 if / else if다. precondition이 처음 맞는 갈래 하나만 쓰고, 그 길이 막혀도 다음 갈래로 돌아가지 않는다(3장).
+- **따로 정의한 `:method`**들은 대안이다. 위에서부터 시도하고, 막히면 되돌아와 다음 것을 시도한다(7장).
+- precondition의 변수가 여러 값으로 묶일 수 있으면, 그 값들도 되감기 때 차례로 시도된다.
+
+7장의 `go-to`를 갈래 셋인 method 하나로 쓰면 `:which :all`이 계획 하나만 돌려준다. method 셋으로 나누면 둘을 돌려준다.
 
 ## 출력 읽는 법
 
