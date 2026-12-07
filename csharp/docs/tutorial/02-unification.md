@@ -68,6 +68,29 @@ if (atom is ("at", var robot, "hall"))   // robot = "r1"
 (at r1     ?room)     →  ?robot = r1,  ?room = hall
 ```
 
+### 제네릭 타입 추론과 같은 원리다
+
+C# 컴파일러가 제네릭 메서드의 타입 인자를 알아내는 일도 unification과 거의 같다.
+
+```csharp
+T Max<T>(T a, T b)
+
+Max(3, 5)       // T ~ int, T ~ int     → 같게 만들 수 있다. T = int
+Max(3, "a")     // T ~ int, T ~ string  → 같은 T에 다른 값 → 실패 (컴파일 오류 CS0411)
+```
+
+| 타입 추론 | unification |
+|---|---|
+| 타입 매개변수 `T` | 빈칸(variable) `?x` |
+| 선언 `Max<T>(T a, T b)`와 호출 `Max(3, 5)`를 맞댄다 | operator head `(!move ?r ?from ?to)`와 task `(!move r1 hall office)`를 맞댄다 |
+| `T = int` | `?r = r1` |
+| 두 `T`가 같은 타입이어야 한다 | 같은 이름의 빈칸에는 같은 값이 들어간다 |
+| 결과: "이 호출이 맞나?" + "`T`는 무엇인가?" | 결과: "이 정의를 써도 되나?" + "빈칸에는 무엇이 들어가나?" |
+
+마지막 줄이 unification의 쓰임새를 요약한다. 컴파일러가 타입 추론 한 번으로 **호출이 맞는지 판단하면서 동시에 `T`를 알아내듯**, planner는 unification 한 번으로 **"이 operator나 method를, 이 대상으로 써도 되나?"를 판단하면서 동시에 그 대상이 무엇인지** 알아낸다.
+
+차이도 하나 있다. C#은 암시적 변환을 허용하므로 `Max(3, 5L)`은 `int`를 `long`으로 바꿔 `T = long`으로 성공한다. unification은 변환하지 않는다. 값을 `EQUAL`로만 비교하므로 `37`과 `37.0`은 맞지 않는다(2.5). F#이나 Haskell의 타입 추론(Hindley–Milner)은 변환이 없어서 unification을 그대로 쓴다.
+
 ### 같은 이름의 빈칸에는 같은 값이 들어간다
 
 ```
@@ -333,7 +356,7 @@ MixedState.Candidates: (AT R3 HALL) (AT R2 OFFICE) (AT R1 HALL)
 - unification은 **"두 식을 같게 만들 수 있나? 있다면 빈칸에 무엇이 들어가야 하나?"** 에 답한다. 방정식처럼 값을 넣어 보지 않고, 같아야 한다는 조건에서 값을 알아낸다.
 - 칸마다 하는 일은 넷이다: 같으면 통과, 빈칸이면 맞은편 값으로 정함, 리스트면 안으로, 정해진 값끼리 다르면 실패. 양쪽 모두 빈칸을 가질 수 있다.
 - 같은 이름의 빈칸에는 같은 값이 들어간다. 그래서 한 번 정한 값이 precondition, delete list, add list, plan step에 똑같이 퍼진다.
-- planner는 이 규칙으로 task의 인자를 받고(함수 호출처럼), state에 던진 질문의 답을 받는다.
+- planner는 이 규칙으로 task의 인자를 받고(함수 호출처럼), state에 던진 질문의 답을 받는다. C#의 제네릭 타입 추론처럼 "써도 되나?"의 판단과 "무엇으로?"의 답을 한 번에 얻는다.
 - 알아낸 값을 식에 채우는 일은 unification이 아니라 substitution이다.
 - 엔진은 이름만 같은 빈칸이 섞이지 않게 standardize를 하고, `?_`는 파서가 미리 서로 다른 빈칸으로 바꿔 둔다.
 - 값은 `EQUAL`로 비교한다. `37`과 `37.0`은 다른 값이다.
