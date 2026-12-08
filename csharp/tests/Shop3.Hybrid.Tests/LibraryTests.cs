@@ -74,4 +74,15 @@ public class LibraryTests
         Assert.Equal(20, o.MaxStepsPerGoal);
         Assert.Null(o.Operators);
     }
+
+    [Fact] public void Enabled_MaxStepsPerGoalBelowOne_Throws()
+    {
+        var lib = GoalLibrary();
+        var hybrid = new HybridShop3Library(lib);
+        var problem = lib.GetProblem("p");
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            hybrid.FindPlans(problem, hybrid: new HybridOptions { Enabled = true, MaxStepsPerGoal = 0 }));
+        // Disabled: the option is not used, so it is not checked.
+        Assert.Single(hybrid.FindPlans(problem, hybrid: new HybridOptions { MaxStepsPerGoal = 0 }).Plans);
+    }
 }

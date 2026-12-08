@@ -1,6 +1,6 @@
+using Shop3.Hybrid.Goals;
 using Shop3.Model;
 using Shop3.Planning;
-using Shop3.Syntax;
 
 namespace Shop3.Hybrid;
 
@@ -21,16 +21,14 @@ public sealed class HybridShop3Library(Shop3Library library)
         if (hybrid is not { Enabled: true })
             return Library.FindPlans(problem, options, cancellationToken);
 
+        if (hybrid.MaxStepsPerGoal < 1)
+            throw new ArgumentOutOfRangeException(nameof(hybrid), hybrid.MaxStepsPerGoal, "HybridOptions.MaxStepsPerGoal must be at least 1.");
+        // The domain Shop3Library.FindPlans plans in: options.Domain, else the problem's, else the last defined.
+        var domain = options?.Domain is { } domainName ? Library.GetDomain(domainName)
+            : problem.DomainName.Length > 0 ? Library.GetDomain(problem.DomainName)
+            : Library.LastDomain ?? throw new InvalidOperationException("Domain not supplied and problem does not specify domain.");
         // One reducer per call (ADR-007).
-        var planOptions = (options ?? new PlanOptions()) with { TaskReducer = new PlaceholderReducer() };
+        var planOptions = (options ?? new PlanOptions()) with { TaskReducer = new GoalTaskReducer(hybrid, domain) };
         return Library.FindPlans(problem, planOptions, cancellationToken);
-    }
-
-    /// <summary>Claims nothing; replaced by the goal reducer.</summary>
-    sealed class PlaceholderReducer : ITaskReducer
-    {
-        public bool Claims(Symbol taskName) => false;
-
-        public IEnumerable<TaskReductionCandidate> Reduce(TaskReductionContext context) => [];
     }
 }

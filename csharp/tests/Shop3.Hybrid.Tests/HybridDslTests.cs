@@ -37,4 +37,7 @@ public class HybridDslTests
         Assert.NotNull(domain);
         Assert.NotNull(problem);
     }
+
+    [Fact] public void Goal_NullThrows() =>
+        Assert.Throws<ArgumentNullException>(() => Goal(default)); // Cond is a struct: default holds no condition
 }

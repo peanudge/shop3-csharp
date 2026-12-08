@@ -7,5 +7,9 @@ namespace Shop3.Hybrid.Building;
 public static class HybridDsl
 {
     /// <summary>The goal task <c>(:goal g)</c>; the whole condition <paramref name="goal"/> is one unit, <c>and</c> is never split.</summary>
-    public static TaskExpr Goal(Cond goal) => new(Lisp.List(Symbol.Keyword("GOAL"), goal.Sexpr));
+    public static TaskExpr Goal(Cond goal)
+    {
+        ArgumentNullException.ThrowIfNull(goal.Sexpr, nameof(goal));
+        return new(Lisp.List(Symbol.Keyword("GOAL"), goal.Sexpr));
+    }
 }
