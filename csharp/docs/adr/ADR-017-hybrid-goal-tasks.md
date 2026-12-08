@@ -24,13 +24,13 @@ Shop3는 Lisp SHOP3처럼 task를 두 종류로 다룬다. primitive task("이 �
   - 코어에서 바뀐 것은 확장 지점과, 빌더가 파서처럼 키워드 이름의 method head를 받게 한 것(`DomainBuilder.AddMethod`)뿐이다. 후자는 builder/parser parity이며 `:goal`을 특별히 다루지 않는다. 코어를 더 고쳐야 하면 새 ADR을 쓴다.
 - goal task는 APL 5장 TOHTN의 정의를 따른다. 설계 문서의 규칙 1~5(이미 참이면 끝, 정제 뒤 목표를 다시 건다, goal method 다음 action, 적용 가능한 action 전부가 후보, `and`를 나누지 않음)는 이 ADR의 결정이다. 책 본문과 다르면 새 ADR로 책을 따르도록 고친다.
 - `and` 목표를 자동으로 나누지 않는다. 대신 사용자가 goal task를 나눠 쓰거나 `and` 전체를 head로 하는 goal method를 쓴다. goal method의 head, action 후보, 휴리스틱은 `g` 전체를 기준으로 판단한다.
-- goal task 표기는 `(:goal g)`다. task 이름은 키워드 `:GOAL`이다. `achieve` 같은 다른 이름이나 이름을 바꾸는 옵션을 만들지 않는다. C# 빌더에서는 `HybridDsl.Goal(cond)`로 만든다.
+- goal task 표기는 `(:goal g)`다. task 이름은 키워드 `:GOAL`이다. `achieve` 같은 다른 이름이나 이름을 바꾸는 옵션을 만들지 않는다. 대신 goal task는 항상 `(:goal g)`로 쓴다. C# 빌더에서는 `HybridDsl.Goal(cond)`로 만든다.
 - hybrid는 기본으로 꺼 둔다(`HybridOptions.Enabled = false`). 꺼져 있으면 `Shop3Library.FindPlans`와 같은 결과를 낸다. 켜는 것은 `HybridShop3Library.FindPlans`의 `HybridOptions`로만 한다.
 - hybrid 기능의 결과는 Lisp 원본 비교(ADR-001)의 대상으로 삼지 않는다.
   - 대신 기대값은 손으로 따진 값과 "계획을 적용한 마지막 state가 목표를 만족하는가" 검사로 정한다. hybrid가 꺼진 경로는 계속 ADR-001을 따른다.
 - state는 ADR-010대로 trail로만 되돌린다. reducer는 state를 복사하거나 보관하지 않는다.
   - 대신 action을 시험 적용할 때는 그 자리에서 `Tag()`를 받고, 후보를 내기 **전에** `RetractTo`로 되돌린다. 실제 적용은 Planner의 기존 primitive 경로가 한다.
-- reducer는 `FindPlans` 호출마다 새로 만든다. 정적 가변 상태를 두지 않는다(ADR-007).
+- reducer는 `FindPlans` 호출마다 새로 만든다. 정적 가변 상태를 두지 않는다(ADR-007). 대신 reducer와 pursuit 상태는 `FindPlans` 호출마다 새로 만든다.
 
 ## Code references
 
@@ -53,6 +53,7 @@ Shop3는 Lisp SHOP3처럼 task를 두 종류로 다룬다. primitive task("이 �
 
 - method가 모르는 상황(고장 난 전등)에서도 action을 직접 골라 계획을 찾는다. goal method가 목표를 일부만 이뤄도 action이 나머지를 채운다.
 - 코어 변경이 작고, hybrid를 끈 실행은 기존 테스트(Lisp 원본 비교 포함)가 그대로 지킨다.
+- 탐색은 반드시 끝나지만(고리 검사와 `MaxStepsPerGoal`), 도달할 수 없는 목표는 오래 걸릴 수 있다. 고리 검사가 지금 경로의 state만 기억하므로 최악의 경우 (적용 가능한 action 수)^`MaxStepsPerGoal`만큼 늘어난다. 측정 예: 전등 domain의 없는 전등 목표는 전등 3개에서 223번 확장(3 ms), 5개에서는 `TimeLimit` 10초에도 끝나지 않았다(64만 번 넘게 확장). 서비스에서는 `PlanOptions.TimeLimit`을 항상 정하고, action이 많은 domain에서는 `MaxStepsPerGoal`을 낮춘다.
 - 탐색은 깊이 우선이라 최단 계획을 보장하지 않는다. h_FF 같은 휴리스틱은 없고, `ActionOrdering`으로 갈아 끼울 자리만 있다.
 - `and` 목표의 간섭은 사용자가 goal task 설계로 다뤄야 한다. 나눠 쓴 goal task는 이미 이룬 목표를 지켜 주지 않는다.
 - hybrid 결과에는 Lisp 원본이라는 정답이 없다. 기대값을 손으로 따져야 한다.

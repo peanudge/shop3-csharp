@@ -8,7 +8,7 @@ using static Shop3.Hybrid.Building.HybridDsl;
 namespace Shop3.Hybrid.Tests;
 
 /// <summary>
-/// Every code snippet of <c>docs/hybrid.md</c>, run, with the plan the guide shows. The C# snippets are pasted here;
+/// Every code snippet of <c>docs/hybrid.md</c>, run, with the plan the guide shows. The C# snippets are copied here by hand (not checked verbatim);
 /// the <c>.lisp</c> texts and the shown outputs are constants that must also appear verbatim in the guide
 /// (<see cref="Guide_ContainsSnippetsAndOutputs"/>). Change a snippet in the guide and here together.
 /// </summary>

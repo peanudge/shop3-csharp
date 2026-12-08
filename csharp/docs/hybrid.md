@@ -4,7 +4,7 @@
 
 hybrid는 **기본으로 꺼져 있다.** 켜지 않으면 결과가 `Shop3Library.FindPlans`와 완전히 같다.
 
-여기 나오는 코드와 출력은 모두 `tests/Shop3.Hybrid.Tests/DocsExamplesTests.cs`가 실행해서 확인한다. 이 문서의 코드를 고치면 그 테스트도 함께 고친다.
+여기 나오는 `.lisp` 텍스트와 출력은 `tests/Shop3.Hybrid.Tests/DocsExamplesTests.cs`가 문서와 글자 그대로 같은지 확인하고 실행한다. C# 코드 조각은 그 테스트에 손으로 옮겨 적어 실행하므로, 문서의 C# 코드를 고치면 그 테스트도 함께 고쳐야 한다.
 
 ## 1. 쉽게 말하면
 
@@ -129,6 +129,7 @@ var result = hybrid.FindPlans(
 4. **action 후보 — "지금 할 수 있는 것 중 무엇이 쓸모 있나?"** 허용된 operator의 적용 가능한 ground instance 전부다. 목표의 atom을 직접 더하는 action으로 좁히지 않는다. 좁히면 `!repair`처럼 간접으로만 기여하는 action을 놓친다. 대신 다음 두 장치가 탐색을 끝낸다.
    - **고리 검사:** 이 goal task를 쫓는 동안 이미 지난 state로 돌아가는 action은 후보에서 뺀다. 다시 건 goal task에 들어올 때의 state가 이미 지난 state면 후보가 없다(실패). 켰다 껐다를 반복하는 계획은 나오지 않는다.
    - **단계 상한:** goal task 하나를 위해 한 정제(goal method 적용과 action 적용)가 `MaxStepsPerGoal`개가 되면 더 이상 후보를 내지 않는다.
+   - 이 두 장치 덕분에 탐색은 **반드시 끝난다.** 다만 오래 걸릴 수 있다. 도달할 수 없는 목표("계획 없음")를 증명하려면 `MaxStepsPerGoal` 단계 안의 모든 경로를 살펴야 하고, 고리 검사는 지금 경로의 state만 기억하므로 최악의 경우 (적용 가능한 action 수)^`MaxStepsPerGoal`만큼 늘어난다. [8장](#8-한계와-주의)을 본다.
 5. **`and` 목표는 나누지 않는다 — "여러 조건을 한꺼번에 원하면?"** `(:goal (and a b))`는 `and` 전체가 한 단위다. goal method는 head가 `g` 전체와 unify될 때만 쓰이고, action 순서도 `g` 전체를 기준으로 정한다. 이유와 설계 방법은 [6장](#6-목표-간섭과-goal-task-설계)에 있다.
 
 goal method는 head가 `(:goal <패턴>)`인 보통 SHOP3 method다. precondition, 여러 branch, `:ordered`/`:unordered` subtasks, subtasks 안의 다른 goal task를 모두 쓸 수 있다. goal task도 problem뿐 아니라 method의 subtasks에 쓸 수 있다.
@@ -283,8 +284,9 @@ both:         (!PAINT-WALL) (!LAY-CARPET)
 
 ## 8. 한계와 주의
 
+- **도달할 수 없는 목표는 끝나기까지 오래 걸릴 수 있다.** 종료는 보장되지만(고리 검사와 `MaxStepsPerGoal`), 계획이 없음을 증명하려면 `MaxStepsPerGoal` 단계 안의 모든 경로를 살펴야 한다. 고리 검사는 지금 경로의 state만 기억하므로 최악의 경우 (적용 가능한 action 수)^`MaxStepsPerGoal`만큼 늘어난다. 측정 예: `!turn-on`/`!turn-off`만 있는 전등 domain에서 없는 전등의 `(:goal (on l99))`는 전등 3개에서 223번 확장, 3 ms였지만, 5개에서는 `TimeLimit` 10초에도 끝나지 않았다(64만 번 넘게 확장). 8개도 같았다(82만 번). 그래서 서비스에서는 항상 `PlanOptions.TimeLimit`을 정하고, action이 많은 domain에서는 `MaxStepsPerGoal`을 필요한 만큼만(기본 20보다 작게) 낮춘다.
 - **최단 계획을 보장하지 않는다.** 탐색은 깊이 우선이다. 처음 찾은 계획에 불필요한 단계가 있을 수 있다(6장의 `both`). 최단 계획이 필요한 곳은 goal method로 방법을 정해 준다. 책 5장의 h_add, h_FF 같은 휴리스틱과 landmark는 없다. `GoalCount`와 정의 순서만 있다.
-- **Lisp 원본과 비교하지 않는다.** goal task는 Lisp 원본에 없는 기능이다. hybrid 결과의 기대값은 손으로 따진 값과 목표 만족 검사로 정한다([ADR-001](adr/ADR-001-lisp-shop3-as-oracle.md)의 예외, ADR-017). hybrid를 끈 경로는 계속 Lisp 원본과 같다.
+- **Lisp 원본과 비교하지 않는다.** goal task는 Lisp 원본에 없는 기능이다. hybrid 결과의 기대값은 손으로 따진 값과 목표 만족 검사로 정한다(ADR-001의 비교 대상이 아니다. ADR-001이 요구하는 대로 이 차이는 [ADR-017](adr/ADR-017-hybrid-goal-tasks.md)에 기록했다). hybrid를 끈 경로는 계속 Lisp 원본과 같다.
 - **`Which.Random`에서도 goal task의 후보는 섞지 않는다.** 보통 method와 그 precondition의 binding은 Lisp 원본처럼 섞지만, goal task의 후보(`GOAL-HOLDS` binding, goal method, action)는 항상 위 규칙의 순서대로 시도한다.
 - **`Operators` 이름은 goal task를 처음 계획할 때 검사한다.** 도메인에 없는 operator 이름이나 `!!`로 시작하는 이름이 있으면 `FindPlans`가 `ArgumentException`(매개변수 이름 `"hybrid"`)을 던진다. problem이 goal task에 닿지 않으면 검사하지 않으므로 예외도 없다.
 - **"정의 순서"는 operator를 소스(`.lisp` 텍스트나 빌더 호출)에 적은 순서다.**
@@ -293,7 +295,7 @@ both:         (!PAINT-WALL) (!LAY-CARPET)
   - goal method의 subtasks가 같은 `g`의 goal task로 재귀하면 그 task도 새 pursuit다. 그래서 이런 재귀는 보통 SHOP3 method의 재귀처럼 `DepthCutoff`나 `TimeLimit`으로만 막힌다.
 - **`:unordered` 안에서 pursuit가 바뀌어 붙을 수 있다.** pursuit는 다시 건 goal task 객체를 참조로 알아본다. `:unordered` task list 안에 다시 건 goal task와 같은 모양의 새 goal task가 나란히 있으면, 플래너가 둘 중 어느 것을 먼저 꺼내느냐에 따라 pursuit가 다른 쪽에 이어질 수 있다. 계획이 목표를 만족한다는 점은 같고, 고리 검사와 상한이 어느 task에 적용되는지만 달라진다.
 - **JSON 입력과 CLI는 goal task를 지원하지 않는다.** C# 빌더와 `.lisp` 텍스트로 쓴다.
-- **hybrid를 끄면 `(:goal …)`은 보통 compound task다.** goal method만 보통 method로 쓰이고, 맞는 method가 없으면 기존처럼 `No method definition` 예외가 난다. Lisp 원본도 같은 파일을 이렇게 처리한다.
+- **hybrid를 끄면 `(:goal …)`은 보통 compound task다.** 도메인에 `:GOAL` method가 하나도 없을 때만 기존처럼 `No method definition` 예외가 난다. goal method가 있는데 맞는 것이 없으면 예외 없이 그냥 계획이 없다(2장의 `lamp2` 예). Lisp 원본도 같은 파일을 이렇게 처리한다.
 
 ## 관련 문서
 
