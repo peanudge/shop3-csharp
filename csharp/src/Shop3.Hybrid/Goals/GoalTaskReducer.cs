@@ -88,7 +88,7 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
             }
 
             // Rules 3–4: every applicable action, in the ordering's order, skipping those that return to a passed state.
-            var actions = ActionCandidates.Enumerate(context.Prover, context.Domain, context.State, allowed, ordering, goal)
+            var actions = ActionCandidates.Enumerate(context.Prover, context.Domain, context.State, allowed, ordering, goal, context.CheckLimits)
                 .Where(a => !pursuit.HasVisited(a.NextStateKey))
                 .OrderBy(a => a.Score).ThenBy(a => a.Order)
                 .ToList();
@@ -128,7 +128,7 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
 
     /// <summary>
     /// Resolves <see cref="HybridOptions.Operators"/> against the planner's domain on the first goal task.
-    /// Throws <see cref="ArgumentException"/> for a name the domain has no operator for.
+    /// Throws <see cref="ArgumentException"/> for a name the domain has no operator for, or one starting with <c>!!</c>.
     /// </summary>
     void ResolveOperators(TaskReductionContext context)
     {
@@ -138,11 +138,16 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
             var set = new HashSet<Symbol>();
             foreach (var name in names)
             {
+                // The message and parameter name address the caller of HybridShop3Library.FindPlans.
+                if (name.StartsWith("!!", StringComparison.Ordinal))
+                    throw new ArgumentException(
+                        $"HybridOptions.Operators names {name}: internal operators (names starting with !!) are never actions.",
+                        "hybrid");
                 var symbol = Symbol.Intern(name.ToUpperInvariant());
                 if (!context.Domain.Operators.ContainsKey(symbol))
                     throw new ArgumentException(
                         $"HybridOptions.Operators names {name}, but domain {context.Domain.Name} has no such operator.",
-                        nameof(options));
+                        "hybrid");
                 set.Add(symbol);
             }
             allowed = set;

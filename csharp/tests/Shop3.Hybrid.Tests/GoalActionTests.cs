@@ -154,6 +154,37 @@ public class GoalActionTests
               ((:goal (on lamp1))))
             """, hybrid: On with { Operators = ["!turn-on", "!nope"] }));
         Assert.Contains("!nope", e.Message);
+        Assert.Equal("hybrid", e.ParamName);
+    }
+
+    [Fact] public void OperatorsOption_InternalName_Throws()
+    {
+        // Operators whose names start with !! are never action candidates; naming one is an error, not a no-op.
+        var e = Assert.Throws<ArgumentException>(() => Run("""
+            (defdomain light
+              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
+               (:operator (!!mark ?l) () () ((marked ?l)))))
+            (defproblem p light
+              ((off lamp1))
+              ((:goal (on lamp1))))
+            """, hybrid: On with { Operators = ["!turn-on", "!!mark"] }));
+        Assert.Contains("!!mark", e.Message);
+        Assert.Equal("hybrid", e.ParamName);
+    }
+
+    [Fact] public void SameActionFromSeveralSatisfiers_OneCandidate()
+    {
+        // ?t is in the precondition only: both tools satisfy it, giving (!use lamp1) twice. It is one candidate, so
+        // searching every plan finds it once.
+        var r = Run("""
+            (defdomain light
+              ((:operator (!use ?l) ((tool ?t) (off ?l)) ((off ?l)) ((on ?l)))))
+            (defproblem p light
+              ((tool t1) (tool t2) (off lamp1))
+              ((:goal (on lamp1))))
+            """, new PlanOptions { Which = Which.All });
+        Assert.Single(r.Plans);
+        Assert.Equal(["(!USE LAMP1)"], Steps(r));
     }
 
     [Fact] public void UnboundHeadVariable_Skipped()
@@ -170,20 +201,24 @@ public class GoalActionTests
         Assert.Equal(["(!TURN-ON LAMP1)"], Steps(r));
     }
 
-    [Fact] public void TrialApplyFails_Skipped()
+    [Theory]
+    [InlineData("((door-open) (:protection (door-open)))", "(!FLIP-SWITCH)")]
+    [InlineData("((door-open))", "(!CLOSE-AND-LIGHT)")]
+    public void TrialApplyFails_Skipped(string propOpenAdds, string lightAction)
     {
-        // (door-open) is protected. The trial application uses no protections, so !close-and-light is a candidate,
-        // but the planner's application violates the protection and fails; the next action is used instead.
-        var r = Run("""
+        // !close-and-light is the first action in definition order: without the protection it is used (second row).
+        // With (door-open) protected, the trial application (no protections) still lists it, but the planner's
+        // application violates the protection and fails; the next action is used instead (first row).
+        var r = Run($"""
             (defdomain room
-              ((:operator (!prop-open) () () ((door-open) (:protection (door-open))))
+              ((:operator (!prop-open) () () {propOpenAdds})
                (:operator (!close-and-light) ((door-open)) ((door-open)) ((lit room)))
                (:operator (!flip-switch) () () ((lit room)))))
             (defproblem p room
               ()
               ((!prop-open) (:goal (lit room))))
             """);
-        Assert.Equal(["(!PROP-OPEN)", "(!FLIP-SWITCH)"], Steps(r));
+        Assert.Equal(["(!PROP-OPEN)", lightAction], Steps(r));
     }
 
     [Fact] public void GoalWithAxiomAndForall()

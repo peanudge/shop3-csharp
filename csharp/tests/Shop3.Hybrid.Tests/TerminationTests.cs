@@ -101,6 +101,26 @@ public class TerminationTests
         Assert.Equal(planned, r.Plans.Count > 0);
     }
 
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(3, true)]
+    public void StepCap_CountsGoalMethods(int maxSteps, bool planned)
+    {
+        // Actions are off: the goal method turns on one lamp per application, so the goal needs three of them.
+        var r = Run("""
+            (defdomain light
+              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
+               (:method (:goal (and (on lamp1) (on lamp2) (on lamp3)))
+                 one-more
+                 ((off ?l))
+                 ((!turn-on ?l)))))
+            (defproblem p light
+              ((off lamp1) (off lamp2) (off lamp3))
+              ((:goal (and (on lamp1) (on lamp2) (on lamp3)))))
+            """, hybrid: On with { MaxStepsPerGoal = maxSteps, Operators = [] });
+        Assert.Equal(planned, r.Plans.Count > 0);
+    }
+
     [Fact] public void SameGoalTwice_FreshPursuit()
     {
         // The second goal task starts in the first pursuit's start state: it is a new pursuit, so that state is not
