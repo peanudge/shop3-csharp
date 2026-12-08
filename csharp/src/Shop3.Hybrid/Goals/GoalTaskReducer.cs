@@ -24,7 +24,9 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
     static readonly Symbol GoalAction = Symbol.Intern("GOAL-ACTION");
 
     readonly HybridOptions options = options ?? throw new ArgumentNullException(nameof(options));
-    readonly IActionOrdering ordering = new DefinitionOrder();
+    readonly IActionOrdering ordering = options.ActionOrdering == ActionOrdering.GoalCount
+        ? new GoalCount()
+        : new DefinitionOrder();
 
     /// <summary>
     /// The goal tasks <c>(:task :goal g)</c> this reducer posted again whose candidate's subtree is being searched,
