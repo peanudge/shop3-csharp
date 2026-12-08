@@ -1,0 +1,25 @@
+namespace Shop3.Hybrid;
+
+/// <summary>How the goal reducer orders the operators that may achieve a goal.</summary>
+public enum ActionOrdering
+{
+    /// <summary>The order the operators are defined in the domain.</summary>
+    DefinitionOrder,
+    /// <summary>Operators whose effects satisfy more of the goal come first.</summary>
+    GoalCount,
+}
+
+/// <summary>Options of <see cref="HybridShop3Library.FindPlans"/>. Hybrid planning is off by default.</summary>
+public sealed record HybridOptions
+{
+    /// <summary>Turns goal tasks <c>(:goal g)</c> on. False: planning is identical to <c>Shop3Library.FindPlans</c>.</summary>
+    public bool Enabled { get; init; }
+
+    public ActionOrdering ActionOrdering { get; init; } = ActionOrdering.DefinitionOrder;
+
+    /// <summary>The most operator steps the reducer may use to achieve one goal.</summary>
+    public int MaxStepsPerGoal { get; init; } = 20;
+
+    /// <summary>Names of the operators the reducer may use; null means all operators except those whose names start with <c>!!</c>.</summary>
+    public IReadOnlyList<string>? Operators { get; init; }
+}
