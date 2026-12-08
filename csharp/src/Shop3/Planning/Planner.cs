@@ -317,6 +317,14 @@ internal sealed class Planner
     {
         var taskName = TaskReduction.GetTaskName(task1);
         var taskBody = TaskReduction.GetTaskBody(task1);
+        if (options.TaskReducer is { } reducer && taskName is Symbol claimed && reducer.Claims(claimed))
+        {
+            var context = new TaskReductionContext(domain, prover, state, task1, taskBody, inUnifier, CheckLimits);
+            foreach (var c in reducer.Reduce(context)) // a later candidate may follow: always (let ((*more-tasks-p* t)) ...)
+                if (ApplyReduction(task1, c.Reduction, c.Label, c.Unifier, tasks, topTasks, partialPlan, partialPlanCost, depth, protections, moreWork: true))
+                    return;
+            return;
+        }
         // decls.lisp:483 (methods domain task-name) :around: no methods is a (continuable, here fatal) error.
         IReadOnlyList<MethodDef> methods = taskName is Symbol s ? domain.MethodsFor(s) : [];
         if (methods.Count == 0)
@@ -335,28 +343,34 @@ internal sealed class Planner
             }
             for (int r = 0; r < answers.Count; r++)
             {
-                var reduction = answers[r].Reduction;
-                var u1 = unifiers[r];
-                // apply-method-bindings (:305-310)
-                planTree?.RecordReduction(task1, reduction, answers[r].Label);
-                var topTasks1 = TaskReduction.ReplaceTaskTopList(topTasks, task1, reduction);
-                var (tasks1, _) = TaskReduction.ReplaceTaskMainList(tasks, task1, reduction);
                 bool moreWork = r < answers.Count - 1 || m < methods.Count - 1; // (or results methods)
-                if (moreWork)
-                {
-                    bool saved = moreTasksP;
-                    moreTasksP = true;
-                    try { SeekPlans(tasks1, topTasks1, partialPlan, partialPlanCost, depth + 1, protections, u1); }
-                    finally { moreTasksP = saved; }
-                    if (Done) return;
-                }
-                else
-                {
-                    SeekPlans(tasks1, topTasks1, partialPlan, partialPlanCost, depth + 1, protections, u1); // tail call
+                if (ApplyReduction(task1, answers[r].Reduction, answers[r].Label, unifiers[r], tasks, topTasks, partialPlan, partialPlanCost, depth, protections, moreWork))
                     return;
-                }
             }
         }
+    }
+
+    /// <summary>
+    /// APPLY-METHOD-BINDINGS (search.lisp:305-310): replaces <paramref name="task1"/> by <paramref name="reduction"/> and
+    /// searches on. With <paramref name="moreWork"/>, binds <c>*more-tasks-p*</c> to T around the search (another
+    /// reduction may follow); without, the search is the tail call. Returns true when the caller must stop: the search
+    /// is <see cref="Done"/>, or this was the tail call.
+    /// </summary>
+    bool ApplyReduction(object task1, object reduction, Symbol label, Substitution? unifier, object tasks, object topTasks, PartialPlan? partialPlan, object partialPlanCost, int depth, ProtectionList protections, bool moreWork)
+    {
+        planTree?.RecordReduction(task1, reduction, label);
+        var topTasks1 = TaskReduction.ReplaceTaskTopList(topTasks, task1, reduction);
+        var (tasks1, _) = TaskReduction.ReplaceTaskMainList(tasks, task1, reduction);
+        if (moreWork)
+        {
+            bool saved = moreTasksP;
+            moreTasksP = true;
+            try { SeekPlans(tasks1, topTasks1, partialPlan, partialPlanCost, depth + 1, protections, unifier); }
+            finally { moreTasksP = saved; }
+            return Done;
+        }
+        SeekPlans(tasks1, topTasks1, partialPlan, partialPlanCost, depth + 1, protections, unifier); // tail call
+        return true;
     }
 
     /// <summary>SEEK-PLANS-NULL (search.lisp:313-389): the task network is done; decide whether to keep the plan.</summary>

@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Shop3.Tests" />
+    <InternalsVisibleTo Include="Shop3.Hybrid" />
   </ItemGroup>
 
   <ItemGroup>
