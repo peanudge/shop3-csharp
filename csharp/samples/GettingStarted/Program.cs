@@ -1,27 +1,62 @@
 // Getting-started sample for the C# SHOP3 port: docs/getting-started.md.
-// The domain and the problems are defined in C# (DeliveryDomain.cs); nothing is read from files.
+// The domain and the problems are defined in C# (DeliveryExamples.cs); nothing is read from files.
 // Run from csharp/:  dotnet run --project samples/GettingStarted
-using GettingStarted;
+using System.Diagnostics;
 using Shop3;
+using Shop3.Building;
 using Shop3.Evaluation;
 using Shop3.Planning;
+using static Shop3.Building.Dsl;
 
-// Register the domain once; then solve as many problems as needed.
+// Variables are C# locals: a typo such as `robto` is a compile error.
+var light = Var("light");
+
+var domain = new DomainBuilder("lights")
+    .Operator(
+        head: Task("!turn-on", light),
+        pre: Fact("off", light),
+        delete: [Fact("off", light)],
+        add: [Fact("on", light)])
+    .Operator(
+        head: Task("!turn-off", light),
+        pre: Fact("on", light),
+        delete: [Fact("on", light)],
+        add: [Fact("off", light)])
+    // 가지 하나 = 메서드 하나 (책의 m1-..., m2-... 방식).
+    // 같은 task에 메서드가 여럿이면 적힌 순서대로 후보가 된다. 가지와 달리 "앞 메서드가 안 될 때만"이라는 뜻은 없으므로,
+    // 그런 뜻이 필요하면 조건에 직접 적는다.
+    .Method(                                   // 이미 켜져 있으면, 할 일 없음
+        id: "make-on-already-on",
+        head: Task("make-on", light),
+        precondition: Fact("on", light))
+    .Method(                                   // 꺼져 있으면 켠다.
+        id: "make-on-switch",
+        head: Task("make-on", light),
+        precondition: Fact("off", light),
+        subtasks: Task("!turn-on", light))
+    .Method(                                   // 꺼진 전등 하나를 켜고, 다시 all-on
+        id: "all-on-next",
+        head: Task("all-on"),
+        precondition: Fact("off", light),
+        subtasks: [Task("!turn-on", light), Task("all-on")])
+    .Method(                                   // 꺼진 전등이 하나도 없으면, 할 일 없음
+        id: "all-on-done",
+        head: Task("all-on"),
+        precondition: Not(Fact("off", light)))
+    .Build();
+
+
 var lib = new Shop3Library();
-lib.AddDomain(DeliveryDomain.Build());
+lib.AddDomain(domain);
 
-// 1. The first plan found.
-Print("1. first plan", lib.FindPlans(DeliveryDomain.MorningMail()));
+var problem = new ProblemBuilder("p1", domain.Name)
+    .Facts(Fact("off", "lamp"), Fact("on", "desk"), Fact("off", "ceiling"))
+    .Tasks([Task("all-on")])
+    .Build();
 
-// 2. Search options: every plan, then the cheapest plan.
-Print("2a. all plans", lib.FindPlans(DeliveryDomain.MorningMail(), new PlanOptions { Which = Which.All }));
-Print("2b. cheapest plan", lib.FindPlans(DeliveryDomain.MorningMail(), new PlanOptions { OptimizeCost = true }));
+CheckTime("1. first plan", () => lib.FindPlans(problem));
 
-// 3. Another situation is another problem: change the C# data, keep the domain.
-Print("3a. robot starts in the office",
-    lib.FindPlans(DeliveryDomain.Problem("from-office", robotAt: "office", DeliveryDomain.Rooms, DeliveryDomain.Mail)));
-Print("3b. no corridor to the lab",
-    lib.FindPlans(DeliveryDomain.Problem("no-lab", robotAt: "hall", ["office", "kitchen"], DeliveryDomain.Mail)));
+
 
 static void Print(string title, PlanResult result)
 {
@@ -44,4 +79,14 @@ static void Print(string title, PlanResult result)
         }
     }
     Console.WriteLine();
+}
+
+static void CheckTime(string testName, Func<PlanResult> func)
+{
+    Stopwatch sw = Stopwatch.StartNew();
+    sw.Start();
+    var result = func();
+    sw.Stop();
+    Print(testName, result);
+    Console.WriteLine($"Time: {sw.Elapsed.TotalMilliseconds} ms");
 }

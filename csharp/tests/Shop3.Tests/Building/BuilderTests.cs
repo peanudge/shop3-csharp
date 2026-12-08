@@ -468,6 +468,76 @@ public class BuilderTests
     [Fact] public void Method_PrimitiveHead_Throws() =>
         Assert.Throws<ArgumentException>(() => new DomainBuilder("d").Method(Task("!move"), Branch("b")));
 
+    // ---- single-branch methods without Branch(...) ----
+
+    // Method(head, pre, subtasks...) is (:method head pre subtasks); with an id it is (:method id head pre subtasks).
+    [Fact] public void Method_WithoutBranch_EqualsParsedDomain()
+    {
+        var light = Var("light");
+        Domain built = new DomainBuilder("lights")
+            .Operator(
+                head: Task("!turn-on", light),
+                pre: Fact("off", light),
+                delete: [Fact("off", light)],
+                add: [Fact("on", light)])
+            .Method(
+                head: Task("make-on", light),
+                precondition: Fact("off", light),
+                subtasks: Task("!turn-on", light))
+            .Method(
+                id: "all-on-next",
+                head: Task("all-on"),
+                precondition: Fact("off", light),
+                subtasks: [Task("!turn-on", light), Task("all-on")])
+            .Method(
+                id: "all-on-done",
+                head: Task("all-on"),
+                precondition: Not(Fact("off", light)))
+            .Method(
+                head: Task("nothing"),
+                precondition: Always)
+            .Build();
+
+        var lib = new Shop3Library();
+        lib.LoadText("""
+            (defdomain lights
+              ((:operator (!turn-on ?light) ((off ?light)) ((off ?light)) ((on ?light)))
+               (:method (make-on ?light) ((off ?light)) ((!turn-on ?light)))
+               (:method all-on-next (all-on) ((off ?light)) ((!turn-on ?light) (all-on)))
+               (:method all-on-done (all-on) ((not (off ?light))) ())
+               (:method (nothing) () ())))
+            """);
+        Assert.Equal(DumpDomain(lib.GetDomain("lights")), DumpDomain(built));
+    }
+
+    [Fact] public void Method_WithoutBranch_PrimitiveHead_Throws() =>
+        Assert.Throws<ArgumentException>(() => new DomainBuilder("d").Method(Task("!move"), Always));
+
+    [Fact] public void Method_WithoutBranch_SameTask_MethodsAreAlternatives()
+    {
+        var light = Var("light");
+        Domain d = new DomainBuilder("lights")
+            .Operator(
+                head: Task("!turn-on", light),
+                pre: Fact("off", light),
+                delete: [Fact("off", light)],
+                add: [Fact("on", light)])
+            .Method(
+                id: "all-on-next",
+                head: Task("all-on"),
+                precondition: Fact("off", light),
+                subtasks: [Task("!turn-on", light), Task("all-on")])
+            .Method(
+                id: "all-on-done",
+                head: Task("all-on"),
+                precondition: Not(Fact("off", light)))
+            .Build();
+        Problem p = new ProblemBuilder("p", "lights")
+            .Facts(Fact("off", "lamp"), Fact("on", "desk"), Fact("off", "ceiling")).Tasks(Task("all-on")).Build();
+
+        Assert.Equal(["(!TURN-ON LAMP)", "(!TURN-ON CEILING)"], FirstPlan(d, p));
+    }
+
     [Fact] public void DomainBuilder_EmptyName_Throws() => Assert.Throws<ArgumentException>(() => new DomainBuilder(" "));
 
     [Fact] public void Assign_ToNonVariable_Throws() => Assert.Throws<ArgumentException>(() => Assign("x", 1));

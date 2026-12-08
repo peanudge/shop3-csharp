@@ -192,6 +192,7 @@ Problem problem = new ProblemBuilder(name, "delivery").Facts([.. facts]).Tasks(T
 | `(:first cond)` — 만족하는 첫 값만 | `First(cond)` |
 | `(:sort-by ?k cond)` | `SortBy(k, cond)` |
 | 분기 순서대로 시도 | `.Method(head, Branch(..), Branch(..))` |
+| 분기가 하나인 메서드 `(:method [id] head pre subtasks)` | `.Method([id,] head, pre, subtasks..)` (조건이 없으면 `Always`) |
 | `(:ordered ..)` / `(:unordered ..)` | `Ordered(..)` / `Unordered(..)` |
 | 비용 (다섯째 자리) | `cost: 5` 또는 `cost: Fn(..)` |
 | 공리 `(:- head body)` | `.Axiom(Fact(..), AxiomBranch(body))` |
