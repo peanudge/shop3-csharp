@@ -19,6 +19,8 @@ public class GoalMethodTests
         return new HybridShop3Library(lib).FindPlans(lib.LastProblem!, options, On);
     }
 
+    static object Read(string text) => SExprReader.ReadOne(text);
+
     static string[] Steps(PlanResult r, int plan = 0) =>
         [.. r.Plans[plan].Steps.Select(s => SExprPrinter.Prin1(s.Action))];
 
@@ -135,10 +137,9 @@ public class GoalMethodTests
         Assert.Equal(["(!TURN-ON LAMP2)", "(!TURN-ON LAMP1)"], Steps(r));
     }
 
-    [Fact] public void GoalMethod_UnorderedSubtasks_GoalPostedAfterThem()
+    [Fact] public void GoalMethod_UnorderedSubtasks_Planned()
     {
-        // An :unordered reduction is wrapped: (:ordered (:unordered ...) (:task :goal g)). The goal is checked
-        // only after both subtasks, so the one that needs (on lamp1) can still run after !turn-on.
+        // An :unordered reduction is wrapped (see RePost_*); the subtasks still run in either order.
         var r = Run("""
             (defdomain light
               ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
@@ -149,7 +150,52 @@ public class GoalMethodTests
             (defproblem p light
               ((off lamp1))
               ((:goal (on lamp1))))
-            """, new PlanOptions { PlanTree = true });
+            """);
         Assert.Equal(["(!TURN-ON LAMP1)", "(!CHECK LAMP1)"], Steps(r));
+    }
+
+    [Fact] public void GoalMethod_EmptySubtasks_RePostedGoalFails()
+    {
+        // The method's net is empty, (:ordered (:task !!inop)): the goal is posted again onto it, still does not
+        // hold, and the method applies again on the unchanged state. Nothing else achieves (on lamp1), so there is
+        // no plan. DepthCutoff ends the repetition here; Task 4's pursuit tracking ends it without one.
+        var r = Run("""
+            (defdomain light
+              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
+               (:method (:goal (on ?l))
+                 ((off ?l))
+                 ())))
+            (defproblem p light
+              ((off lamp1))
+              ((:goal (on lamp1))))
+            """, new PlanOptions { DepthCutoff = 20 });
+        Assert.Empty(r.Plans);
+    }
+
+    [Theory]
+    [InlineData("(:goal)", "(:GOAL)")]
+    [InlineData("(:goal (on lamp1) (on lamp2))", "(:GOAL (ON LAMP1) (ON LAMP2))")]
+    public void MalformedGoalTask_Throws(string task, string printed)
+    {
+        var e = Assert.Throws<ShopPlanningException>(() => Run($"""
+            (defdomain light
+              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))))
+            (defproblem p light
+              ((on lamp1) (on lamp2))
+              ({task}))
+            """));
+        Assert.Equal($"goal task must have exactly one goal formula: {printed}", e.Message);
+    }
+
+    // The plan tree lists a node's children in recording order, failed branches included, so it cannot show where
+    // the re-posted goal sits; the reduction itself does.
+    [Theory]
+    [InlineData("(:ordered (:task !a) (:task !b))", "(:ORDERED (:TASK !A) (:TASK !B) (:TASK :GOAL (ON LAMP1)))")]
+    [InlineData("(:unordered (:task !a) (:task !b))", "(:ORDERED (:UNORDERED (:TASK !A) (:TASK !B)) (:TASK :GOAL (ON LAMP1)))")]
+    public void RePost_GoalIsTheLastTask(string reduction, string expected)
+    {
+        var net = Read(reduction); // already a normalized net
+        Assert.Equal(expected, SExprPrinter.Prin1(Goals.GoalTaskReducer.RePost(net, Read("(on lamp1)"))));
+        Assert.Equal(reduction.ToUpperInvariant(), SExprPrinter.Prin1(net)); // the reduction itself is unchanged
     }
 }

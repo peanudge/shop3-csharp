@@ -23,12 +23,8 @@ public sealed class HybridShop3Library(Shop3Library library)
 
         if (hybrid.MaxStepsPerGoal < 1)
             throw new ArgumentOutOfRangeException(nameof(hybrid), hybrid.MaxStepsPerGoal, "HybridOptions.MaxStepsPerGoal must be at least 1.");
-        // The domain Shop3Library.FindPlans plans in: options.Domain, else the problem's, else the last defined.
-        var domain = options?.Domain is { } domainName ? Library.GetDomain(domainName)
-            : problem.DomainName.Length > 0 ? Library.GetDomain(problem.DomainName)
-            : Library.LastDomain ?? throw new InvalidOperationException("Domain not supplied and problem does not specify domain.");
         // One reducer per call (ADR-007).
-        var planOptions = (options ?? new PlanOptions()) with { TaskReducer = new GoalTaskReducer(hybrid, domain) };
+        var planOptions = (options ?? new PlanOptions()) with { TaskReducer = new GoalTaskReducer(hybrid) };
         return Library.FindPlans(problem, planOptions, cancellationToken);
     }
 }
