@@ -12,11 +12,14 @@ public class GoalMethodTests
 {
     static readonly HybridOptions On = new() { Enabled = true };
 
-    static PlanResult Run(string text, PlanOptions? options = null)
+    // No action candidates: only the goal methods can achieve a goal.
+    static readonly HybridOptions MethodsOnly = On with { Operators = [] };
+
+    static PlanResult Run(string text, PlanOptions? options = null, HybridOptions? hybrid = null)
     {
         var lib = new Shop3Library();
         lib.LoadText(text);
-        return new HybridShop3Library(lib).FindPlans(lib.LastProblem!, options, On);
+        return new HybridShop3Library(lib).FindPlans(lib.LastProblem!, options, hybrid ?? On);
     }
 
     static object Read(string text) => SExprReader.ReadOne(text);
@@ -108,6 +111,7 @@ public class GoalMethodTests
     {
         // The atom goal method's precondition holds for both lamps, so a head that wrongly matched the `and` goal
         // would produce a plan. The `and` goal is one unit (rule 5) and no goal method has it as head: no plan.
+        // Actions are off here; GoalActionTests.AndGoal_NotSplit_SolvedByActions checks the same with them on.
         var r = Run("""
             (defdomain light
               ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
@@ -118,7 +122,7 @@ public class GoalMethodTests
             (defproblem p light
               ((off lamp1) (off lamp2))
               ((:goal (and (on lamp1) (on lamp2)))))
-            """);
+            """, hybrid: MethodsOnly);
         Assert.Empty(r.Plans);
     }
 
@@ -157,8 +161,9 @@ public class GoalMethodTests
     [Fact] public void GoalMethod_EmptySubtasks_RePostedGoalFails()
     {
         // The method's net is empty, (:ordered (:task !!inop)): the goal is posted again onto it, still does not
-        // hold, and the method applies again on the unchanged state. Nothing else achieves (on lamp1), so there is
-        // no plan. DepthCutoff ends the repetition here; Task 4's pursuit tracking ends it without one.
+        // hold, and the state is unchanged. The re-posted goal fails in a state its pursuit already passed, so the
+        // method is not applied again. With actions off nothing else achieves (on lamp1): no plan, and the search
+        // ends without a DepthCutoff (the time limit only turns a regression into a failure).
         var r = Run("""
             (defdomain light
               ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
@@ -168,7 +173,8 @@ public class GoalMethodTests
             (defproblem p light
               ((off lamp1))
               ((:goal (on lamp1))))
-            """, new PlanOptions { DepthCutoff = 20 });
+            """, new PlanOptions { TimeLimit = TimeSpan.FromSeconds(30) }, MethodsOnly);
+        Assert.False(r.TimedOut);
         Assert.Empty(r.Plans);
     }
 

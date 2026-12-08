@@ -1,3 +1,4 @@
+using Shop3.Hybrid.Heuristics;
 using Shop3.Parsing;
 using Shop3.Planning;
 using Shop3.Proving;
@@ -8,8 +9,10 @@ namespace Shop3.Hybrid.Goals;
 
 /// <summary>
 /// Reduces goal tasks <c>(:goal g)</c> (design spec, "goal task 처리"). Rule 1: when the state satisfies g, one
-/// <c>GOAL-HOLDS</c> candidate per satisfier, with an empty reduction. Rule 2: otherwise each goal method's reductions,
-/// with <c>(:goal g)</c> posted again after the method's subtasks, so the goal stays until it holds.
+/// <c>GOAL-HOLDS</c> candidate per satisfier, with an empty reduction. Otherwise the goal methods' reductions, then
+/// the applicable actions, each followed by <c>(:goal g)</c> posted again, so the goal stays until it holds.
+/// A posted-again goal task continues its pursuit (<see cref="GoalPursuit"/>): it fails in a state the pursuit already
+/// passed, and the pursuit makes at most <see cref="HybridOptions.MaxStepsPerGoal"/> refinements ("종료 보장").
 /// One instance per <c>FindPlans</c> call (ADR-007).
 /// </summary>
 internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
@@ -18,9 +21,20 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
     static readonly Symbol TaskKw = Symbol.Keyword("TASK");
     static readonly Symbol OrderedKw = Symbol.Keyword("ORDERED");
     static readonly Symbol GoalHolds = Symbol.Intern("GOAL-HOLDS");
+    static readonly Symbol GoalAction = Symbol.Intern("GOAL-ACTION");
 
-    // Read by the action candidates (Task 4): ActionOrdering, MaxStepsPerGoal, Operators.
     readonly HybridOptions options = options ?? throw new ArgumentNullException(nameof(options));
+    readonly IActionOrdering ordering = new DefinitionOrder();
+
+    /// <summary>
+    /// The goal tasks <c>(:task :goal g)</c> this reducer posted again whose candidate's subtree is being searched,
+    /// by reference: the planner hands the same object back as <see cref="TaskReductionContext.Task"/>. Any other goal
+    /// task, even an equal one, starts a new pursuit.
+    /// </summary>
+    readonly Dictionary<object, GoalPursuit> rePosted = new(ReferenceEqualityComparer.Instance);
+
+    bool operatorsResolved;
+    IReadOnlySet<Symbol>? allowed;
 
     public bool Claims(Symbol taskName) => ReferenceEquals(taskName, GoalKw);
 
@@ -30,8 +44,12 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
         if (context.TaskBody is not Cons { Cdr: Cons { Car: var g, Cdr: var rest } } || !Lisp.IsNil(rest))
             throw new ShopPlanningException(
                 $"goal task must have exactly one goal formula: {SExprPrinter.Prin1(context.TaskBody)}");
-        var goal = Substitution.Apply(g, context.InUnifier);
+        ResolveOperators(context);
+        return ReduceGoal(context, Substitution.Apply(g, context.InUnifier));
+    }
 
+    IEnumerable<TaskReductionCandidate> ReduceGoal(TaskReductionContext context, object goal)
+    {
         // Rule 1: the goal holds. Each satisfier is a backtrack point, as a method precondition's are.
         var satisfiers = context.Prover.FindSatisfiers(goal, context.State, Bindings.Empty, justOne: false);
         if (satisfiers.Count > 0)
@@ -45,27 +63,106 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
             yield break;
         }
 
-        // Rule 2: goal methods, as the planner's method path applies them, with the goal posted again at the end.
-        foreach (var method in context.Domain.MethodsFor(GoalKw))
+        // A posted-again goal continues its pursuit and fails in a state the pursuit already passed; any other
+        // goal task starts a pursuit.
+        var stateKey = StateKey.Of(context.State);
+        var pursuit = rePosted.GetValueOrDefault(context.Task) ?? new GoalPursuit();
+        if (!pursuit.Enter(stateKey)) yield break;
+        int steps = pursuit.Steps;
+        try
         {
-            var (answers, unifiers) = TaskReduction.ApplyMethod(context.Prover, context.State, context.TaskBody, method, context.InUnifier);
-            for (int i = 0; i < answers.Count; i++)
+            if (steps >= options.MaxStepsPerGoal) yield break;
+
+            // Rule 2: goal methods, as the planner's method path applies them, with the goal posted again at the end.
+            foreach (var method in context.Domain.MethodsFor(GoalKw))
+            {
+                var (answers, unifiers) = TaskReduction.ApplyMethod(context.Prover, context.State, context.TaskBody, method, context.InUnifier);
+                for (int i = 0; i < answers.Count; i++)
+                {
+                    context.CheckLimits();
+                    var goalTask = GoalTask(goal);
+                    foreach (var c in Pursue(pursuit, steps, goalTask,
+                        new TaskReductionCandidate(answers[i].Label, Then(answers[i].Reduction, goalTask), unifiers[i])))
+                        yield return c;
+                }
+            }
+
+            // Rules 3–4: every applicable action, in the ordering's order, skipping those that return to a passed state.
+            var actions = ActionCandidates.Enumerate(context.Prover, context.Domain, context.State, allowed, ordering, goal)
+                .Where(a => !pursuit.HasVisited(a.NextStateKey))
+                .OrderBy(a => a.Score).ThenBy(a => a.Order)
+                .ToList();
+            foreach (var a in actions)
             {
                 context.CheckLimits();
-                yield return new TaskReductionCandidate(answers[i].Label, RePost(answers[i].Reduction, goal), unifiers[i]);
+                var goalTask = GoalTask(goal);
+                var net = Lisp.List(OrderedKw, new Cons(TaskKw, a.Action), goalTask);
+                foreach (var c in Pursue(pursuit, steps, goalTask, new TaskReductionCandidate(GoalAction, net, context.InUnifier)))
+                    yield return c;
             }
         }
+        finally
+        {
+            pursuit.Leave(stateKey);
+        }
+    }
+
+    /// <summary>
+    /// Yields <paramref name="candidate"/> as one more refinement of <paramref name="pursuit"/>, which its posted-again
+    /// <paramref name="goalTask"/> continues while the candidate's subtree is searched.
+    /// </summary>
+    IEnumerable<TaskReductionCandidate> Pursue(GoalPursuit pursuit, int steps, Cons goalTask, TaskReductionCandidate candidate)
+    {
+        pursuit.Steps = steps + 1;
+        rePosted.Add(goalTask, pursuit);
+        try
+        {
+            yield return candidate;
+        }
+        finally
+        {
+            rePosted.Remove(goalTask);
+            pursuit.Steps = steps;
+        }
+    }
+
+    /// <summary>
+    /// Resolves <see cref="HybridOptions.Operators"/> against the planner's domain on the first goal task.
+    /// Throws <see cref="ArgumentException"/> for a name the domain has no operator for.
+    /// </summary>
+    void ResolveOperators(TaskReductionContext context)
+    {
+        if (operatorsResolved) return;
+        if (options.Operators is { } names)
+        {
+            var set = new HashSet<Symbol>();
+            foreach (var name in names)
+            {
+                var symbol = Symbol.Intern(name.ToUpperInvariant());
+                if (!context.Domain.Operators.ContainsKey(symbol))
+                    throw new ArgumentException(
+                        $"HybridOptions.Operators names {name}, but domain {context.Domain.Name} has no such operator.",
+                        nameof(options));
+                set.Add(symbol);
+            }
+            allowed = set;
+        }
+        operatorsResolved = true;
     }
 
     /// <summary>
     /// <c>(:ordered t1 ... tn (:task :goal g))</c> for an ordered reduction, else <c>(:ordered net (:task :goal g))</c>.
     /// Builds new cells: reductions may share structure with each other.
     /// </summary>
-    internal static object RePost(object reduction, object goal)
+    internal static object RePost(object reduction, object goal) => Then(reduction, GoalTask(goal));
+
+    /// <summary>A new goal task <c>(:task :goal g)</c>; each re-post gets its own, as it identifies the pursuit.</summary>
+    static Cons GoalTask(object goal) => (Cons)Lisp.List(TaskKw, GoalKw, goal);
+
+    static object Then(object reduction, Cons goalTask)
     {
-        var rePosted = Lisp.List(TaskKw, GoalKw, goal);
         if (reduction is Cons { Car: var first } c && ReferenceEquals(first, OrderedKw))
-            return Lisp.List([OrderedKw, .. Lisp.Iterate(c.Cdr), rePosted]);
-        return Lisp.List(OrderedKw, reduction, rePosted);
+            return Lisp.List([OrderedKw, .. Lisp.Iterate(c.Cdr), goalTask]);
+        return Lisp.List(OrderedKw, reduction, goalTask);
     }
 }

@@ -20,6 +20,10 @@ public sealed record HybridOptions
     /// <summary>The most operator steps the reducer may use to achieve one goal.</summary>
     public int MaxStepsPerGoal { get; init; } = 20;
 
-    /// <summary>Names of the operators the reducer may use; null means all operators except those whose names start with <c>!!</c>.</summary>
+    /// <summary>
+    /// Names of the operators the reducer may use as actions; null means all operators except those whose names start
+    /// with <c>!!</c>. A name the domain has no operator for makes <c>FindPlans</c> throw <see cref="ArgumentException"/>
+    /// at the first goal task.
+    /// </summary>
     public IReadOnlyList<string>? Operators { get; init; }
 }
