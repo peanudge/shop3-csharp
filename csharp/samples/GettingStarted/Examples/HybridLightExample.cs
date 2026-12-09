@@ -11,7 +11,7 @@ namespace GettingStarted.Examples;
 //
 // 묻는 질문: "할 일(task) 대신 원하는 상태(goal)만 주면, 플래너가 방법을 찾아 주나?"
 // 써 볼 기능: Goal(...), goal method(head가 Goal(...)인 method), HybridShop3Library, HybridOptions
-// 자세한 규칙: docs/hybrid.md, docs/adr/ADR-018-goal-tasks-only-in-hybrid.md
+// 자세한 규칙: docs/hybrid.md, docs/adr/ADR-018-goal-tasks-only-in-hybrid.md, docs/adr/ADR-019-hybrid-search-guidance.md
 //
 // 세계
 // - 0번 전등 domain에 !repair(고장 → 꺼짐)를 더했다.
@@ -26,25 +26,33 @@ namespace GettingStarted.Examples;
 //   두 번째 목표를 쫓을 때 지금 할 수 있는 action은 모두 후보이고(정의 순서상 !turn-off가 !repair보다 앞), 첫 목표는 이미
 //   끝난 task라 다시 확인하지 않는다. 그래서 계획이 끝났을 때 lamp1은 꺼져 있다. 이것이 목표 간섭이다(docs/hybrid.md 6장).
 //   !repair는 목표 (on lamp2)를 직접 만들지 않지만 action 후보라서 쓰인다.
-// - 고치는 방법 둘. 둘 다 3단계 !TURN-ON LAMP1, !REPAIR LAMP2, !TURN-ON LAMP2가 된다.
+// - 고치는 방법 셋. 모두 3단계 !TURN-ON LAMP1, !REPAIR LAMP2, !TURN-ON LAMP2가 된다.
 //   1) action으로 쓸 operator를 줄인다: hybrid: new HybridOptions { Operators = ["!turn-on", "!repair"] }
 //   2) 함께 참이어야 하는 목표는 goal task 하나로 준다: BothOn()
+//   3) action 순서를 h_FF로 정한다: hybrid: new HybridOptions { ActionOrdering = ActionOrdering.RelaxedPlan }
+//      "delete를 무시하면 목표까지 action 몇 개?"를 세면 !repair lamp2 뒤가 1개, !turn-off lamp1 뒤가 2개라서
+//      !repair를 먼저 고른다. 다만 delete를 보지 않으므로 모든 간섭을 피하지는 못한다(docs/hybrid.md 6장의 both).
 // - BothOn(): (:goal (and (on lamp1) (on lamp2)))는 나누지 않는다. head가 (and ...) 전체와 맞는 goal method가 없으므로
 //   action으로만 풀고, 목표 전체가 참이 될 때까지 끝나지 않는다. ActionOrdering을 GoalCount로 바꿔서도 풀어 본다.
 // - AlreadyOn(): 목표가 이미 참이면 0단계 계획.
-// - Unreachable(count): 아무 action으로도 켤 수 없는 전등이 하나 있다. 탐색은 반드시 끝나지만, "계획 없음"을 증명하려면
-//   MaxStepsPerGoal 단계 안의 경로를 모두 봐야 한다. count = 3이면 수 ms, 5와 8이면 2초 TimeLimit에 걸린다.
-//   MaxStepsPerGoal = 6으로 낮추면 5는 약 0.1초에 끝나고, 8은 여전히 TimeLimit에 걸린다. 서비스에서는 TimeLimit을 꼭 준다.
+// - Unreachable(count): 아무 action으로도 켤 수 없는 전등이 하나 있다. 어떤 operator도 (on missing)을 만들지 않으므로,
+//   delete를 무시해도 닿지 않는다는 것을 완화 분석이 증명하고 바로 "계획 없음"으로 끝낸다(count = 20이어도 1 ms 안팎).
+//   PruneUnreachableGoals = false로 끄면 MaxStepsPerGoal 단계 안의 경로를 모두 봐야 해서, count = 5와 8은 2초
+//   TimeLimit에 걸린다. delete 때문에만 막히는 목표는 이렇게 자를 수 없으니 서비스에서는 TimeLimit을 꼭 준다.
 //
 // Program.cs에서 실행 (GettingStarted.csproj가 Shop3.Hybrid를 참조한다):
 //   var lib = new Shop3Library();
 //   lib.AddDomain(HybridLightExample.BuildDomain());
 //   var hybrid = new HybridShop3Library(lib);
 //   PlanResultPrinter.Print("two lamps", hybrid.FindPlans(HybridLightExample.TwoLamps()));
+//   PlanResultPrinter.Print("two lamps, h_FF", hybrid.FindPlans(HybridLightExample.TwoLamps(),
+//       hybrid: new HybridOptions { ActionOrdering = ActionOrdering.RelaxedPlan }));
 //   PlanResultPrinter.Print("both on", hybrid.FindPlans(HybridLightExample.BothOn()));
-//   PlanResultPrinter.Print("unreachable", hybrid.FindPlans(HybridLightExample.Unreachable(5),
+//   PlanResultPrinter.Print("unreachable", hybrid.FindPlans(HybridLightExample.Unreachable(8),
+//       options: new PlanOptions { TimeLimit = TimeSpan.FromSeconds(2) }));
+//   PlanResultPrinter.Print("unreachable, no pruning", hybrid.FindPlans(HybridLightExample.Unreachable(8),
 //       options: new PlanOptions { TimeLimit = TimeSpan.FromSeconds(2) },
-//       hybrid: new HybridOptions { MaxStepsPerGoal = 6 }));
+//       hybrid: new HybridOptions { PruneUnreachableGoals = false }));
 public static class HybridLightExample
 {
     public static Domain BuildDomain()

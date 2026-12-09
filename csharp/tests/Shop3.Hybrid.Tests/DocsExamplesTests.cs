@@ -16,7 +16,7 @@ public class DocsExamplesTests
 {
     // ---- docs/hybrid.md "2. 예제: 고장 난 전등" ----
 
-    const string LightsLisp = """
+    internal const string LightsLisp = """
         (defdomain lights
           ((:operator (!turn-on ?light) ((off ?light)) ((off ?light)) ((on ?light)))
            (:operator (!repair ?light) ((broken ?light)) ((broken ?light)) ((off ?light)))
@@ -50,7 +50,7 @@ public class DocsExamplesTests
 
     // ---- docs/hybrid.md "6. 목표 간섭과 goal task 설계" ----
 
-    const string RoomLisp = """
+    internal const string RoomLisp = """
         (defdomain room
           ((:operator (!lay-carpet) () () ((carpeted)))
            (:operator (!paint-wall) () ((carpeted)) ((painted)))))
@@ -64,7 +64,7 @@ public class DocsExamplesTests
     const string BothPlan = "both:         (!LAY-CARPET) (!PAINT-WALL) (!LAY-CARPET)";
     const string BothWithMethodPlan = "both:         (!PAINT-WALL) (!LAY-CARPET)";
 
-    const string RoomAndMethodLisp = """
+    internal const string RoomAndMethodLisp = """
         (:method (:goal (and (carpeted) (painted)))
           paint-then-carpet
           ()

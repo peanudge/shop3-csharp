@@ -9,6 +9,9 @@ namespace Shop3.Hybrid.Heuristics;
 /// </summary>
 internal interface IActionOrdering
 {
-    /// <summary>The score of an action, given the state right after applying it and the goal <c>g</c> it pursues.</summary>
-    int Score(TheoremProver prover, MixedState stateAfterAction, object goal);
+    /// <summary>
+    /// The score of an action, given the state right after applying it (with its <see cref="Goals.StateKey"/>) and the
+    /// goal <c>g</c> it pursues.
+    /// </summary>
+    int Score(TheoremProver prover, MixedState stateAfterAction, string stateKey, object goal);
 }

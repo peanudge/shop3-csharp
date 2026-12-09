@@ -53,3 +53,5 @@
 | [ADR-016](ADR-016-method-without-branch.md) | 분기가 하나인 메서드는 `Branch` 없이 `Method(head, pre, subtasks)`로 쓴다 | APPROVED |
 | [ADR-017](ADR-017-hybrid-goal-tasks.md) | HybridShop3: APL의 goal task를 별도 프로젝트로 더한다 | SUPERSEDED by ADR-018 |
 | [ADR-018](ADR-018-goal-tasks-only-in-hybrid.md) | goal task는 `HybridShop3Library`만 푼다 (켜고 끄는 옵션 없음) | APPROVED |
+| [ADR-019](ADR-019-hybrid-search-guidance.md) | goal task 탐색은 깊이 우선 그대로 두고, 완화 분석으로 가지치기와 순서만 더한다 | APPROVED |
+| [ADR-020](ADR-020-linear-shop-union.md) | prover의 답 합치기(`shop-union`)는 결과를 그대로 두고 선형 시간에 계산한다 | APPROVED |

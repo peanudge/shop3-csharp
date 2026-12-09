@@ -24,7 +24,7 @@ public class IntegrationTests
         [.. r.Plans[plan].Steps.Select(s => SExprPrinter.Prin1(s.Action))];
 
     // Scenario 1 (design spec, "hybrid 시나리오"): no goal method, a broken lamp, one `and` goal.
-    const string BrokenLamp = """
+    internal const string BrokenLamp = """
         (defdomain broken-lamp
           ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
            (:operator (!repair ?l) ((broken ?l)) ((broken ?l)) ((off ?l)))
@@ -35,7 +35,7 @@ public class IntegrationTests
         """;
 
     // Scenario 6: the later task fails after !plug-in, so the planner backtracks to the battery route.
-    const string PlugInOrBattery = """
+    internal const string PlugInOrBattery = """
         (defdomain plug-in-or-battery
           ((:operator (!plug-in ?l) ((outlet-free) (off ?l)) ((outlet-free) (off ?l)) ((on ?l)))
            (:operator (!fetch-battery) () () ((have-battery)))
@@ -48,8 +48,8 @@ public class IntegrationTests
 
     [Fact] public void TimeLimit_ReturnsTimedOut()
     {
-        // 24 lamps and no operator adds (powered house): the goal is unreachable, and with 50 steps per goal the
-        // search over on/off states of the lamps does not end within the time limit.
+        // 24 lamps and no operator adds (powered house): the goal is unreachable, and with 50 steps per goal and no
+        // pruning (which would prove it at once, ADR-019) the search over on/off states does not end within the limit.
         var lamps = Enumerable.Range(1, 24).Select(i => $"lamp{i}").ToArray();
         var (hybrid, lib) = Load($$"""
             (defdomain light
@@ -63,7 +63,7 @@ public class IntegrationTests
         var r = hybrid.FindPlans(
             lib.LastProblem!,
             new PlanOptions { TimeLimit = TimeSpan.FromMilliseconds(200) },
-            Defaults with { MaxStepsPerGoal = 50 });
+            Defaults with { MaxStepsPerGoal = 50, PruneUnreachableGoals = false });
         sw.Stop();
         Assert.True(r.TimedOut);
         Assert.Empty(r.Plans);

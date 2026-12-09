@@ -14,7 +14,7 @@ internal sealed class GoalCount : IActionOrdering
 {
     static readonly Symbol And = Symbol.Intern("AND");
 
-    public int Score(TheoremProver prover, MixedState stateAfterAction, object goal)
+    public int Score(TheoremProver prover, MixedState stateAfterAction, string stateKey, object goal)
     {
         if (goal is Cons { Car: Symbol { IsKeyword: false, Name: "AND" } head, Cdr: var conjuncts } && ReferenceEquals(head, And))
         {

@@ -9,6 +9,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Shop3.Tests" />
     <InternalsVisibleTo Include="Shop3.Hybrid" />
+    <!-- ADR-019: the relaxed-analysis unit tests build a TheoremProver. -->
+    <InternalsVisibleTo Include="Shop3.Hybrid.Tests" />
   </ItemGroup>
 
   <ItemGroup>
