@@ -10,16 +10,16 @@ namespace Shop3.Hybrid.Tests;
 /// </summary>
 public class GoalMethodTests
 {
-    static readonly HybridOptions On = new() { Enabled = true };
+    static readonly HybridOptions Defaults = new();
 
     // No action candidates: only the goal methods can achieve a goal.
-    static readonly HybridOptions MethodsOnly = On with { Operators = [] };
+    static readonly HybridOptions MethodsOnly = Defaults with { Operators = [] };
 
     static PlanResult Run(string text, PlanOptions? options = null, HybridOptions? hybrid = null)
     {
         var lib = new Shop3Library();
         lib.LoadText(text);
-        return new HybridShop3Library(lib).FindPlans(lib.LastProblem!, options, hybrid ?? On);
+        return new HybridShop3Library(lib).FindPlans(lib.LastProblem!, options, hybrid ?? Defaults);
     }
 
     static object Read(string text) => SExprReader.ReadOne(text);

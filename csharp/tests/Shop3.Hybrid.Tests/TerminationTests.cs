@@ -10,7 +10,7 @@ namespace Shop3.Hybrid.Tests;
 /// </summary>
 public class TerminationTests
 {
-    static readonly HybridOptions On = new() { Enabled = true };
+    static readonly HybridOptions Defaults = new();
     static readonly TimeSpan Guard = TimeSpan.FromSeconds(30);
 
     static PlanResult Run(string text, Which which = Which.First, HybridOptions? hybrid = null)
@@ -18,7 +18,7 @@ public class TerminationTests
         var lib = new Shop3Library();
         lib.LoadText(text);
         var r = new HybridShop3Library(lib).FindPlans(
-            lib.LastProblem!, new PlanOptions { Which = which, TimeLimit = Guard }, hybrid ?? On);
+            lib.LastProblem!, new PlanOptions { Which = which, TimeLimit = Guard }, hybrid ?? Defaults);
         Assert.False(r.TimedOut, "the search did not terminate within the guard time");
         return r;
     }
@@ -97,7 +97,7 @@ public class TerminationTests
             (defproblem p light
               ((off lamp1) (off lamp2) (off lamp3))
               ((:goal (and (on lamp1) (on lamp2) (on lamp3)))))
-            """, hybrid: On with { MaxStepsPerGoal = maxSteps });
+            """, hybrid: Defaults with { MaxStepsPerGoal = maxSteps });
         Assert.Equal(planned, r.Plans.Count > 0);
     }
 
@@ -117,7 +117,7 @@ public class TerminationTests
             (defproblem p light
               ((off lamp1) (off lamp2) (off lamp3))
               ((:goal (and (on lamp1) (on lamp2) (on lamp3)))))
-            """, hybrid: On with { MaxStepsPerGoal = maxSteps, Operators = [] });
+            """, hybrid: Defaults with { MaxStepsPerGoal = maxSteps, Operators = [] });
         Assert.Equal(planned, r.Plans.Count > 0);
     }
 

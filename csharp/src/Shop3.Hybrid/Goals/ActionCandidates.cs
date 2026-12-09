@@ -55,7 +55,8 @@ internal static class ActionCandidates
                 try
                 {
                     if (OperatorApplication.Apply(prover, state, action, op, null, ProtectionList.Empty) is null) continue;
-                    result.Add(new ActionCandidate(action, StateKey.Of(state), ordering.Score(prover, state, goal), result.Count));
+                    var key = StateKey.Of(state);
+                    result.Add(new ActionCandidate(action, key, ordering.Score(prover, state, key, goal), result.Count));
                 }
                 finally
                 {

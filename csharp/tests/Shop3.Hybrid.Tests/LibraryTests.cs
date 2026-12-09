@@ -35,18 +35,19 @@ public class LibraryTests
         return lib;
     }
 
-    [Fact] public void Disabled_SameAsShop3Library()
+    [Fact] public void GoalTask_Shop3LibraryRejects_HybridPlans()
     {
         var lib = GoalLibrary();
         var problem = lib.GetProblem("p");
-        var expected = Dump(lib.FindPlans(problem));
+        Assert.Throws<ShopPlanningException>(() => lib.FindPlans(problem));
         var hybrid = new HybridShop3Library(lib);
+        const string expected = "(!TURN-ON LAMP1)#1.0";
         Assert.Equal(expected, Dump(hybrid.FindPlans(problem)));
         Assert.Equal(expected, Dump(hybrid.FindPlans(problem, hybrid: null)));
         Assert.Equal(expected, Dump(hybrid.FindPlans(problem, hybrid: new HybridOptions())));
     }
 
-    [Fact] public void Enabled_NoGoalTasks_SameAsShop3Library()
+    [Fact] public void NoGoalTasks_SameAsShop3Library()
     {
         var lib = new Shop3Library();
         lib.LoadText("""
@@ -63,26 +64,22 @@ public class LibraryTests
         var options = new PlanOptions { Which = Which.All };
         var expected = Dump(lib.FindPlans(problem, options));
         var hybrid = new HybridShop3Library(lib);
-        Assert.Equal(expected, Dump(hybrid.FindPlans(problem, options, new HybridOptions { Enabled = true })));
+        Assert.Equal(expected, Dump(hybrid.FindPlans(problem, options)));
     }
 
     [Fact] public void Options_Defaults()
     {
         var o = new HybridOptions();
-        Assert.False(o.Enabled);
         Assert.Equal(ActionOrdering.DefinitionOrder, o.ActionOrdering);
         Assert.Equal(20, o.MaxStepsPerGoal);
         Assert.Null(o.Operators);
     }
 
-    [Fact] public void Enabled_MaxStepsPerGoalBelowOne_Throws()
+    [Fact] public void MaxStepsPerGoalBelowOne_Throws()
     {
         var lib = GoalLibrary();
         var hybrid = new HybridShop3Library(lib);
-        var problem = lib.GetProblem("p");
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            hybrid.FindPlans(problem, hybrid: new HybridOptions { Enabled = true, MaxStepsPerGoal = 0 }));
-        // Disabled: the option is not used, so it is not checked.
-        Assert.Single(hybrid.FindPlans(problem, hybrid: new HybridOptions { MaxStepsPerGoal = 0 }).Plans);
+            hybrid.FindPlans(lib.GetProblem("p"), hybrid: new HybridOptions { MaxStepsPerGoal = 0 }));
     }
 }

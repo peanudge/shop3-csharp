@@ -1,4 +1,4 @@
-# ADR-017: HybridShop3 — APL의 goal task를 별도 프로젝트로 더한다 — APPROVED
+# ADR-017: HybridShop3 — APL의 goal task를 별도 프로젝트로 더한다 — SUPERSEDED by ADR-018
 
 - 날짜: 2026-12-08
 

@@ -23,32 +23,6 @@ internal sealed class MixedState
         }
     }
 
-    sealed class EqualComparer : IEqualityComparer<object>
-    {
-        public new bool Equals(object? a, object? b) => ReferenceEquals(a, b) || (a is not null && b is not null && Lisp.Equal(a, b));
-        public int GetHashCode(object o)
-        {
-            var h = new HashCode();
-            Hash(ref h, o);
-            return h.ToHashCode();
-        }
-        static void Hash(ref HashCode h, object o)
-        {
-            while (o is Cons c)
-            {
-                Hash(ref h, c.Car);
-                o = c.Cdr;
-            }
-            switch (o)
-            {
-                case double d: h.Add(BitConverter.DoubleToInt64Bits(d)); break;
-                case float f: h.Add(BitConverter.SingleToInt32Bits(f)); break;
-                case int i: h.Add((long)i); break; // EQL treats int as long
-                default: h.Add(o); break; // Symbol: reference hash; string/integers/Ratio: value hash
-            }
-        }
-    }
-
     /// <summary>EQUALP-consistent comparer: case-insensitive strings/chars, numbers by value (1, 1.0, 2/2 collide).</summary>
     sealed class EqualPComparer : IEqualityComparer<object>
     {
@@ -76,7 +50,7 @@ internal sealed class MixedState
         }
     }
 
-    static readonly EqualComparer Cmp = new();
+    static readonly LispEqualComparer Cmp = LispEqualComparer.Instance;
 
     readonly HashSet<object> members = new(Cmp);
     // The Lisp insert-atom is (pushnew ... :test equalp): an atom equalp to a stored one is NOT stored,

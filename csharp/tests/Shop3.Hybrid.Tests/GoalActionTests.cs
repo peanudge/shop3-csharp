@@ -9,13 +9,13 @@ namespace Shop3.Hybrid.Tests;
 /// </summary>
 public class GoalActionTests
 {
-    static readonly HybridOptions On = new() { Enabled = true };
+    static readonly HybridOptions Defaults = new();
 
     static PlanResult Run(string text, PlanOptions? options = null, HybridOptions? hybrid = null)
     {
         var lib = new Shop3Library();
         lib.LoadText(text);
-        return new HybridShop3Library(lib).FindPlans(lib.LastProblem!, options, hybrid ?? On);
+        return new HybridShop3Library(lib).FindPlans(lib.LastProblem!, options, hybrid ?? Defaults);
     }
 
     static string[] Steps(PlanResult r, int plan = 0) =>
@@ -140,10 +140,10 @@ public class GoalActionTests
               ((off lamp1) (broken lamp2))
               ((:goal (and (on lamp1) (on lamp2)))))
             """;
-        Assert.Empty(Run(LightDomain + problem, hybrid: On with { Operators = ["!turn-on"] }).Plans);
+        Assert.Empty(Run(LightDomain + problem, hybrid: Defaults with { Operators = ["!turn-on"] }).Plans);
         Assert.Equal(
             ["(!TURN-ON LAMP1)", "(!REPAIR LAMP2)", "(!TURN-ON LAMP2)"],
-            Steps(Run(LightDomain + problem, hybrid: On with { Operators = ["!turn-on", "!repair"] })));
+            Steps(Run(LightDomain + problem, hybrid: Defaults with { Operators = ["!turn-on", "!repair"] })));
     }
 
     [Fact] public void OperatorsOption_UnknownName_Throws()
@@ -152,7 +152,7 @@ public class GoalActionTests
             (defproblem p light
               ((off lamp1))
               ((:goal (on lamp1))))
-            """, hybrid: On with { Operators = ["!turn-on", "!nope"] }));
+            """, hybrid: Defaults with { Operators = ["!turn-on", "!nope"] }));
         Assert.Contains("!nope", e.Message);
         Assert.Equal("hybrid", e.ParamName);
     }
@@ -167,7 +167,7 @@ public class GoalActionTests
             (defproblem p light
               ((off lamp1))
               ((:goal (on lamp1))))
-            """, hybrid: On with { Operators = ["!turn-on", "!!mark"] }));
+            """, hybrid: Defaults with { Operators = ["!turn-on", "!!mark"] }));
         Assert.Contains("!!mark", e.Message);
         Assert.Equal("hybrid", e.ParamName);
     }

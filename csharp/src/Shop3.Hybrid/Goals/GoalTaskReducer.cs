@@ -24,9 +24,10 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
     static readonly Symbol GoalAction = Symbol.Intern("GOAL-ACTION");
 
     readonly HybridOptions options = options ?? throw new ArgumentNullException(nameof(options));
-    readonly IActionOrdering ordering = options.ActionOrdering == ActionOrdering.GoalCount
-        ? new GoalCount()
-        : new DefinitionOrder();
+
+    /// <summary>Set up on the first goal task, from the planner's domain (<see cref="Prepare"/>).</summary>
+    IActionOrdering ordering = new DefinitionOrder();
+    RelaxedEstimates? estimates;
 
     /// <summary>
     /// The goal tasks <c>(:task :goal g)</c> this reducer posted again whose candidate's subtree is being searched,
@@ -35,7 +36,7 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
     /// </summary>
     readonly Dictionary<object, GoalPursuit> rePosted = new(ReferenceEqualityComparer.Instance);
 
-    bool operatorsResolved;
+    bool prepared;
     IReadOnlySet<Symbol>? allowed;
 
     public bool Claims(Symbol taskName) => ReferenceEquals(taskName, GoalKw);
@@ -46,7 +47,7 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
         if (context.TaskBody is not Cons { Cdr: Cons { Car: var g, Cdr: var rest } } || !Lisp.IsNil(rest))
             throw new ShopPlanningException(
                 $"goal task must have exactly one goal formula: {SExprPrinter.Prin1(context.TaskBody)}");
-        ResolveOperators(context);
+        Prepare(context);
         return ReduceGoal(context, Substitution.Apply(g, context.InUnifier));
     }
 
@@ -65,9 +66,14 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
             yield break;
         }
 
+        // ADR-019: no refinement can reach a goal the delete relaxation proves unreachable.
+        var stateKey = StateKey.Of(context.State);
+        if (options.PruneUnreachableGoals
+            && estimates!.Get(context.Prover, context.State, stateKey, goal).ProvenUnreachable)
+            yield break;
+
         // A posted-again goal continues its pursuit and fails in a state the pursuit already passed; any other
         // goal task starts a pursuit.
-        var stateKey = StateKey.Of(context.State);
         var pursuit = rePosted.GetValueOrDefault(context.Task) ?? new GoalPursuit();
         if (!pursuit.Enter(stateKey)) yield break;
         int steps = pursuit.Steps;
@@ -129,12 +135,21 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
     }
 
     /// <summary>
-    /// Resolves <see cref="HybridOptions.Operators"/> against the planner's domain on the first goal task.
-    /// Throws <see cref="ArgumentException"/> for a name the domain has no operator for, or one starting with <c>!!</c>.
+    /// On the first goal task: resolves <see cref="HybridOptions.Operators"/> against the planner's domain, and sets
+    /// up the relaxed analysis and the action ordering. Throws <see cref="ArgumentException"/> for an operator name the
+    /// domain has no operator for, or one starting with <c>!!</c>.
     /// </summary>
-    void ResolveOperators(TaskReductionContext context)
+    void Prepare(TaskReductionContext context)
     {
-        if (operatorsResolved) return;
+        if (prepared) return;
+        if (options.PruneUnreachableGoals || options.ActionOrdering == ActionOrdering.RelaxedPlan)
+            estimates = new RelaxedEstimates(new RelaxedAnalysis(context.Domain));
+        ordering = options.ActionOrdering switch
+        {
+            ActionOrdering.GoalCount => new GoalCount(),
+            ActionOrdering.RelaxedPlan => new RelaxedPlan(estimates!),
+            _ => new DefinitionOrder(),
+        };
         if (options.Operators is { } names)
         {
             var set = new HashSet<Symbol>();
@@ -154,7 +169,7 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
             }
             allowed = set;
         }
-        operatorsResolved = true;
+        prepared = true;
     }
 
     /// <summary>

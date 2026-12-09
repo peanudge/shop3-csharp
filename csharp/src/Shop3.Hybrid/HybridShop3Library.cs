@@ -5,22 +5,22 @@ using Shop3.Planning;
 namespace Shop3.Hybrid;
 
 /// <summary>
-/// Wraps a <see cref="Shop3Library"/> and adds goal tasks <c>(:goal g)</c>. Off by default: with
-/// <see cref="HybridOptions.Enabled"/> false the result is that of <c>Shop3Library.FindPlans</c>.
+/// Wraps a <see cref="Shop3Library"/> and plans goal tasks <c>(:goal g)</c>, which <c>Shop3Library.FindPlans</c> rejects
+/// (ADR-018). Choosing this class is the switch: a problem without goal tasks gets the result of
+/// <c>Shop3Library.FindPlans</c>.
 /// </summary>
 public sealed class HybridShop3Library(Shop3Library library)
 {
     public Shop3Library Library { get; } = library ?? throw new ArgumentNullException(nameof(library));
 
+    /// <summary>Finds plans as <c>Shop3Library.FindPlans</c> does, also for goal tasks. <paramref name="hybrid"/> null: the default options.</summary>
     public PlanResult FindPlans(
         Problem problem,
         PlanOptions? options = null,
         HybridOptions? hybrid = null,
         CancellationToken cancellationToken = default)
     {
-        if (hybrid is not { Enabled: true })
-            return Library.FindPlans(problem, options, cancellationToken);
-
+        hybrid ??= new HybridOptions();
         if (hybrid.MaxStepsPerGoal < 1)
             throw new ArgumentOutOfRangeException(nameof(hybrid), hybrid.MaxStepsPerGoal, "HybridOptions.MaxStepsPerGoal must be at least 1.");
         // One reducer per call (ADR-007).

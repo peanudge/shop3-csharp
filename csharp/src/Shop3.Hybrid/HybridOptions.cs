@@ -7,14 +7,20 @@ public enum ActionOrdering
     DefinitionOrder,
     /// <summary>Operators whose effects satisfy more of the goal come first.</summary>
     GoalCount,
+    /// <summary>
+    /// Operators after which the delete-relaxed plan to the goal is shorter come first (h_FF, ADR-019); actions after
+    /// which the relaxation does not reach the goal come last.
+    /// </summary>
+    RelaxedPlan,
 }
 
-/// <summary>Options of <see cref="HybridShop3Library.FindPlans"/>. Hybrid planning is off by default.</summary>
+/// <summary>
+/// Options of <see cref="HybridShop3Library.FindPlans"/>, how goal tasks <c>(:goal g)</c> are pursued. There is no on/off
+/// switch: <see cref="HybridShop3Library"/> always plans goal tasks, and <c>Shop3Library</c> never does (ADR-018).
+/// </summary>
 public sealed record HybridOptions
 {
-    /// <summary>Turns goal tasks <c>(:goal g)</c> on. False: planning is identical to <c>Shop3Library.FindPlans</c>.</summary>
-    public bool Enabled { get; init; }
-
+    /// <summary>The order in which a goal task's action candidates are tried.</summary>
     public ActionOrdering ActionOrdering { get; init; } = ActionOrdering.DefinitionOrder;
 
     /// <summary>
@@ -29,4 +35,11 @@ public sealed record HybridOptions
     /// throw <see cref="ArgumentException"/> at the first goal task.
     /// </summary>
     public IReadOnlyList<string>? Operators { get; init; }
+
+    /// <summary>
+    /// When true, a goal task that the delete relaxation proves unreachable from the current state yields no
+    /// candidates (ADR-019). It cuts only subtrees that cannot reach the goal, so the plans found are the same; only the
+    /// time to find them, or to prove there are none, changes. Set false for domains whose functions have side effects.
+    /// </summary>
+    public bool PruneUnreachableGoals { get; init; } = true;
 }
