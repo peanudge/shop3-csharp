@@ -196,7 +196,7 @@ public class DocsExamplesTests
             hybrid: new HybridOptions { ActionOrdering = ActionOrdering.GoalCount });
     }
 
-    static string RoomWithMethod => RoomLisp.Replace(
+    internal static string RoomWithMethod => RoomLisp.Replace(
         "((:operator (!lay-carpet) () () ((carpeted)))",
         "(" + RoomAndMethodLisp + "\n   (:operator (!lay-carpet) () () ((carpeted)))");
 
