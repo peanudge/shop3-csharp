@@ -218,17 +218,17 @@ internal sealed class TheoremProver(Domain domain, Evaluator evaluator)
     // INCORPORATE-UNIFIERS (:475-501), non-dependency branch
     IReadOnlyList<object> IncorporateUnifiers(List<Bindings> unifiers, object remaining, bool justOne, MixedState state, object varVals)
     {
-        var answers = NoAnswers;
+        var answers = new UnionAccumulator();
         foreach (var unifier in unifiers)
         {
             var newAnswers = Seek(Unifier.Substitute(remaining, unifier), state, Unifier.Substitute(varVals, unifier), justOne);
             if (newAnswers.Count > 0)
             {
                 if (justOne) return newAnswers;
-                answers = ShopUnion.Union(newAnswers, answers, Lisp.Equal); // theorem-prover.lisp:500
+                answers.Add(newAnswers); // theorem-prover.lisp:500 (shop-union new-answers answers)
             }
         }
-        return answers;
+        return answers.ToList();
     }
 
     // STANDARD-SATISFIERS-FOR-NOT (:505-530)
@@ -255,7 +255,7 @@ internal sealed class TheoremProver(Domain domain, Evaluator evaluator)
     {
         var variable = Car(arguments);
         var values = Evaluator.Eval(Car(Cdr(arguments)));
-        IReadOnlyList<object> resultingAnswers = NoAnswers;
+        var resultingAnswers = new UnionAccumulator();
         // NEW-ANSWERS is an ITER WITH variable: it keeps its value across iterations whose WHEN test fails.
         IReadOnlyList<object> newAnswers = NoAnswers;
         foreach (var ans in Lisp.Iterate(values))
@@ -271,10 +271,10 @@ internal sealed class TheoremProver(Domain domain, Evaluator evaluator)
             {
                 if (just1) return newAnswers;
                 // theorem-prover.lisp:582 (answer-set-union new-answers resulting-answers ...) -> :951
-                resultingAnswers = ShopUnion.Union(newAnswers, resultingAnswers, Lisp.Equal);
+                resultingAnswers.Add(newAnswers);
             }
         }
-        return resultingAnswers;
+        return resultingAnswers.ToList();
     }
 
     // STANDARD-SATISFIERS-FOR-ASSIGN (:585-612): bind an unbound variable; a bound one is compared with EQUALP.
@@ -326,7 +326,7 @@ internal sealed class TheoremProver(Domain domain, Evaluator evaluator)
     // STANDARD-SATISFIERS-FOR-OR (:641-675), non-dependency branch
     IReadOnlyList<object> SatisfiersForOr(object arguments, object other, MixedState state, object varVals, bool just1)
     {
-        IReadOnlyList<object> answers = NoAnswers;
+        var answers = new UnionAccumulator();
         foreach (var arg in Lisp.Iterate(arguments))
         {
             var mgu1 = FindSatisfiersCore(arg, state, false);
@@ -337,11 +337,11 @@ internal sealed class TheoremProver(Domain domain, Evaluator evaluator)
                 {
                     if (just1) return newAnswers;
                     // theorem-prover.lisp:674 (answer-set-union new-answers answers ...) -> :951 shop-union
-                    answers = ShopUnion.Union(newAnswers, answers, Lisp.Equal);
+                    answers.Add(newAnswers);
                 }
             }
         }
-        return answers;
+        return answers.ToList();
     }
 
     // STANDARD-SATISFIERS-FOR-FORALL (:693-726): every answer to the bounds must satisfy the conditions; nothing
@@ -421,14 +421,14 @@ internal sealed class TheoremProver(Domain domain, Evaluator evaluator)
         var (axiomAnswers, axiomFoundMatch) = DoConjunctFromAxioms(goal1, remaining, state, varVals, just1);
         if (axiomAnswers.Count > 0 && just1) return axiomAnswers;
         return foundMatch || axiomFoundMatch
-            ? ShopUnion.Union(answers, axiomAnswers, Lisp.Equal) // theorem-prover.lisp:863 (answer-set-union answers axiom-answers ...) -> :951
+            ? ShopUnion.UnionEqual(answers, axiomAnswers) // theorem-prover.lisp:863 (answer-set-union answers axiom-answers ...) -> :951
             : NoAnswers;
     }
 
     // DO-CONJUNCT-FROM-ATOMS (:873-905)
     (IReadOnlyList<object>, bool) DoConjunctFromAtoms(object goal1, object remaining, MixedState state, object varVals, bool just1)
     {
-        IReadOnlyList<object> answers = NoAnswers;
+        var answers = new UnionAccumulator();
         bool foundMatch = false;
         foreach (var r in state.Candidates(goal1))
         {
@@ -440,27 +440,27 @@ internal sealed class TheoremProver(Domain domain, Evaluator evaluator)
             {
                 if (just1) return (newAnswers, foundMatch);
                 // theorem-prover.lisp:902 (answer-set-union new-answers answers ...) -> :951
-                answers = ShopUnion.Union(newAnswers, answers, Lisp.Equal);
+                answers.Add(newAnswers);
             }
         }
-        return (answers, foundMatch);
+        return (answers.ToList(), foundMatch);
     }
 
     // DO-CONJUNCT-FROM-AXIOMS (:911-930)
     (IReadOnlyList<object>, bool) DoConjunctFromAxioms(object goal1, object remaining, MixedState state, object varVals, bool just1)
     {
-        IReadOnlyList<object> answers = NoAnswers;
+        var answers = new UnionAccumulator();
         bool foundMatch = false;
-        if (Car(goal1) is not Symbol predicate) return (answers, foundMatch);
+        if (Car(goal1) is not Symbol predicate) return (NoAnswers, foundMatch);
         foreach (var axiom in Domain.AxiomsFor(predicate))
         {
             var (axiomAnswers, axiomFoundMatch) = DoConjunctFromAxiom(axiom, goal1, remaining, state, varVals, just1);
             if (just1 && axiomAnswers.Count > 0) return (axiomAnswers, axiomFoundMatch);
             foundMatch = foundMatch || axiomFoundMatch;
             // theorem-prover.lisp:924 (answer-set-union axiom-answers answers ...) -> :951
-            answers = ShopUnion.Union(axiomAnswers, answers, Lisp.Equal);
+            answers.Add(axiomAnswers);
         }
-        return (answers, foundMatch);
+        return (answers.ToList(), foundMatch);
     }
 
     // DO-CONJUNCT-FROM-AXIOM (:958-1020)

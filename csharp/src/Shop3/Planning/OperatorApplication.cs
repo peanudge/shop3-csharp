@@ -136,7 +136,7 @@ internal static class OperatorApplication
     /// </summary>
     static List<object> ProcessEffectList(TheoremProver prover, MixedState state, object effects)
     {
-        var acc = new List<object>();
+        var acc = new UnionAccumulator();
         foreach (var e in Lisp.Iterate(effects))
         {
             if (ReferenceEquals(e, Fail)) continue;
@@ -149,10 +149,10 @@ internal static class OperatorApplication
                 object bounds = parts.Count > 2 ? parts[2] : Symbol.Nil, body = parts.Count > 3 ? parts[3] : Symbol.Nil;
                 foreach (var m2 in prover.FindSatisfiers(bounds, state, Bindings.Empty, justOne: false))
                     foreach (var e1 in Lisp.Iterate(Unifier.Substitute(body, m2)))
-                        acc = ShopUnion.Union([e1], acc, Lisp.Equal);
+                        acc.Add([e1]);
             }
-            else acc = ShopUnion.Union([e], acc, Lisp.Equal);
+            else acc.Add([e]);
         }
-        return acc;
+        return acc.ToList();
     }
 }

@@ -169,4 +169,58 @@ public class TheoremProverTests
         // Duplicates inside b are kept: membership is tested against a only (unify.lisp:130).
         Assert.Equal(["A", "B", "C", "C"], u.Select(x => ((Symbol)x).Name));
     }
+
+    // ADR-020: the hashed union gives the same list, in the same order, as the scan, also past the linear-scan size.
+    [Theory]
+    [InlineData(3)]
+    [InlineData(40)]
+    public void ShopUnionEqual_SameAsScan(int size)
+    {
+        object V(int i) => (i % 5) switch
+        {
+            0 => R($"(p a{i % 7} {i % 3})"),
+            1 => $"s{i % 9}",
+            2 => (long)(i % 11),
+            3 => (double)(i % 4),
+            _ => Symbol.Intern($"X{i % 6}"),
+        };
+        var s1 = Enumerable.Range(0, size).Select(V).ToList();
+        var s2 = Enumerable.Range(size / 2, size * 2).Select(V).Append(1).Append(R("(p a1 1)")).ToList();
+        var expected = ShopUnion.Union(s1, s2, Lisp.Equal);
+        var actual = ShopUnion.UnionEqual(s1, s2);
+        Assert.Equal(expected.Count, actual.Count);
+        for (int i = 0; i < expected.Count; i++) Assert.Same(expected[i], actual[i]);
+    }
+
+    [Fact] public void ShopUnionEqual_IntIsLong_DoubleIsNotLong()
+    {
+        var s1 = Enumerable.Range(0, 20).Select(i => (object)(long)i).ToList();
+        var u = ShopUnion.UnionEqual(s1, [5, 5.0, (long)25]);
+        // A boxed int 5 is the integer 5 (dropped); 5.0 is not EQL to 5 (kept).
+        Assert.Equal(22, u.Count);
+        Assert.Equal(5.0, u[20]);
+        Assert.Equal(25L, u[21]);
+    }
+
+    // ADR-020: the accumulator gives what repeated acc = shop-union(batch, acc) gives, duplicates in batches included.
+    [Fact] public void UnionAccumulator_SameAsRepeatedUnion()
+    {
+        var rng = new Random(7);
+        for (int round = 0; round < 50; round++)
+        {
+            var acc = new UnionAccumulator();
+            List<object> expected = [];
+            int batchCount = rng.Next(0, 12);
+            for (int b = 0; b < batchCount; b++)
+            {
+                var batch = Enumerable.Range(0, rng.Next(0, 15))
+                    .Select(_ => rng.Next(3) == 0 ? R($"(p {rng.Next(6)})") : (object)(long)rng.Next(10)).ToList();
+                acc.Add(batch);
+                expected = ShopUnion.Union(batch, expected, Lisp.Equal);
+            }
+            var actual = acc.ToList();
+            Assert.Equal(expected.Count, actual.Count);
+            for (int i = 0; i < expected.Count; i++) Assert.Same(expected[i], actual[i]);
+        }
+    }
 }
