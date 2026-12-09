@@ -9,11 +9,12 @@ public enum ActionOrdering
     GoalCount,
 }
 
-/// <summary>Options of <see cref="HybridShop3Library.FindPlans"/>. Hybrid planning is off by default.</summary>
+/// <summary>
+/// Options of <see cref="HybridShop3Library.FindPlans"/>, how goal tasks <c>(:goal g)</c> are pursued. There is no on/off
+/// switch: <see cref="HybridShop3Library"/> always plans goal tasks, and <c>Shop3Library</c> never does (ADR-018).
+/// </summary>
 public sealed record HybridOptions
 {
-    /// <summary>Turns goal tasks <c>(:goal g)</c> on. False: planning is identical to <c>Shop3Library.FindPlans</c>.</summary>
-    public bool Enabled { get; init; }
 
     public ActionOrdering ActionOrdering { get; init; } = ActionOrdering.DefinitionOrder;
 

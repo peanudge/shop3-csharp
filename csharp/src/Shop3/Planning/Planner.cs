@@ -36,6 +36,12 @@ internal sealed class Planner
     /// <summary>The prover calls the limit check once per this many inferences (REAL-SEEK-SATISFIERS calls).</summary>
     public const int ProverCheckInterval = 256;
 
+    /// <summary>
+    /// <c>:GOAL</c>, the name of a goal task <c>(:goal g)</c>. Only a task reducer handles goal tasks (ADR-018):
+    /// without one the planner rejects them instead of taking the method path as the Lisp does.
+    /// </summary>
+    static readonly Symbol GoalTaskName = Symbol.Keyword("GOAL");
+
     readonly Domain domain;
     readonly PlanOptions options;
     readonly CancellationToken ct;
@@ -325,6 +331,10 @@ internal sealed class Planner
                     return;
             return;
         }
+        // ADR-018: goal tasks are HybridShop3's, even when the domain has :GOAL methods (the Lisp takes the method path).
+        if (ReferenceEquals(taskName, GoalTaskName))
+            throw new ShopPlanningException(
+                $"Goal task {SExprPrinter.Print(taskBody)} needs HybridShop3Library (Shop3.Hybrid); Shop3Library does not plan goal tasks.");
         // decls.lisp:483 (methods domain task-name) :around: no methods is a (continuable, here fatal) error.
         IReadOnlyList<MethodDef> methods = taskName is Symbol s ? domain.MethodsFor(s) : [];
         if (methods.Count == 0)

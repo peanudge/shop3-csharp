@@ -11,7 +11,7 @@ namespace GettingStarted.Examples;
 //
 // 묻는 질문: "할 일(task) 대신 원하는 상태(goal)만 주면, 플래너가 방법을 찾아 주나?"
 // 써 볼 기능: Goal(...), goal method(head가 Goal(...)인 method), HybridShop3Library, HybridOptions
-// 자세한 규칙: docs/hybrid.md, docs/adr/ADR-017-hybrid-goal-tasks.md
+// 자세한 규칙: docs/hybrid.md, docs/adr/ADR-018-goal-tasks-only-in-hybrid.md
 //
 // 세계
 // - 0번 전등 domain에 !repair(고장 → 꺼짐)를 더했다.
@@ -20,14 +20,14 @@ namespace GettingStarted.Examples;
 //   action을 하나 쓰거나 method를 쓴 뒤에는 같은 goal task를 다시 걸어, 목표가 참이 될 때까지 계속한다.
 //
 // 확인해 볼 것
-// - TwoLamps()를 HybridOptions 없이(또는 Enabled = false로) 풀면 no plan이다.
-//   보통 SHOP3에서는 (:goal (on lamp2))가 그냥 compound task라 goal method만 쓰고, 그 method는 고장 난 전등에 안 맞는다.
-// - TwoLamps()를 On으로 풀면 4단계다: !TURN-ON LAMP1, !TURN-OFF LAMP1, !REPAIR LAMP2, !TURN-ON LAMP2.
+// - goal task는 HybridShop3Library만 푼다. TwoLamps()를 lib.FindPlans(...)(Shop3Library)로 풀면
+//   ShopPlanningException "Goal task ... needs HybridShop3Library"가 난다. goal method가 있어도 마찬가지다.
+// - TwoLamps()를 hybrid.FindPlans(...)로 풀면 4단계다: !TURN-ON LAMP1, !TURN-OFF LAMP1, !REPAIR LAMP2, !TURN-ON LAMP2.
 //   두 번째 목표를 쫓을 때 지금 할 수 있는 action은 모두 후보이고(정의 순서상 !turn-off가 !repair보다 앞), 첫 목표는 이미
 //   끝난 task라 다시 확인하지 않는다. 그래서 계획이 끝났을 때 lamp1은 꺼져 있다. 이것이 목표 간섭이다(docs/hybrid.md 6장).
 //   !repair는 목표 (on lamp2)를 직접 만들지 않지만 action 후보라서 쓰인다.
 // - 고치는 방법 둘. 둘 다 3단계 !TURN-ON LAMP1, !REPAIR LAMP2, !TURN-ON LAMP2가 된다.
-//   1) action으로 쓸 operator를 줄인다: On with { Operators = ["!turn-on", "!repair"] }
+//   1) action으로 쓸 operator를 줄인다: hybrid: new HybridOptions { Operators = ["!turn-on", "!repair"] }
 //   2) 함께 참이어야 하는 목표는 goal task 하나로 준다: BothOn()
 // - BothOn(): (:goal (and (on lamp1) (on lamp2)))는 나누지 않는다. head가 (and ...) 전체와 맞는 goal method가 없으므로
 //   action으로만 풀고, 목표 전체가 참이 될 때까지 끝나지 않는다. ActionOrdering을 GoalCount로 바꿔서도 풀어 본다.
@@ -40,16 +40,13 @@ namespace GettingStarted.Examples;
 //   var lib = new Shop3Library();
 //   lib.AddDomain(HybridLightExample.BuildDomain());
 //   var hybrid = new HybridShop3Library(lib);
-//   PlanResultPrinter.Print("two lamps", hybrid.FindPlans(HybridLightExample.TwoLamps(), hybrid: HybridLightExample.On));
-//   PlanResultPrinter.Print("both on", hybrid.FindPlans(HybridLightExample.BothOn(), hybrid: HybridLightExample.On));
+//   PlanResultPrinter.Print("two lamps", hybrid.FindPlans(HybridLightExample.TwoLamps()));
+//   PlanResultPrinter.Print("both on", hybrid.FindPlans(HybridLightExample.BothOn()));
 //   PlanResultPrinter.Print("unreachable", hybrid.FindPlans(HybridLightExample.Unreachable(5),
 //       options: new PlanOptions { TimeLimit = TimeSpan.FromSeconds(2) },
-//       hybrid: HybridLightExample.On with { MaxStepsPerGoal = 6 }));
+//       hybrid: new HybridOptions { MaxStepsPerGoal = 6 }));
 public static class HybridLightExample
 {
-    /// <summary>goal task를 켠 기본 옵션. 나머지는 기본값(DefinitionOrder, MaxStepsPerGoal 20, 모든 operator).</summary>
-    public static readonly HybridOptions On = new() { Enabled = true };
-
     public static Domain BuildDomain()
     {
         var light = Var("light");

@@ -27,7 +27,7 @@ dotnet run --project src/Shop3.Cli -- plan samples/GettingStarted/delivery.domai
 | 경로 | 내용 |
 |---|---|
 | `src/Shop3` | 라이브러리: 엔진, `.lisp` 텍스트 입력, C# 빌더(`Shop3.Building`), JSON 입력(`Shop3.Json`) |
-| `src/Shop3.Hybrid` | HybridShop3: goal task `(:goal g)`를 더한다. 기본으로 꺼져 있다. 안내: [docs/hybrid.md](docs/hybrid.md) |
+| `src/Shop3.Hybrid` | HybridShop3: goal task `(:goal g)`를 더한다. goal task는 `HybridShop3Library`만 푼다. 안내: [docs/hybrid.md](docs/hybrid.md) |
 | `src/Shop3.Cli` | CLI `shop3`: `plan`(`--json`이면 결과도 JSON), `to-lisp`, `validate` |
 | `samples/GettingStarted` | 시작 예제: domain과 problem을 C# 빌더로 정의하고 푼다 |
 | `tests/` | 일반 테스트, Lisp 원본 비교 테스트(`tests/fixtures`), 실험실 로봇 시나리오 |

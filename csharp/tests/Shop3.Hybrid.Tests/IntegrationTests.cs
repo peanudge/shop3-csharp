@@ -10,7 +10,7 @@ namespace Shop3.Hybrid.Tests;
 /// </summary>
 public class IntegrationTests
 {
-    static readonly HybridOptions On = new() { Enabled = true };
+    static readonly HybridOptions Defaults = new();
     static readonly TimeSpan Guard = TimeSpan.FromSeconds(30);
 
     static (HybridShop3Library Hybrid, Shop3Library Library) Load(string text)
@@ -63,7 +63,7 @@ public class IntegrationTests
         var r = hybrid.FindPlans(
             lib.LastProblem!,
             new PlanOptions { TimeLimit = TimeSpan.FromMilliseconds(200) },
-            On with { MaxStepsPerGoal = 50 });
+            Defaults with { MaxStepsPerGoal = 50 });
         sw.Stop();
         Assert.True(r.TimedOut);
         Assert.Empty(r.Plans);
@@ -74,7 +74,7 @@ public class IntegrationTests
     {
         var (hybrid, lib) = Load(BrokenLamp);
         Assert.ThrowsAny<OperationCanceledException>(() =>
-            hybrid.FindPlans(lib.LastProblem!, null, On, new CancellationToken(true)));
+            hybrid.FindPlans(lib.LastProblem!, null, Defaults, new CancellationToken(true)));
     }
 
     [Fact] public void Concurrent_SameResultsAsSequential()
@@ -89,7 +89,7 @@ public class IntegrationTests
         ];
         string Run((string Problem, Which Which) c) =>
             PlanFormatter.FormatOracle(hybrid.FindPlans(
-                lib.GetProblem(c.Problem), new PlanOptions { Which = c.Which, PlanTree = true, TimeLimit = Guard }, On));
+                lib.GetProblem(c.Problem), new PlanOptions { Which = c.Which, PlanTree = true, TimeLimit = Guard }, Defaults));
 
         var expected = cases.Select(Run).ToArray();
         var work = Enumerable.Range(0, 64).Select(i => i % cases.Length).ToArray();
@@ -110,10 +110,10 @@ public class IntegrationTests
               ((off lamp1))
               ((:goal (on lamp1))))
             """);
-        var first = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { TimeLimit = Guard }, On);
+        var first = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { TimeLimit = Guard }, Defaults);
         Assert.Equal(["(!TURN-ON-EXPENSIVE LAMP1)"], Steps(first));
 
-        var r = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { OptimizeCost = true, TimeLimit = Guard }, On);
+        var r = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { OptimizeCost = true, TimeLimit = Guard }, Defaults);
         Assert.False(r.TimedOut);
         var plan = Assert.Single(r.Plans);
         Assert.Equal(["(!TURN-ON-CHEAP LAMP1)"], Steps(r));
@@ -124,7 +124,7 @@ public class IntegrationTests
     {
         var (hybrid, lib) = Load(BrokenLamp);
         var r = hybrid.FindPlans(
-            lib.LastProblem!, new PlanOptions { Which = Which.All, CollectState = true, TimeLimit = Guard }, On);
+            lib.LastProblem!, new PlanOptions { Which = Which.All, CollectState = true, TimeLimit = Guard }, Defaults);
         Assert.False(r.TimedOut);
         Assert.NotEmpty(r.Plans);
         Assert.Equal(r.Plans.Count, r.FinalStates!.Count);
@@ -147,7 +147,7 @@ public class IntegrationTests
               ((off lamp1))
               ((:unordered (:goal (on lamp1)) (!open-door))))
             """);
-        var r = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { CollectState = true, TimeLimit = Guard }, On);
+        var r = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { CollectState = true, TimeLimit = Guard }, Defaults);
         var steps = Steps(r);
         Assert.Equal(2, steps.Length);
         Assert.Contains("(!TURN-ON LAMP1)", steps);
@@ -174,7 +174,7 @@ public class IntegrationTests
               ((off lamp1) (on lamp2))
               ((light-both)))
             """);
-        var r = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { PlanTree = true, TimeLimit = Guard }, On);
+        var r = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { PlanTree = true, TimeLimit = Guard }, Defaults);
         Assert.Equal(["(!TURN-ON LAMP1)"], Steps(r));
         var tree = SExprPrinter.Prin1(Assert.Single(r.Trees!));
         Assert.Equal(

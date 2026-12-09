@@ -51,4 +51,5 @@
 | [ADR-014](ADR-014-explain-by-plain-question.md) | 문서는 개념을 이름만 대지 않고, 그 개념이 묻는 질문으로 풀어서 설명한다 | APPROVED |
 | [ADR-015](ADR-015-symexpr-stays-object.md) | SymExpr 값은 `object`로 담는다 (C# 15 union·클래스 계층을 쓰지 않는다) | APPROVED |
 | [ADR-016](ADR-016-method-without-branch.md) | 분기가 하나인 메서드는 `Branch` 없이 `Method(head, pre, subtasks)`로 쓴다 | APPROVED |
-| [ADR-017](ADR-017-hybrid-goal-tasks.md) | HybridShop3: APL의 goal task를 별도 프로젝트로 더한다 | APPROVED |
+| [ADR-017](ADR-017-hybrid-goal-tasks.md) | HybridShop3: APL의 goal task를 별도 프로젝트로 더한다 | SUPERSEDED by ADR-018 |
+| [ADR-018](ADR-018-goal-tasks-only-in-hybrid.md) | goal task는 `HybridShop3Library`만 푼다 (켜고 끄는 옵션 없음) | APPROVED |

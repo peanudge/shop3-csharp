@@ -20,7 +20,7 @@ public class OrderingTests
         var lib = new Shop3Library();
         lib.LoadText(text);
         var r = new HybridShop3Library(lib).FindPlans(
-            lib.LastProblem!, null, new HybridOptions { Enabled = true, ActionOrdering = ordering });
+            lib.LastProblem!, null, new HybridOptions { ActionOrdering = ordering });
         return [.. r.Plans[0].Steps.Select(s => SExprPrinter.Prin1(s.Action))];
     }
 

@@ -121,10 +121,7 @@ public class DocsExamplesTests
     [Fact] public void Lights_Builder()
     {
         var (hybrid, problem) = LightsBuilder();
-        var result = hybrid.FindPlans(
-            problem,
-            options: new PlanOptions(),
-            hybrid: new HybridOptions { Enabled = true });
+        var result = hybrid.FindPlans(problem);
 
         Assert.Equal(OneLine(LightsPlan), Steps(result));
     }
@@ -135,20 +132,17 @@ public class DocsExamplesTests
         var lib = new Shop3Library();
         lib.LoadText(lispText);
         var hybrid = new HybridShop3Library(lib);
-        var result = hybrid.FindPlans(
-            lib.GetProblem("two-lamps"),
-            hybrid: new HybridOptions { Enabled = true });
+        var result = hybrid.FindPlans(lib.GetProblem("two-lamps"));
 
         Assert.Equal(OneLine(LightsPlan), Steps(result));
     }
 
-    [Fact] public void Lights_Disabled_NoPlan()
+    [Fact] public void Lights_Shop3Library_Throws()
     {
-        // The guide: with hybrid off, (:goal ...) is a plain compound task, and the goal method alone cannot turn on
-        // the broken lamp2.
+        // The guide: Shop3Library does not plan goal tasks, even with a goal method (ADR-018).
         var (hybrid, problem) = LightsBuilder();
-        var result = hybrid.FindPlans(problem);
-        Assert.Empty(result.Plans);
+        var e = Assert.Throws<ShopPlanningException>(() => hybrid.Library.FindPlans(problem));
+        Assert.Contains("needs HybridShop3Library", e.Message);
     }
 
     [Fact] public void Lights_PlanTree()
@@ -156,8 +150,7 @@ public class DocsExamplesTests
         var (hybrid, problem) = LightsBuilder();
         var result = hybrid.FindPlans(
             problem,
-            options: new PlanOptions { PlanTree = true },
-            hybrid: new HybridOptions { Enabled = true });
+            options: new PlanOptions { PlanTree = true });
         string tree = SExprPrinter.Prin1(result.Trees![0]);
 
         Assert.Equal(OneLine(LightsTree), tree);
@@ -171,7 +164,7 @@ public class DocsExamplesTests
         var result = new HybridShop3Library(lib).FindPlans(
             lib.GetProblem("lit"),
             options: new PlanOptions { PlanTree = true },
-            hybrid: new HybridOptions { Enabled = true });
+            hybrid: new HybridOptions());
         Assert.Equal(
             "(((:GOAL (ON LAMP2)) SWITCH-ON ((1.0 (!TURN-ON LAMP2) 0) ((:GOAL (ON LAMP2)) NIL NIL))))",
             SExprPrinter.Prin1(result.Trees![0]));
@@ -185,7 +178,6 @@ public class DocsExamplesTests
             options: new PlanOptions { Which = Which.First, TimeLimit = TimeSpan.FromSeconds(5) },
             hybrid: new HybridOptions
             {
-                Enabled = true,
                 ActionOrdering = ActionOrdering.GoalCount,
                 MaxStepsPerGoal = 20,
                 Operators = ["!turn-on", "!repair"],
@@ -201,7 +193,7 @@ public class DocsExamplesTests
         return new HybridShop3Library(lib).FindPlans(
             lib.GetProblem(problemName),
             options: new PlanOptions { CollectState = true },
-            hybrid: new HybridOptions { Enabled = true, ActionOrdering = ActionOrdering.GoalCount });
+            hybrid: new HybridOptions { ActionOrdering = ActionOrdering.GoalCount });
     }
 
     static string RoomWithMethod => RoomLisp.Replace(
@@ -250,7 +242,7 @@ public class DocsExamplesTests
         lib.AddDomain(domain);
         var result = new HybridShop3Library(lib).FindPlans(
             problem,
-            hybrid: new HybridOptions { Enabled = true, ActionOrdering = ActionOrdering.GoalCount });
+            hybrid: new HybridOptions { ActionOrdering = ActionOrdering.GoalCount });
 
         Assert.Equal(OneLine(BothWithMethodPlan), $"both: {Steps(result)}");
     }
