@@ -55,3 +55,4 @@
 | [ADR-018](ADR-018-goal-tasks-only-in-hybrid.md) | goal task는 `HybridShop3Library`만 푼다 (켜고 끄는 옵션 없음) | APPROVED |
 | [ADR-019](ADR-019-hybrid-search-guidance.md) | goal task 탐색은 깊이 우선 그대로 두고, 완화 분석으로 가지치기와 순서만 더한다 | APPROVED |
 | [ADR-020](ADR-020-linear-shop-union.md) | prover의 답 합치기(`shop-union`)는 결과를 그대로 두고 선형 시간에 계산한다 | APPROVED |
+| [ADR-021](ADR-021-goal-task-definition.md) | goal task의 정의 — 지금 state에서 `g`가 증명될 때까지 정제하는 task이고, `g`는 부분 조건이다 | APPROVED |
