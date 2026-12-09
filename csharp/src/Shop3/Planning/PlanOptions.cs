@@ -43,6 +43,11 @@ public sealed record PlanOptions
     /// console to write to). Use <see cref="PlanResult"/>'s counters and elapsed time instead.
     /// </summary>
     public int Verbose { get; init; }
+    /// <summary>
+    /// Supplies the reductions of the task names it claims, in place of methods (used by Shop3.Hybrid). Null: methods
+    /// only, as in the Lisp.
+    /// </summary>
+    internal ITaskReducer? TaskReducer { get; init; }
 
     /// <summary>
     /// Parses a <c>find-plans</c> keyword plist, e.g. <c>(:which :all :optimize-cost t :problem p)</c>.

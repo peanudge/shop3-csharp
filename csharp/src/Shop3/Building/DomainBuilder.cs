@@ -115,7 +115,7 @@ public sealed class DomainBuilder
 
     DomainBuilder AddMethod(Symbol? id, TaskExpr head, MethodBranchSpec[] branches)
     {
-        if (Dsl.Req(head.Sexpr, "method head") is not Cons { Car: Symbol { IsKeyword: false, IsPrimitive: false, IsVariable: false } })
+        if (Dsl.Req(head.Sexpr, "method head") is not Cons { Car: Symbol { IsPrimitive: false, IsVariable: false } })
             throw new ArgumentException($"method head {SExprPrinter.Prin1(head.Sexpr)} must be a compound task (a name without '!')", nameof(head));
         if (branches.Length == 0) throw new ArgumentException("a method needs at least one Branch(...)", nameof(branches));
         var item = new List<object> { MethodK };
