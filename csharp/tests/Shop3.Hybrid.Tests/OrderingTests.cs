@@ -6,6 +6,9 @@ namespace Shop3.Hybrid.Tests;
 /// <summary>The action orderings (design spec, "휴리스틱"): GoalCount prefers actions that leave fewer unmet conjuncts.</summary>
 public class OrderingTests
 {
+    // ActionOrdering orders the depth-first path's action candidates; the classical solver (the default) ignores it.
+    static readonly HybridOptions Defaults = new() { GoalSearch = GoalSearch.DepthFirst };
+
     const string Text = """
         (defdomain light
           ((:operator (!turn-off ?l) ((on ?l)) ((on ?l)) ((off ?l)))
@@ -20,7 +23,7 @@ public class OrderingTests
         var lib = new Shop3Library();
         lib.LoadText(text);
         var r = new HybridShop3Library(lib).FindPlans(
-            lib.LastProblem!, null, new HybridOptions { ActionOrdering = ordering });
+            lib.LastProblem!, null, Defaults with { ActionOrdering = ordering });
         return [.. r.Plans[0].Steps.Select(s => SExprPrinter.Prin1(s.Action))];
     }
 
@@ -94,7 +97,7 @@ public class OrderingTests
         var lib = new Shop3Library();
         lib.LoadText(Broken);
         var r = new HybridShop3Library(lib).FindPlans(lib.LastProblem!, null,
-            new HybridOptions { ActionOrdering = ActionOrdering.RelaxedPlan, PruneUnreachableGoals = false });
+            Defaults with { ActionOrdering = ActionOrdering.RelaxedPlan, PruneUnreachableGoals = false });
         Assert.Equal(["(!REPAIR LAMP2)", "(!TURN-ON LAMP2)"], r.Plans[0].Steps.Select(s => SExprPrinter.Prin1(s.Action)));
     }
 
@@ -118,7 +121,7 @@ public class OrderingTests
 
     [Fact] public void RelaxedPlan_BlindToDeletes_TieKeepsDefinitionOrder()
     {
-        // docs/hybrid.md 6장 both: after either action the relaxed plan has one action, so definition order decides.
+        // docs/hybrid.md 7장 both: after either action the relaxed plan has one action, so definition order decides.
         const string text = """
             (defdomain room
               ((:operator (!lay-carpet) () () ((carpeted)))

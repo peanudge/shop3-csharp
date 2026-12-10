@@ -12,6 +12,9 @@ public class PruningTests
 {
     static readonly TimeSpan Guard = TimeSpan.FromSeconds(30);
 
+    // PruneUnreachableGoals acts on the depth-first path; the classical solver (the default) prunes with h = infinity.
+    static readonly HybridOptions Defaults = new() { GoalSearch = GoalSearch.DepthFirst };
+
     static string Lamps(int count, string goal) => $$"""
         (defdomain light
           ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
@@ -36,7 +39,7 @@ public class PruningTests
     [Fact] public void Unreachable_ManyLamps_NoPlanAtOnce()
     {
         var sw = Stopwatch.StartNew();
-        var r = Run(Lamps(8, "(on missing)"), new HybridOptions());
+        var r = Run(Lamps(8, "(on missing)"), Defaults);
         sw.Stop();
         Assert.False(r.TimedOut);
         Assert.Empty(r.Plans);
@@ -45,22 +48,22 @@ public class PruningTests
 
     [Fact] public void Unreachable_WithoutPruning_TimesOut()
     {
-        var r = Run(Lamps(8, "(on missing)"), new HybridOptions { PruneUnreachableGoals = false },
+        var r = Run(Lamps(8, "(on missing)"), Defaults with { PruneUnreachableGoals = false },
             limit: TimeSpan.FromMilliseconds(300));
         Assert.True(r.TimedOut);
     }
 
     [Fact] public void UnreachableConjunct_NoPlanAtOnce()
     {
-        var r = Run(Lamps(8, "(and (on lamp1) (powered house))"), new HybridOptions());
+        var r = Run(Lamps(8, "(and (on lamp1) (powered house))"), Defaults);
         Assert.False(r.TimedOut);
         Assert.Empty(r.Plans);
     }
 
     [Fact] public void ReachableGoal_Unchanged() =>
         Assert.Equal(
-            AllPlans(Run(Lamps(2, "(and (on lamp1) (on lamp0))"), new HybridOptions { PruneUnreachableGoals = false }, Which.All)),
-            AllPlans(Run(Lamps(2, "(and (on lamp1) (on lamp0))"), new HybridOptions(), Which.All)));
+            AllPlans(Run(Lamps(2, "(and (on lamp1) (on lamp0))"), Defaults with { PruneUnreachableGoals = false }, Which.All)),
+            AllPlans(Run(Lamps(2, "(and (on lamp1) (on lamp0))"), Defaults, Which.All)));
 
     [Fact] public void ReachableOnlyThroughInternalOperator_NotPruned()
     {
@@ -73,7 +76,7 @@ public class PruningTests
             (defproblem p d
               ((off lamp1))
               ((:goal (on lamp1))))
-            """, new HybridOptions());
+            """, Defaults);
         Assert.Equal([["(!!WIRE LAMP1)", "(!TURN-ON LAMP1)"]], AllPlans(r));
     }
 
@@ -87,7 +90,7 @@ public class PruningTests
             (defproblem p d
               ((off lamp1))
               ((:goal (on lamp1))))
-            """, new HybridOptions { Operators = ["!turn-on"] });
+            """, Defaults with { Operators = ["!turn-on"] });
         Assert.Equal([["(!WIRE LAMP1)", "(!TURN-ON LAMP1)"]], AllPlans(r));
     }
 }

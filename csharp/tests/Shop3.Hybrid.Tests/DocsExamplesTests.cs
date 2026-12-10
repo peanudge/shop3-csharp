@@ -35,20 +35,19 @@ public class DocsExamplesTests
         (!TURN-ON LAMP2)
         """;
 
-    // ---- docs/hybrid.md "4. 계획 트리" ----
+    // ---- docs/hybrid.md "5. 계획 트리" ----
 
     const string LightsTree = """
         (((:GOAL (ON LAMP1)) SWITCH-ON
            ((1.0 (!TURN-ON LAMP1) 0)
             ((:GOAL (ON LAMP1)) NIL NIL)))
-         ((:GOAL (ON LAMP2)) GOAL-ACTION
+         ((:GOAL (ON LAMP2)) GOAL-PLAN
            ((1.0 (!REPAIR LAMP2) 1)
-            ((:GOAL (ON LAMP2)) SWITCH-ON
-              ((1.0 (!TURN-ON LAMP2) 2)
-               ((:GOAL (ON LAMP2)) NIL NIL))))))
+            (1.0 (!TURN-ON LAMP2) 2)
+            ((:GOAL (ON LAMP2)) NIL NIL))))
         """;
 
-    // ---- docs/hybrid.md "6. 목표 간섭과 goal task 설계" ----
+    // ---- docs/hybrid.md "7. 목표 간섭과 goal task 설계" ----
 
     internal const string RoomLisp = """
         (defdomain room
@@ -60,8 +59,9 @@ public class DocsExamplesTests
         """;
 
     const string CarpetFirstPlan = "carpet-first: (!LAY-CARPET) (!PAINT-WALL)        마지막 상태 (PAINTED)";
-    const string PaintFirstPlan = "paint-first:  (!PAINT-WALL) (!LAY-CARPET)        마지막 상태 (PAINTED) (CARPETED)";
-    const string BothPlan = "both:         (!LAY-CARPET) (!PAINT-WALL) (!LAY-CARPET)";
+    const string PaintFirstPlan = "paint-first:  (!PAINT-WALL) (!LAY-CARPET)        마지막 상태 (CARPETED) (PAINTED)";
+    const string BothPlan = "both:         (!PAINT-WALL) (!LAY-CARPET)";
+    const string BothDepthFirstPlan = "both (DepthFirst): (!LAY-CARPET) (!PAINT-WALL) (!LAY-CARPET)";
     const string BothWithMethodPlan = "both:         (!PAINT-WALL) (!LAY-CARPET)";
 
     internal const string RoomAndMethodLisp = """
@@ -178,6 +178,7 @@ public class DocsExamplesTests
             options: new PlanOptions { Which = Which.First, TimeLimit = TimeSpan.FromSeconds(5) },
             hybrid: new HybridOptions
             {
+                GoalSearch = GoalSearch.DepthFirst,
                 ActionOrdering = ActionOrdering.GoalCount,
                 MaxStepsPerGoal = 20,
                 Operators = ["!turn-on", "!repair"],
@@ -186,15 +187,17 @@ public class DocsExamplesTests
         Assert.Equal(OneLine(LightsPlan), Steps(result));
     }
 
-    static PlanResult Room(string problemName, string text = RoomLisp)
+    static PlanResult Room(string problemName, string text = RoomLisp, GoalSearch search = GoalSearch.Classical)
     {
         var lib = new Shop3Library();
         lib.LoadText(text);
         return new HybridShop3Library(lib).FindPlans(
             lib.GetProblem(problemName),
-            options: new PlanOptions { CollectState = true },
-            hybrid: new HybridOptions { ActionOrdering = ActionOrdering.GoalCount });
+            options: new PlanOptions { CollectState = true, PlanTree = true },
+            hybrid: new HybridOptions { GoalSearch = search });
     }
+
+    static string Tree(PlanResult r) => SExprPrinter.Prin1(r.Trees![0]);
 
     internal static string RoomWithMethod => RoomLisp.Replace(
         "((:operator (!lay-carpet) () () ((carpeted)))",
@@ -208,13 +211,38 @@ public class DocsExamplesTests
         Assert.Equal(OneLine(PaintFirstPlan), OneLine($"paint-first: {Steps(paintFirst)} 마지막 상태 {FinalState(paintFirst)}"));
     }
 
-    [Fact] public void Room_AndGoal_ActionsOnly_NotShortest() =>
+    [Fact] public void Room_AndGoal_ActionsOnly()
+    {
         Assert.Equal(OneLine(BothPlan), $"both: {Steps(Room("both"))}");
+        // The guide: depth-first tries one action at a time and finds a longer plan first.
+        Assert.Equal(OneLine(BothDepthFirstPlan), $"both (DepthFirst): {Steps(Room("both", search: GoalSearch.DepthFirst))}");
+    }
+
+    [Fact] public void Room_AndGoal_WhichAll_OnePlanPerGoalState()
+    {
+        // The guide (4장): Which.All gives one plan per goal state with the classical solver, more with depth-first.
+        PlanResult All(GoalSearch search)
+        {
+            var lib = new Shop3Library();
+            lib.LoadText(RoomLisp);
+            return new HybridShop3Library(lib).FindPlans(
+                lib.GetProblem("both"),
+                options: new PlanOptions { Which = Which.All },
+                hybrid: new HybridOptions { GoalSearch = search });
+        }
+        Assert.Single(All(GoalSearch.Classical).Plans);
+        Assert.Equal(2, All(GoalSearch.DepthFirst).Plans.Count);
+    }
 
     [Fact] public void Room_AndGoalMethod_Lisp()
     {
         Assert.Contains("paint-then-carpet", RoomWithMethod);
-        Assert.Equal(OneLine(BothWithMethodPlan), $"both: {Steps(Room("both", RoomWithMethod))}");
+        var r = Room("both", RoomWithMethod);
+        Assert.Equal(OneLine(BothWithMethodPlan), $"both: {Steps(r)}");
+        // The guide: the method is used instead of the solver, also on the depth-first path.
+        Assert.Contains("PAINT-THEN-CARPET", Tree(r));
+        Assert.DoesNotContain("GOAL-PLAN", Tree(r));
+        Assert.Equal(OneLine(BothWithMethodPlan), $"both: {Steps(Room("both", RoomWithMethod, GoalSearch.DepthFirst))}");
     }
 
     [Fact] public void Room_AndGoalMethod_Builder()
@@ -240,25 +268,26 @@ public class DocsExamplesTests
 
         var lib = new Shop3Library();
         lib.AddDomain(domain);
-        var result = new HybridShop3Library(lib).FindPlans(
-            problem,
-            hybrid: new HybridOptions { ActionOrdering = ActionOrdering.GoalCount });
+        var result = new HybridShop3Library(lib).FindPlans(problem);
 
         Assert.Equal(OneLine(BothWithMethodPlan), $"both: {Steps(result)}");
     }
 
     [Fact] public void Room_AndGoalMethod_ConjunctOrderMatters()
     {
-        // The guide: a goal method's head unifies with the goal formula as written, conjunct order included.
+        // The guide: a goal method's head unifies with the goal formula as written, conjunct order included. The
+        // swapped goal is solved by actions: the solver's GOAL-PLAN, not the method's branch.
         var text = RoomWithMethod + "\n(defproblem both-swapped room () ((:goal (and (painted) (carpeted)))))";
-        Assert.Equal("(!LAY-CARPET) (!PAINT-WALL) (!LAY-CARPET)", Steps(Room("both-swapped", text)));
+        var tree = Tree(Room("both-swapped", text));
+        Assert.Contains("GOAL-PLAN", tree);
+        Assert.DoesNotContain("PAINT-THEN-CARPET", tree);
     }
 
     [Fact] public void Guide_ContainsSnippetsAndOutputs()
     {
         var guide = File.ReadAllText(GuidePath()).ReplaceLineEndings("\n");
         foreach (var text in new[] { LightsLisp, LightsPlan, LightsTree, RoomLisp, RoomAndMethodLisp,
-                     CarpetFirstPlan, PaintFirstPlan, BothPlan, BothWithMethodPlan })
+                     CarpetFirstPlan, PaintFirstPlan, BothPlan, BothDepthFirstPlan, BothWithMethodPlan })
             Assert.Contains(text.ReplaceLineEndings("\n"), guide);
     }
 

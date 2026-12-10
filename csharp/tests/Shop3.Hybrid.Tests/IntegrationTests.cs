@@ -11,6 +11,7 @@ namespace Shop3.Hybrid.Tests;
 public class IntegrationTests
 {
     static readonly HybridOptions Defaults = new();
+    static readonly HybridOptions DepthFirst = new() { GoalSearch = GoalSearch.DepthFirst };
     static readonly TimeSpan Guard = TimeSpan.FromSeconds(30);
 
     static (HybridShop3Library Hybrid, Shop3Library Library) Load(string text)
@@ -63,7 +64,8 @@ public class IntegrationTests
         var r = hybrid.FindPlans(
             lib.LastProblem!,
             new PlanOptions { TimeLimit = TimeSpan.FromMilliseconds(200) },
-            Defaults with { MaxStepsPerGoal = 50, PruneUnreachableGoals = false });
+            // Depth-first: the classical solver (the default) proves the goal unreachable at once (h = infinity).
+            DepthFirst with { MaxStepsPerGoal = 50, PruneUnreachableGoals = false });
         sw.Stop();
         Assert.True(r.TimedOut);
         Assert.Empty(r.Plans);
@@ -102,6 +104,7 @@ public class IntegrationTests
     [Fact] public void OptimizeCost_Works()
     {
         // !turn-on-expensive comes first in definition order, so without OptimizeCost the first plan costs 5.
+        // Depth-first: the classical solver (the default) ignores OptimizeCost (ADR-022), see the next test.
         var (hybrid, lib) = Load("""
             (defdomain light
               ((:operator (!turn-on-expensive ?l) ((off ?l)) ((off ?l)) ((on ?l)) 5)
@@ -110,14 +113,30 @@ public class IntegrationTests
               ((off lamp1))
               ((:goal (on lamp1))))
             """);
-        var first = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { TimeLimit = Guard }, Defaults);
+        var first = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { TimeLimit = Guard }, DepthFirst);
         Assert.Equal(["(!TURN-ON-EXPENSIVE LAMP1)"], Steps(first));
 
-        var r = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { OptimizeCost = true, TimeLimit = Guard }, Defaults);
+        var r = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { OptimizeCost = true, TimeLimit = Guard }, DepthFirst);
         Assert.False(r.TimedOut);
         var plan = Assert.Single(r.Plans);
         Assert.Equal(["(!TURN-ON-CHEAP LAMP1)"], Steps(r));
         Assert.Equal("1", SExprPrinter.Prin1(plan.Cost));
+    }
+
+    [Fact] public void OptimizeCost_Classical_IgnoresCost()
+    {
+        // The classical solver counts actions, not cost, and gives one plan per goal state (ADR-022, user decision):
+        // both operators reach the same goal state, so only the first one found is a candidate.
+        var (hybrid, lib) = Load("""
+            (defdomain light
+              ((:operator (!turn-on-expensive ?l) ((off ?l)) ((off ?l)) ((on ?l)) 5)
+               (:operator (!turn-on-cheap ?l) ((off ?l)) ((off ?l)) ((on ?l)) 1)))
+            (defproblem p light
+              ((off lamp1))
+              ((:goal (on lamp1))))
+            """);
+        var r = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { OptimizeCost = true, TimeLimit = Guard }, Defaults);
+        Assert.Equal(["(!TURN-ON-EXPENSIVE LAMP1)"], Steps(r));
     }
 
     [Fact] public void WhichAll_Finite()
@@ -162,7 +181,8 @@ public class IntegrationTests
         // A goal that already holds is reduced to nothing (GOAL-HOLDS). Plan-tree extraction drops such a reduction,
         // as Lisp does for a method with no subtasks: inside a method the goal shows as a leaf without a label
         // ((:GOAL …) NIL NIL) — the re-posted (:goal (on lamp1)) after !turn-on, and (:goal (on lamp2)) — and GOAL-HOLDS
-        // is nowhere in the tree. The goal achieved by an action is labeled GOAL-ACTION.
+        // is nowhere in the tree. The goal achieved by an action is labeled GOAL-ACTION on the depth-first path
+        // (pinned here); the classical solver (the default) labels its plan GOAL-PLAN.
         var (hybrid, lib) = Load("""
             (defdomain light
               ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
@@ -174,7 +194,7 @@ public class IntegrationTests
               ((off lamp1) (on lamp2))
               ((light-both)))
             """);
-        var r = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { PlanTree = true, TimeLimit = Guard }, Defaults);
+        var r = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { PlanTree = true, TimeLimit = Guard }, DepthFirst);
         Assert.Equal(["(!TURN-ON LAMP1)"], Steps(r));
         var tree = SExprPrinter.Prin1(Assert.Single(r.Trees!));
         Assert.Equal(

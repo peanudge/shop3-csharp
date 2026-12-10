@@ -99,7 +99,10 @@ public class GoalActionTests
         Assert.Equal(["(!OPEN-DOOR)", "(!TURN-ON LAMP1)", "(!TURN-ON LAMP2)", "(!START-MEETING)"], Steps(r));
     }
 
-    [Fact] public void AndGoal_NotSplit_SolvedByActions()
+    [Theory]
+    [InlineData(GoalSearch.Classical)]
+    [InlineData(GoalSearch.DepthFirst)]
+    public void AndGoal_NotSplit_SolvedByActions(GoalSearch search)
     {
         // The atom goal method would apply to each conjunct if the `and` goal were split (rule 5). It is not: the
         // actions achieve the whole goal and the method's branch label is nowhere in the plan tree.
@@ -113,11 +116,11 @@ public class GoalActionTests
             (defproblem p light
               ((off lamp1) (off lamp2))
               ((:goal (and (on lamp1) (on lamp2)))))
-            """, new PlanOptions { PlanTree = true });
-        Assert.Equal(["(!TURN-ON LAMP1)", "(!TURN-ON LAMP2)"], Steps(r));
-        var tree = SExprPrinter.Prin1(Assert.Single(r.Trees!));
-        Assert.Contains("GOAL-ACTION", tree);
-        Assert.DoesNotContain("ATOM-ONLY", tree);
+            """, new PlanOptions { PlanTree = true, CollectState = true }, Defaults with { GoalSearch = search });
+        var atoms = Assert.Single(r.FinalStates!).Select(a => SExprPrinter.Prin1(a)).ToList();
+        Assert.Contains("(ON LAMP1)", atoms);
+        Assert.Contains("(ON LAMP2)", atoms);
+        Assert.DoesNotContain("ATOM-ONLY", SExprPrinter.Prin1(Assert.Single(r.Trees!)));
     }
 
     [Fact] public void DefinitionOrder_FirstDefinedOperatorFirst()

@@ -41,7 +41,7 @@ public enum GoalSearch
 public sealed record HybridOptions
 {
     /// <summary>How a goal task's actions are searched for (ADR-022).</summary>
-    public GoalSearch GoalSearch { get; init; } = GoalSearch.DepthFirst;
+    public GoalSearch GoalSearch { get; init; } = GoalSearch.Classical;
 
     /// <summary>The order in which a goal task's action candidates are tried (<see cref="GoalSearch.DepthFirst"/>).</summary>
     public ActionOrdering ActionOrdering { get; init; } = ActionOrdering.DefinitionOrder;

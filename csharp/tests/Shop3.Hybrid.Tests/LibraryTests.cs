@@ -75,6 +75,9 @@ public class LibraryTests
         Assert.Null(o.Operators);
     }
 
+    [Fact] public void DefaultGoalSearch_IsClassical() =>
+        Assert.Equal(GoalSearch.Classical, new HybridOptions().GoalSearch);
+
     [Fact] public void MaxStepsPerGoalBelowOne_Throws()
     {
         var lib = GoalLibrary();

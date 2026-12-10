@@ -19,13 +19,16 @@ public class SearchGuidanceIntegrationTests
 {
     static readonly TimeSpan Guard = TimeSpan.FromSeconds(30);
 
+    // ADR-019's pruning and ordering act on the depth-first path; the classical solver (the default) uses neither.
+    static readonly HybridOptions Defaults = new() { GoalSearch = GoalSearch.DepthFirst };
+
     static readonly HybridOptions[] Variants =
     [
-        new() { PruneUnreachableGoals = false },
-        new(),
-        new() { ActionOrdering = ActionOrdering.GoalCount },
-        new() { ActionOrdering = ActionOrdering.RelaxedPlan },
-        new() { ActionOrdering = ActionOrdering.RelaxedPlan, PruneUnreachableGoals = false },
+        Defaults with { PruneUnreachableGoals = false },
+        Defaults,
+        Defaults with { ActionOrdering = ActionOrdering.GoalCount },
+        Defaults with { ActionOrdering = ActionOrdering.RelaxedPlan },
+        Defaults with { ActionOrdering = ActionOrdering.RelaxedPlan, PruneUnreachableGoals = false },
     ];
 
     /// <summary>
@@ -220,7 +223,7 @@ public class SearchGuidanceIntegrationTests
             {
                 var r = hybrid.FindPlans(lib.GetProblem(problem),
                     new PlanOptions { Which = Which.All, CollectState = true, TimeLimit = Guard },
-                    new HybridOptions { ActionOrdering = ordering, PruneUnreachableGoals = prune });
+                    Defaults with { ActionOrdering = ordering, PruneUnreachableGoals = prune });
                 Assert.False(r.TimedOut);
                 return PlansAndStates(r);
             }
@@ -238,7 +241,7 @@ public class SearchGuidanceIntegrationTests
         string Tree(bool prune)
         {
             var r = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { PlanTree = true, TimeLimit = Guard },
-                new HybridOptions { PruneUnreachableGoals = prune });
+                Defaults with { PruneUnreachableGoals = prune });
             Assert.Equal(["(!TURN-ON LAMP1)"], Steps(r));
             return SExprPrinter.Prin1(Assert.Single(r.Trees!));
         }
@@ -307,7 +310,7 @@ public class SearchGuidanceIntegrationTests
         // Which.All with one switch: !turn-on now, or after flipping the switch up (flipping it back returns to a
         // passed state). No plan goes through !smash.
         (hybrid, lib) = Load(IrreversibleDetour(1));
-        var all = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { Which = Which.All, TimeLimit = Guard }, new HybridOptions());
+        var all = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { Which = Which.All, TimeLimit = Guard }, Defaults);
         Assert.Equal([["(!FLIP-UP S1)", "(!TURN-ON LAMP1)"], ["(!TURN-ON LAMP1)"]], SortedPlans(all));
     }
 
@@ -316,11 +319,11 @@ public class SearchGuidanceIntegrationTests
         // 12 switches: after !smash the unpruned search walks simple paths through 4,096 switch positions.
         var (hybrid, lib) = Load(IrreversibleDetour(12));
         var off = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { TimeLimit = TimeSpan.FromMilliseconds(300) },
-            new HybridOptions { PruneUnreachableGoals = false });
+            Defaults with { PruneUnreachableGoals = false });
         Assert.True(off.TimedOut);
 
         var sw = Stopwatch.StartNew();
-        var on = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { TimeLimit = Guard }, new HybridOptions());
+        var on = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { TimeLimit = Guard }, Defaults);
         sw.Stop();
         Assert.Equal(["(!TURN-ON LAMP1)"], Steps(on));
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2), $"elapsed {sw.Elapsed}");
@@ -383,7 +386,7 @@ public class SearchGuidanceIntegrationTests
         foreach (var ordering in new[] { ActionOrdering.DefinitionOrder, ActionOrdering.RelaxedPlan })
         {
             var r = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { TimeLimit = Guard },
-                new HybridOptions { ActionOrdering = ordering, MaxStepsPerGoal = 80 });
+                Defaults with { ActionOrdering = ordering, MaxStepsPerGoal = 80 });
             Assert.Equal(Enumerable.Repeat("(!TICK)", 70), Steps(r));
         }
     }
@@ -399,7 +402,7 @@ public class SearchGuidanceIntegrationTests
               ((at home) (road home mid) (road mid goal))
               ((:goal (at goal))))
             """);
-        var hybridOptions = new HybridOptions { ActionOrdering = ActionOrdering.RelaxedPlan };
+        var hybridOptions = Defaults with { ActionOrdering = ActionOrdering.RelaxedPlan };
         var first = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { TimeLimit = Guard }, hybridOptions);
         Assert.Equal(["(!TELEPORT HOME)"], Steps(first));
 
@@ -413,7 +416,7 @@ public class SearchGuidanceIntegrationTests
         var (hybrid, lib) = Load(DocsExamplesTests.LightsLisp);
         var r = hybrid.FindPlans(lib.GetProblem("two-lamps"),
             new PlanOptions { PlanTree = true, CollectState = true, TimeLimit = Guard },
-            new HybridOptions { ActionOrdering = ActionOrdering.RelaxedPlan });
+            Defaults with { ActionOrdering = ActionOrdering.RelaxedPlan });
         var tree = SExprPrinter.Prin1(Assert.Single(r.Trees!));
         Assert.Contains("GOAL-ACTION", tree);
         Assert.DoesNotContain("GOAL-HOLDS", tree);
@@ -432,7 +435,7 @@ public class SearchGuidanceIntegrationTests
               ((off lamp1))
               ((:unordered (:goal (on missing)) (!open-door))))
             """);
-        var r = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { Which = Which.All, TimeLimit = Guard }, new HybridOptions());
+        var r = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { Which = Which.All, TimeLimit = Guard }, Defaults);
         Assert.False(r.TimedOut);
         Assert.Empty(r.Plans);
     }
@@ -464,7 +467,7 @@ public class SearchGuidanceIntegrationTests
         var (hybrid, lib) = Load(BlockedByDeletes(24));
         var sw = Stopwatch.StartNew();
         var r = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { TimeLimit = TimeSpan.FromMilliseconds(200) },
-            new HybridOptions { ActionOrdering = ordering, MaxStepsPerGoal = 50 });
+            Defaults with { ActionOrdering = ordering, MaxStepsPerGoal = 50 });
         sw.Stop();
         Assert.True(r.TimedOut);
         Assert.Empty(r.Plans);
@@ -480,7 +483,7 @@ public class SearchGuidanceIntegrationTests
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
         var sw = Stopwatch.StartNew();
         Assert.ThrowsAny<OperationCanceledException>(() => hybrid.FindPlans(lib.LastProblem!, null,
-            new HybridOptions { ActionOrdering = ordering, MaxStepsPerGoal = 50 }, cts.Token));
+            Defaults with { ActionOrdering = ordering, MaxStepsPerGoal = 50 }, cts.Token));
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"elapsed {sw.Elapsed}");
     }
 
@@ -513,7 +516,7 @@ public class SearchGuidanceIntegrationTests
             """);
         var sw = Stopwatch.StartNew();
         var r = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { TimeLimit = TimeSpan.FromMilliseconds(200) },
-            new HybridOptions { Operators = [] });
+            Defaults with { Operators = [] });
         sw.Stop();
         Assert.Empty(r.Plans);
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2), $"elapsed {sw.Elapsed}");
