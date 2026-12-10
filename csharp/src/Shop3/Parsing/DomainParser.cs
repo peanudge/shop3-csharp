@@ -91,6 +91,7 @@ internal static class DomainParser
                 {
                     case "METHOD": ParseMethod(c); break;
                     case "OPERATOR": ParseOperator(c); break;
+                    case "%ACTION": ParseOperator(c, OperatorKind.Action); break; // internal: emitted by DomainBuilder.Action
                     case "OP": ParseOp(c); break;
                     case "-": ParseAxiom(c); break;
                     // PDDL items (pddl.lisp), accepted whatever the domain's :type option.
@@ -115,7 +116,7 @@ internal static class DomainParser
 
         // ---- operators (input.lisp :506-537, :539-574, :923-935) ----
 
-        void ParseOperator(Cons item)
+        void ParseOperator(Cons item, OperatorKind kind = OperatorKind.Operator)
         {
             var l = Lisp.Iterate(item).ToList();
             if (l.Count < 3 || l[1] is not Cons { Car: Symbol opName } head)
@@ -142,7 +143,8 @@ internal static class DomainParser
                 ProcessPre(u(pre)),
                 ProcessAddOrDelete(u(del)),
                 ProcessAddOrDelete(u(add)),
-                ProcessPre(u(cost))));
+                ProcessPre(u(cost)))
+            { Kind = kind });
         }
 
         void ParseOp(Cons item)

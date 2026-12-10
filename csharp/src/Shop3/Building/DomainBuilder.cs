@@ -25,7 +25,7 @@ namespace Shop3.Building;
 public sealed class DomainBuilder
 {
     static readonly Symbol DefdomainS = Symbol.Intern("DEFDOMAIN");
-    static readonly Symbol OperatorK = Symbol.Keyword("OPERATOR"), MethodK = Symbol.Keyword("METHOD"), AxiomK = Symbol.Keyword("-");
+    static readonly Symbol OperatorK = Symbol.Keyword("OPERATOR"), MethodK = Symbol.Keyword("METHOD"), ActionK = Symbol.Keyword("%ACTION"), AxiomK = Symbol.Keyword("-");
     static long lambdaCounter;
 
     readonly Symbol name;
@@ -84,6 +84,32 @@ public sealed class DomainBuilder
             delete?.Sexpr ?? Symbol.Nil,
             add?.Sexpr ?? Symbol.Nil,
         };
+        if (cost is { } c) item.Add(Dsl.Req(c.Sexpr, "cost"));
+        items.Add(Lisp.List([.. item]));
+        return this;
+    }
+
+    /// <summary>
+    /// An ActionSchema: an operator of kind <see cref="OperatorKind.Action"/>, shaped like <see cref="Operator"/>. The head
+    /// arguments are all variables, the parameters. Types are atoms in <paramref name="pre"/>, e.g. <c>Fact("truck", t)</c>.
+    /// The ActionSchema rules (every variable of the effects is a parameter, every parameter is bound by an atom of
+    /// <paramref name="pre"/>, no <c>eval</c>/<c>call</c>/... in it) are checked here: a violation throws <see cref="ArgumentException"/>.
+    /// </summary>
+    public DomainBuilder Action(TaskExpr head, Cond? pre = null, Effects? delete = null, Effects? add = null, Expr? cost = null)
+    {
+        if (Dsl.Req(head.Sexpr, "action head") is not Cons { Car: Symbol { IsPrimitive: true } })
+            throw new ArgumentException($"action head {SExprPrinter.Prin1(head.Sexpr)} must be a primitive task (Task(\"!name\", ...))", nameof(head));
+        object preList = pre is { } p ? Dsl.GoalList(p) : Symbol.Nil;
+        object delList = delete?.Sexpr ?? Symbol.Nil, addList = add?.Sexpr ?? Symbol.Nil;
+        try
+        {
+            PddlAction.CheckActionRules(head.Sexpr, preList, delList, addList);
+        }
+        catch (PddlAction.RuleViolation e)
+        {
+            throw new ArgumentException($"action {SExprPrinter.Prin1(head.Sexpr)}: {e.Message}", nameof(head), e);
+        }
+        var item = new List<object> { ActionK, head.Sexpr, preList, delList, addList };
         if (cost is { } c) item.Add(Dsl.Req(c.Sexpr, "cost"));
         items.Add(Lisp.List([.. item]));
         return this;
@@ -213,7 +239,7 @@ public sealed class DomainBuilder
     static string Describe(object item)
     {
         var parts = Lisp.Iterate(item).ToList();
-        var kind = ReferenceEquals(parts[0], OperatorK) ? "operator" : ReferenceEquals(parts[0], MethodK) ? "method" : "axiom";
+        var kind = ReferenceEquals(parts[0], OperatorK) ? "operator" : ReferenceEquals(parts[0], ActionK) ? "action" : ReferenceEquals(parts[0], MethodK) ? "method" : "axiom";
         var head = parts.Skip(1).FirstOrDefault(p => p is Cons) ?? Symbol.Nil;
         return $"{kind} {SExprPrinter.Prin1(head)}";
     }
