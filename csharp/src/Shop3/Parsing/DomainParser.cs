@@ -93,6 +93,13 @@ internal static class DomainParser
                     case "OPERATOR": ParseOperator(c); break;
                     case "OP": ParseOp(c); break;
                     case "-": ParseAxiom(c); break;
+                    // PDDL items (pddl.lisp), accepted whatever the domain's :type option.
+                    case "ACTION": ParseAction(c); break;
+                    case "TYPES":
+                        // Each axiom is parsed in turn and pushed, as the Lisp :types loop does.
+                        foreach (var axiom in PddlAction.TypeAxioms(c)) ParseAxiom((Cons)axiom);
+                        break;
+                    case "PREDICATES": break; // ignored, as in the Lisp original
                     default: throw Fail(item, $"unsupported domain item: :{key.Name}");
                 }
             }
@@ -176,6 +183,27 @@ internal static class DomainParser
                 ProcessAddOrDelete(u(del)),
                 ProcessAddOrDelete(u(add)),
                 u(cost)));
+        }
+
+        // ---- PDDL actions (pddl.lisp parse-domain-item :action, process-action) ----
+
+        void ParseAction(Cons item)
+        {
+            var raw = PddlAction.Translate(item, out var opName);
+            if (Domain.HasOperator(opName)) throw Fail(item, $"There is more than one operator named {SExprPrinter.Prin1(opName)}");
+            ValidateLogical(raw.Precondition);
+            ValidateLogical(raw.Delete);
+            ValidateLogical(raw.Add);
+            ValidateCost(raw.Cost, item);
+            var u = Unifier.UniquifyAnonymousVariables;
+            Domain.AddOperator(opName, raw with
+            {
+                Head = u(raw.Head),
+                Precondition = ProcessPre(u(raw.Precondition)),
+                Delete = ProcessAddOrDelete(u(raw.Delete)),
+                Add = ProcessAddOrDelete(u(raw.Add)),
+                Cost = ProcessPre(u(raw.Cost)),
+            });
         }
 
         // ---- axioms (input.lisp :89-115, :945-969) ----
