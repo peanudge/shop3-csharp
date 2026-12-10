@@ -38,7 +38,8 @@ internal sealed class StaticAnalysis
         foreach (var p in axiomPredicates)
         {
             var bodies = domain.AxiomsFor(p).SelectMany(a => a.Branches).Select(b => b.Body).ToList();
-            if (!bodies.All(RelaxedAnalysis.IsMonotone)) continue;
+            // An operator that also changes the head makes it dynamic, whatever its body says.
+            if (effectPredicates.Contains(p) || !bodies.All(RelaxedAnalysis.IsMonotone)) continue;
             var preds = new HashSet<Symbol>();
             foreach (var body in bodies) Predicates(body, preds);
             used[p] = preds;

@@ -15,10 +15,10 @@ public class StaticAnalysisTests
            (:- (quiet ?p) ((room ?p) (not (noisy ?p))))))
         """;
 
-    static StaticAnalysis Analyze()
+    static StaticAnalysis Analyze(string text = Text)
     {
         var lib = new Shop3Library();
-        lib.LoadText(Text);
+        lib.LoadText(text);
         return StaticAnalysis.Of(lib.LastDomain!);
     }
 
@@ -60,5 +60,82 @@ public class StaticAnalysisTests
     public void NonMonotoneAxiom_IsNotStaticAxiom()
     {
         Assert.False(Analyze().IsStaticAxiom(P("QUIET")));
+    }
+
+    [Fact]
+    public void AxiomHeadAlsoChangedByOperator_IsNotStaticAxiom()
+    {
+        var a = Analyze("""
+            (defdomain d
+              ((:operator (!mark ?x) () () ((p ?x)))
+               (:- (p ?x) ((room ?x)))))
+            """);
+        Assert.False(a.IsStatic(P("P")));
+        Assert.False(a.IsStaticAxiom(P("P")));
+    }
+
+    [Fact]
+    public void AxiomOverDynamicAxiom_BothAreNotStatic()
+    {
+        var a = Analyze("""
+            (defdomain d
+              ((:operator (!go ?x) () () ((at ?x)))
+               (:- (a ?x) ((at ?x)))
+               (:- (b ?x) ((a ?x)))))
+            """);
+        Assert.False(a.IsStaticAxiom(P("A")));
+        Assert.False(a.IsStaticAxiom(P("B")));
+    }
+
+    [Fact]
+    public void StaticAxiomOverStaticAxiom_BothAreStatic()
+    {
+        var a = Analyze("""
+            (defdomain d
+              ((:operator (!go ?x) () () ((at ?x)))
+               (:- (place ?x) ((location ?x)))
+               (:- (location ?x) ((room ?x)))))
+            """);
+        Assert.True(a.IsStaticAxiom(P("PLACE")));
+        Assert.True(a.IsStaticAxiom(P("LOCATION")));
+    }
+
+    [Fact]
+    public void CycleOverStaticPredicates_StaysStatic()
+    {
+        var a = Analyze("""
+            (defdomain d
+              ((:operator (!go ?x) () () ((at ?x)))
+               (:- (a ?x) ((room ?x)))
+               (:- (a ?x) ((b ?x)))
+               (:- (b ?x) ((a ?x)))))
+            """);
+        Assert.True(a.IsStaticAxiom(P("A")));
+        Assert.True(a.IsStaticAxiom(P("B")));
+    }
+
+    [Fact]
+    public void CycleTouchingChangingPredicate_BothAreDynamic()
+    {
+        var a = Analyze("""
+            (defdomain d
+              ((:operator (!go ?x) () () ((at ?x)))
+               (:- (a ?x) ((b ?x)))
+               (:- (b ?x) ((a ?x)))
+               (:- (b ?x) ((at ?x)))))
+            """);
+        Assert.False(a.IsStaticAxiom(P("A")));
+        Assert.False(a.IsStaticAxiom(P("B")));
+    }
+
+    [Fact]
+    public void ProtectionEntry_DoesNotMakePredicateDynamic()
+    {
+        var a = Analyze("""
+            (defdomain d
+              ((:operator (!go ?x) () () ((at ?x) (:protection (guarded ?x))))))
+            """);
+        Assert.True(a.IsStatic(P("GUARDED")));
+        Assert.False(a.IsStatic(P("AT")));
     }
 }
