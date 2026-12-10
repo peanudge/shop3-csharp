@@ -208,6 +208,27 @@ public class ClassicalIntegrationTests
         Assert.True(r.TimedOut);
     }
 
+    // ADR-020: grounding (!pair ?a ?b) over 100 objects asks the prover for 10,000 bindings. With the old repeated
+    // shop-union that took seconds between limit checks (about 3 s here, 25 s with 200 objects); the linear union
+    // keeps it short, so the 200 ms TimeLimit is honoured well within 2 s.
+    [Fact] public void Classical_TimeLimit_HeavyGrounding_Responsive()
+    {
+        var objects = string.Join(" ", Enumerable.Range(0, 100).Select(i => $"(n o{i})"));
+        var sw = Stopwatch.StartNew();
+        var (r, reducer) = Run($$"""
+            (defdomain d
+              ((:action pair
+                :parameters (?a ?b)
+                :precondition (and (n ?a) (n ?b))
+                :effect (p ?a ?b))))
+            (defproblem p d ({{objects}}) ((:goal (q))))
+            """, Classical, new PlanOptions { TimeLimit = TimeSpan.FromMilliseconds(200) });
+        sw.Stop();
+        Assert.Empty(r.Plans);
+        Assert.Equal(1, reducer.Solver!.Groundings);
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2), $"elapsed {sw.Elapsed}");
+    }
+
     [Fact] public void Classical_UnorderedSiblingUndoesGoal_ContinuesPursuit()
     {
         // Under :unordered the planner may put !turn-off between the plan's !turn-on and the re-posted goal, which then
