@@ -97,7 +97,7 @@ public class GrounderTests
         var s = Load(Delivery);
         var state = State(DeliveryState);
         var g = GroundOk(s, state);
-        int compared = CompareWithOperatorApplication(s, g, state);
+        int compared = CompareWithOperatorApplication(s, g, state).Count;
         Assert.Equal(1, compared); // only (!move r1 a b) is applicable at the start
     }
 
@@ -107,7 +107,8 @@ public class GrounderTests
         var s = Load(RichDelivery);
         var random = new Random(20261210);
         string[] robots = ["r1", "r2"], packages = ["p1", "p2"], places = ["a", "b", "c", "d"];
-        int compared = 0;
+        const int WalkSteps = 3;
+        int compared = 0, walked = 0;
         for (int i = 0; i < 50; i++)
         {
             var atoms = new List<string>();
@@ -127,23 +128,34 @@ public class GrounderTests
             }
             var state = State("(" + string.Join(" ", atoms) + ")");
             var g = GroundOk(s, state);
-            compared += CompareWithOperatorApplication(s, g, state);
+            // A short random walk inside the closure: the planner's state is kept in lockstep with the ground actions.
+            for (int step = 0; ; step++)
+            {
+                var unambiguous = CompareWithOperatorApplication(s, g, state);
+                compared += unambiguous.Count;
+                if (step == WalkSteps || unambiguous.Count == 0) break;
+                var a = unambiguous[random.Next(unambiguous.Count)];
+                var op = s.Domain.Operators[(Symbol)((Cons)a.Head).Car];
+                Assert.NotNull(OperatorApplication.Apply(s.Prover, state, a.Head, op, null, ProtectionList.Empty));
+                walked++;
+            }
         }
-        Assert.True(compared > 100, $"only {compared} actions compared");
+        Assert.True(walked >= 140, $"only {walked} walk steps taken");
+        Assert.True(compared > 1500, $"only {compared} actions compared");
     }
 
     /// <summary>
     /// For every head the planner could be given, the planner applies it exactly when some ground action with that head
     /// is applicable, and for an unambiguous head the planner's resulting dynamic atoms equal (state − Del) ∪ Add.
-    /// Returns how many unambiguous actions were compared.
+    /// Returns the unambiguous applicable actions, which were compared.
     /// </summary>
-    static int CompareWithOperatorApplication(Setup s, Grounding g, MixedState state)
+    static List<GroundAction> CompareWithOperatorApplication(Setup s, Grounding g, MixedState state)
     {
         var dynamicNow = DynamicAtoms(s, state);
         var present = new HashSet<int>(dynamicNow.Select(a => g.Atoms.TryGet(a, out var id) ? id : -1));
         bool Applicable(GroundAction a) => a.Pre.All(present.Contains) && !a.Neg.Any(present.Contains);
 
-        int compared = 0;
+        var compared = new List<GroundAction>();
         foreach (var group in g.Actions.GroupBy(a => SExprPrinter.Prin1(a.Head)))
         {
             var applicable = group.Where(Applicable).ToList();
@@ -163,7 +175,7 @@ public class GrounderTests
             var actual = DynamicAtoms(s, copy).Select(x => SExprPrinter.Prin1(x)).ToHashSet(StringComparer.Ordinal);
             Assert.True(expected.SetEquals(actual),
                 $"{group.Key}: expected {string.Join(" ", expected.Order())} but planner gave {string.Join(" ", actual.Order())}");
-            compared++;
+            compared.Add(a);
         }
 
         // Every head the planner can apply in this state is one of the ground actions.
@@ -233,6 +245,31 @@ public class GrounderTests
             """);
         Assert.Null(Ground(s, State("((thing a))"), out var reason));
         Assert.Equal(FallbackReason.OperatorNotGroundable, reason);
+    }
+
+    [Fact]
+    public void NegativeBeforeItsBindingPositive_Fallback()
+    {
+        // The planner proves NOT left to right: at the NOT, ?p is unbound, so the NOT fails whenever ?r holds anything.
+        var s = Load("""
+            (defdomain d
+              ((:operator (!op ?r) ((robot ?r) (not (holding ?r ?p)) (package ?p)) () ((done ?r)))))
+            """);
+        Assert.Null(Ground(s, State("((robot r1) (package p1))"), out var reason));
+        Assert.Equal(FallbackReason.OperatorNotGroundable, reason);
+    }
+
+    [Fact]
+    public void NegativeBoundByHeadVariable_Grounds()
+    {
+        // The planner binds ?r from the task before proving the precondition; the head stays non-ground here.
+        var s = Load("""
+            (defdomain d
+              ((:operator (!rest ?r) ((not (busy ?r))) () ((rested ?r)))))
+            """);
+        var g = Ground(s, State("((robot r1))"), out var reason);
+        Assert.Equal(FallbackReason.None, reason);
+        Assert.Empty(Assert.IsType<Grounding>(g).Actions);
     }
 
     [Fact]

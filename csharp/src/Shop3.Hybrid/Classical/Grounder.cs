@@ -63,7 +63,9 @@ internal static class Grounder
             if (allowed is not null && !allowed.Contains(name)) continue;
             // One renaming for head, precondition and effects, so the precondition's bindings apply to all of them.
             var std = Lisp.Iterate(Unifier.Standardize(Lisp.List(op.Head, op.Precondition, op.Delete, op.Add))).ToList();
-            if (!FormulaCompiler.TryToDnf(std[1], statics, out var dnf)) throw NotGroundable();
+            // The planner binds the head's variables from the task before it proves the precondition.
+            var headVariables = Variables(std[0]).ToHashSet();
+            if (!FormulaCompiler.TryToDnf(std[1], statics, out var dnf, headVariables)) throw NotGroundable();
             CheckEffects(std[2], statics);
             CheckEffects(std[3], statics);
             result.Add(new LiftedOperator(order, std[0], dnf, std[2], std[3]));
@@ -90,6 +92,13 @@ internal static class Grounder
             else if (!IsAtom(e)) throw NotGroundable();
         }
     }
+
+    static IEnumerable<Symbol> Variables(object x) => x switch
+    {
+        Symbol { IsVariable: true } v => [v],
+        Cons c => Variables(c.Car).Concat(Variables(c.Cdr)),
+        _ => [],
+    };
 
     /// <summary>FAIL and <c>(:protection a)</c> entries do not change the state's atoms.</summary>
     static bool IsSkipped(object effect) =>

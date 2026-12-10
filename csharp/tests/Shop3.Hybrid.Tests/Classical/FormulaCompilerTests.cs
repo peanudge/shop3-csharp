@@ -185,5 +185,34 @@ public class FormulaCompilerTests
         Assert.True(Compile("(forall (?r) ((room ?r)) ((not (painted ?r))))", out _));
 
     [Fact]
+    public void NegativeBeforeItsBindingPositive_Rejected() =>
+        // The prover proves NOT left to right with the bindings made so far: here ?p is still unbound.
+        Assert.False(Compile("(and (not (painted ?p)) (room ?p))", out _));
+
+    [Fact]
+    public void NegativeAfterItsBindingPositive_Accepted() =>
+        Assert.True(Compile("(and (room ?p) (not (painted ?p)))", out _));
+
+    [Fact]
+    public void NegativeAfterOrThatBindsInEveryBranch_Accepted() =>
+        Assert.True(Compile("(and (or (room ?p) (at a ?p)) (not (painted ?p)))", out _));
+
+    [Fact]
+    public void NegativeBeforeOrThatBinds_Rejected() =>
+        Assert.False(Compile("(and (not (painted ?p)) (or (room ?p) (at a ?p)))", out _));
+
+    [Fact]
+    public void NegativeBeforeItsBindingPositiveInForallBody_Rejected() =>
+        Assert.False(Compile("(forall (?r) ((room ?r)) ((not (at ?r ?q)) (at a ?q)))", out _));
+
+    [Fact]
+    public void NegativeBoundByHeadVariable_AcceptedOnlyWhenPassed()
+    {
+        var formula = SExprReader.ReadOne("(not (painted ?h))");
+        Assert.True(FormulaCompiler.TryToDnf(formula, Statics, out _, new HashSet<Symbol> { Symbol.Intern("?H") }));
+        Assert.False(FormulaCompiler.TryToDnf(formula, Statics, out _));
+    }
+
+    [Fact]
     public void VariableHeadAtom_Rejected() => Assert.False(Compile("(?p a)", out _));
 }
