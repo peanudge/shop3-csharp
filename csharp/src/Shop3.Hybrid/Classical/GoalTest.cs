@@ -25,9 +25,9 @@ internal sealed class GoalTest
         out FallbackReason reason)
     {
         reason = FallbackReason.None;
-        if (!FormulaCompiler.TryToDnf(goal, statics, out var dnf))
+        if (!FormulaCompiler.TryToDnf(goal, statics, out var dnf, out var tooLarge))
         {
-            reason = FallbackReason.GoalNotGroundable;
+            reason = tooLarge ? FallbackReason.TooLarge : FallbackReason.GoalNotGroundable;
             return null;
         }
         var result = new List<(int[] Pos, int[] Neg)>();
@@ -62,8 +62,15 @@ internal sealed class GoalTest
     {
         foreach (var (pos, neg) in Conjunctions)
         {
-            if (pos.All(s.Has) && !neg.Any(s.Has)) return true;
+            if (Holds(pos, neg, s)) return true;
         }
         return false;
+
+        static bool Holds(int[] pos, int[] neg, SolverState s)
+        {
+            foreach (var id in pos) if (!s.Has(id)) return false;
+            foreach (var id in neg) if (s.Has(id)) return false;
+            return true;
+        }
     }
 }

@@ -67,4 +67,30 @@ public class SolverStateTests
         var moved = a.Apply(g.Actions.First(x => SExprPrinter.Prin1(x.Head) == "(!MOVE R1 A B)"));
         Assert.NotEqual(a, moved);
     }
+
+    [Fact]
+    public void MultiWordBitset_HasApplyEqualityAcrossWordBoundary()
+    {
+        const int N = 130;
+        var conn = string.Join(" ", Enumerable.Range(0, N - 1).Select(i => $"(connected l{i} l{i + 1})"));
+        var init = GrounderTests.State($"((robot r1) {conn} (at r1 l0))");
+        var s = GrounderTests.Load(GrounderTests.Delivery);
+        var g = GrounderTests.GroundOk(s, init);
+        Assert.True(g.Atoms.Count > 64);
+        var st = SolverState.From(init, g, s.Statics)!;
+        var seen = new HashSet<SolverState> { st };
+        for (int i = 0; i < N - 1; i++)
+        {
+            var move = g.Actions.Single(a => SExprPrinter.Prin1(a.Head) == $"(!MOVE R1 L{i} L{i + 1})");
+            Assert.True(st.IsApplicable(move));
+            var next = st.Apply(move);
+            Assert.False(next.Has(GrounderTests.Id(g, $"(at r1 l{i})")));
+            Assert.True(next.Has(GrounderTests.Id(g, $"(at r1 l{i + 1})")));
+            Assert.True(seen.Add(next));
+            var again = SolverState.From(GrounderTests.State($"((robot r1) {conn} (at r1 l{i + 1}))"), g, s.Statics)!;
+            Assert.Equal(next, again);
+            Assert.Equal(next.GetHashCode(), again.GetHashCode());
+            st = next;
+        }
+    }
 }

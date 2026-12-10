@@ -70,4 +70,64 @@ public class GoalTestTests
         Assert.Null(t);
         Assert.Equal(FallbackReason.GoalNotGroundable, reason);
     }
+
+    [Fact]
+    public void GoalTest_StaticAtomHolds_Satisfied()
+    {
+        var (t, _, init, _) = Make("(and (robot r1) (at r1 a))");
+        Assert.True(t!.IsSatisfied(init));
+    }
+
+    [Fact]
+    public void GoalTest_StaticAtomFails_Unreachable()
+    {
+        var (t, reason, init, _) = Make("(and (robot r9) (at r1 a))");
+        Assert.Equal(FallbackReason.None, reason);
+        Assert.Empty(t!.Conjunctions);
+        Assert.False(t.IsSatisfied(init));
+    }
+
+    [Fact]
+    public void GoalTest_ForallOverStaticBounds()
+    {
+        var (t, _, init, _) = Make("(forall (?r) ((robot ?r)) ((at ?r a)))");
+        Assert.True(t!.IsSatisfied(init));
+        var (t2, _, init2, _) = Make("(forall (?r) ((robot ?r)) ((at ?r b)))");
+        Assert.False(t2!.IsSatisfied(init2));
+    }
+
+    [Fact]
+    public void GoalTest_NilGoal_SatisfiedEverywhere()
+    {
+        var (t, reason, init, g) = Make("()");
+        Assert.Equal(FallbackReason.None, reason);
+        Assert.True(t!.IsSatisfied(init));
+        Assert.True(t.IsSatisfied(init.Apply(g.Actions[0])));
+    }
+
+    [Fact]
+    public void GoalTest_OnlyGroundNegative()
+    {
+        var (t, _, init, _) = Make("((not (at r1 b)))");
+        Assert.True(t!.IsSatisfied(init));
+        var (t2, _, init2, _) = Make("((not (at r1 a)))");
+        Assert.False(t2!.IsSatisfied(init2));
+    }
+
+    [Fact]
+    public void GoalTest_TooManyConjunctions_TooLarge()
+    {
+        var ors = string.Join(" ", Enumerable.Repeat("(or (at r1 a) (at r1 b))", 10)); // 2^10 > 1000
+        var (t, reason, _, _) = Make($"(and {ors})");
+        Assert.Null(t);
+        Assert.Equal(FallbackReason.TooLarge, reason);
+    }
+
+    [Fact]
+    public void GoalTest_NegativeVariableUnbound_NotGroundable()
+    {
+        var (t, reason, _, _) = Make("((not (at r1 ?x)))");
+        Assert.Null(t);
+        Assert.Equal(FallbackReason.GoalNotGroundable, reason);
+    }
 }

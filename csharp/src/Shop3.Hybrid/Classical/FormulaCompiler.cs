@@ -78,8 +78,17 @@ internal static class FormulaCompiler
     /// the formula is proved (an operator's head variables, which the task binds); none for a goal.
     /// </summary>
     public static bool TryToDnf(object formula, StaticAnalysis statics, out IReadOnlyList<LiftedConjunction> dnf,
-        IReadOnlySet<Symbol>? bound = null)
+        IReadOnlySet<Symbol>? bound = null) =>
+        TryToDnf(formula, statics, out dnf, out _, bound);
+
+    /// <summary>
+    /// As above; <paramref name="tooLarge"/> tells a formula whose DNF exceeds
+    /// <see cref="ClassicalLimits.MaxGoalConjunctions"/> from one that cannot be grounded at all.
+    /// </summary>
+    public static bool TryToDnf(object formula, StaticAnalysis statics, out IReadOnlyList<LiftedConjunction> dnf,
+        out bool tooLarge, IReadOnlySet<Symbol>? bound = null)
     {
+        tooLarge = false;
         try
         {
             var result = Compile(formula, statics, new Fresh());
@@ -89,7 +98,7 @@ internal static class FormulaCompiler
                 return true;
             }
         }
-        catch (TooBig) { }
+        catch (TooBig) { tooLarge = true; }
         dnf = [];
         return false;
     }
