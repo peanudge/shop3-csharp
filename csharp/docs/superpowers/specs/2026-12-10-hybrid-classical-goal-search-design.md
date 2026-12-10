@@ -101,7 +101,7 @@ HTN의 goal task `(:goal g)`도 같은 방식으로 풀고 싶다.
 ### 4.4 GBFS + h_FF
 
 - **open list:** (h, 넣은 순서) 순서다. h가 같으면 먼저 넣은 것이 먼저다. 결과가 결정적이다.
-- **closed:** 이미 펼친 state의 집합이다. 같은 state는 한 번만 펼친다.
+- **closed:** 이미 펼친 state의 집합이다. 같은 state는 한 번만 펼친다(더 짧은 경로로 닿으면 다시 연다. 아래 "closed와 깊이").
 - **후속 state:** 허용된 operator의 ground action 중 적용 가능한 것이다. 정의 순서로 낸다.
 - **h_FF:** ground action 위에서 카운터 방식으로 계산한다. 단위 비용이다.
   - ground action마다 "아직 참이 아닌 precondition 수"를 두고, 0이 되면 add를 더한다.
@@ -110,12 +110,13 @@ HTN의 goal task `(:goal g)`도 같은 방식으로 풀고 싶다.
   - 완화할 때 `not`은 참으로 둔다(ADR-019와 같은 과대 근사).
 - **목표 판정:** `g`의 ground 선언 중 하나라도 state에서 참이다.
 - **깊이 상한:** 경로 길이가 "남은 단계"(`MaxStepsPerGoal` − 그 pursuit가 이미 쓴 단계)를 넘는 state는 펼치지 않는다. 옵션의 뜻("한 pursuit의 정제 수")을 유지한다. *(설계자 판단)*
-- **closed와 깊이:** closed에는 state마다 도달한 가장 짧은 깊이를 기록한다. 더 짧은 경로로 다시 닿으면 다시 연다. 그래야 "open list를 다 썼다 = 남은 단계 안에 도달 불가"가 증명으로 성립한다. *(설계자 판단)*
+- **closed와 깊이:** closed에는 state마다 도달한 가장 짧은 깊이를 기록한다. 더 짧은 경로로 다시 닿으면 다시 연다. 그래야 "open list를 다 썼다 = 남은 단계 안에 도달 불가"가 증명으로 성립한다. *(설계자 판단)* 단, 모호한 적용(아래)으로 후속 state를 건너뛴 적이 없을 때만 증명이다. *(2026-12-11 final review 결정으로 추가)*
 - **head에 없는 variable을 effect가 쓰는 operator** (예: `(!drive ?t ?to)`가 precondition `(at ?t ?from)`의 `?from`을 지움):
   - Planner는 첫 satisfier 하나만 쓴다(`OperatorApplication.cs`, `justOne: true`). 그래서 head가 같은 ground action이 한 state에서 둘 이상 적용 가능하고 effect가 서로 다르면, 해결기는 Planner가 어느 쪽을 고를지 알 수 없다.
   - 이 경우("모호한 적용")에는 그 state에서 그 head의 action을 후속 state로 쓰지 않는다.
   - 흔한 경우(트럭은 한 곳에만 있으므로 `?from`이 하나뿐)는 모호하지 않으므로 그대로 쓴다. domain 전체를 전환시키지 않으면서 3장의 "Planner와 어긋남"을 막는다. *(설계자 판단)*
   - h_FF 계산에서는 모호한 action도 모두 쓴다. 과대 근사이므로 안전하다.
+  - *(2026-12-11 final review 결정으로 추가)* 건너뛴 경로로만 목표에 닿는 경우가 있다(예: state `(in p1) (in p2)`에서 `(!unload)`의 instance 둘). 그래서 해결기는 모호해서 건너뛴 적이 있는지 기록한다. 건너뛴 채로 open list를 다 쓰면 그 goal task는 깊이 우선 경로(규칙 3·4)로 이어 가고, 전환 이유 `Ambiguous`를 한 번 남긴다.
 - **한도:** 펼칠 때마다 `CheckLimits()`를 부른다.
 
 ### 4.5 상한 (내부 상수, 넘으면 깊이 우선으로 전환)
@@ -134,9 +135,11 @@ HTN의 goal task `(:goal g)`도 같은 방식으로 풀고 싶다.
 - 규칙 3·4 대신, 해결기가 계획 `a1 … an`을 찾을 때마다 후보 하나를 낸다.
   - 후보: `(:ordered (:task a1) … (:task an) (:goal g))`, label `GOAL-PLAN`
   - 끝에 다시 건 `(:goal g)`는 계획 적용 뒤 규칙 1로 끝나며, 그때 `g`의 variable binding을 내보낸다.
-  - 다시 건 goal이 해결기를 새로 부르지 않도록, 기존 `rePosted` 장치로 표시한다. 이 goal에서 `g`가 거짓이면 4.3과 Planner가 어긋났다는 뜻이다. 후보를 내지 않고, 테스트에서는 실패로 잡는다.
+  - 다시 건 goal이 해결기를 새로 부르지 않도록, 기존 `rePosted` 장치로 표시한다. ~~이 goal에서 `g`가 거짓이면 4.3과 Planner가 어긋났다는 뜻이다. 후보를 내지 않고, 테스트에서는 실패로 잡는다.~~
+  - *(2026-12-10 Task 8 결정으로 변경)* 위 전제는 틀렸다. `:unordered` 안에서 Planner가 계획의 action과 다시 건 goal 사이에 형제 task를 넣어 `g`를 깨뜨릴 수 있다. 그러면 다시 건 goal은 보통의 pursuit처럼 이어 간다: goal method 먼저, 그다음 해결기를 남은 단계(`MaxStepsPerGoal` − 이미 쓴 단계)로 부른다. 단계가 엄격하게 늘어나므로 끝난다. 형제 task 없이 `g`가 거짓이면 4.3과 Planner가 어긋난 것이며, 테스트는 내부 카운터로 그런 경우가 없음을 확인한다.
+  - *(2026-12-10 Task 8 결정)* 해결기가 포기해 깊이 우선으로 넘어간 pursuit는 끝날 때까지 깊이 우선에 머문다. 해결기를 다시 부르지 않고 전환 이유도 한 번만 남긴다. 이 표시는 탐색이 그 pursuit의 앞선 state로 되돌아가도 남으므로, 처음 찾는 계획이 달라지고 느려질 수 있다.
 - Planner가 다음 후보를 요청하면, 해결기는 멈춘 지점부터 open list를 이어서 다음 목표 state를 찾는다. 서로 다른 목표 state마다 계획이 하나씩 나온다.
-- 해결기가 open list를 다 쓰면 후보가 끝난다. 상한에 닿지 않았다면 그 goal은 이 깊이 안에서 도달할 수 없다는 증명이다.
+- 해결기가 open list를 다 쓰면 후보가 끝난다. 상한에 닿지 않았고 모호한 적용으로 건너뛴 적도 없다면 그 goal은 이 깊이 안에서 도달할 수 없다는 증명이다. 건너뛴 적이 있으면 깊이 우선 경로로 이어 간다(4.4). *(2026-12-11 final review 결정으로 고침)*
 - `PruneUnreachableGoals`는 깊이 우선 경로에만 쓴다. 해결기는 h = ∞로 같은 일을 한다.
 
 ### 4.7 ADR

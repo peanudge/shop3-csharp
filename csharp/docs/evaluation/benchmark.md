@@ -88,7 +88,7 @@ python3 scripts/bench/gen-lab.py --positions 16384 --empty 32 --moves 8 --out je
 | (4, 8) | 36 | 5 | timed out | 30,000 |
 | (6, 12) | 88 | 20 | timed out | 30,000 |
 
-- **(2, 4)에서는 Classical이 빠르지 않다.** 두 방식 모두 약 18 ms이고, 이 값은 대부분 각 경로의 첫 실행 JIT 시간이다((4, 8)의 Classical이 5 ms인 것과 비교).
-- (4, 8)부터 DepthFirst는 30 s 안에 계획을 찾지 못한다. h_FF 순서로 시도해도 막힌 갈림길에서 바로 직전으로만 되돌아가므로, 깊이 100까지의 가지를 다 보게 된다. Classical은 같은 문제를 20 ms 안에 푼다.
+- **(2, 4)에서는 Classical이 빠르지 않다.** 두 방식 모두 약 18 ms이다. 이 값은 대부분 각 경로의 첫 실행 JIT 시간일 것으로 본다((4, 8)의 Classical이 5 ms인 것과 비교한 추정이며, JIT 시간을 따로 재지는 않았다).
+- (4, 8)부터 DepthFirst는 30 s 안에 계획을 찾지 못한다. h_FF 순서로 시도해도 막힌 갈림길에서 바로 직전으로만 되돌아가므로, 깊이 100까지의 가지를 다 보게 되는 것으로 보인다(추정이며, 탐색한 깊이는 재지 않았다). Classical은 같은 문제를 20 ms 안에 푼다.
 - **Classical의 계획은 가장 짧지 않다.** GBFS는 목표에 가까워 보이는 state부터 펼칠 뿐 길이를 최소화하지 않는다. (6, 12)의 88단계에는 소포를 중간 방(room3, room8)에 내려놓았다가 다시 드는 우회가 들어 있다. 계획 길이가 `MaxStepsPerGoal`(100)을 넘으면 해결기는 그 계획을 내지 못한다.
 - GBFS가 펼친 state 수(`GbfsSearch.Expansions`)는 `internal`이라 공개 API로 읽을 수 없어 기록하지 않았다. `PlanResult.Expansions`는 바깥 HTN 탐색의 수라서 이것과 다르다.

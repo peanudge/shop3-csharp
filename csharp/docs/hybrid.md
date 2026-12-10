@@ -151,23 +151,24 @@ goal method로 풀리지 않으면, goal task는 기본으로 **고전 해결기
   - 만드는 방법: 지금 state에서 delete를 무시하고 닿을 수 있는 사실을 모두 구한 뒤, 그 사실들로 precondition을 만족하는 instance를 만든다.
 - **GBFS**(greedy best-first search) — "지금까지 본 state 중 목표에 가장 가까워 보이는 것은?"
   - 그 state를 펼쳐 다음 state들을 목록에 넣고, 다시 목록 전체에서 가장 가까워 보이는 state를 고른다. "가까움"은 완화 분석(6장)이 센 action 수(h_FF)다.
-  - 깊이 우선과 다른 점: 깊이 우선은 막히면 바로 직전 갈림길로 되돌아간다. GBFS는 되돌아가지 않고, 지금까지 본 갈림길 전부 중 가장 유망한 곳으로 건너뛴다. 같은 state는 한 번만 펼친다.
+  - 깊이 우선과 다른 점: 깊이 우선은 막히면 바로 직전 갈림길로 되돌아간다. GBFS는 되돌아가지 않고, 지금까지 본 갈림길 전부 중 가장 유망한 곳으로 건너뛴다. 같은 state는 한 번만 펼친다(더 짧은 경로로 닿으면 다시 펼친다).
 
 ### 후보와 plan tree
 
 해결기가 계획 `a1 … an`을 찾으면 후보 하나를 낸다. `(:ordered a1 … an (:goal g))`이고 plan tree의 label은 `GOAL-PLAN`이다(5장). 끝에 다시 건 goal task는 보통 이미 참이라 바로 끝나며, 그때 `g`의 variable binding을 내보낸다.
 
-- **다음 계획:** 뒤의 task가 실패해서 플래너가 이 goal task로 backtrack하면, 해결기는 멈춘 곳에서 탐색을 이어서 다음 계획을 낸다. 서로 다른 목표 state마다 계획이 하나씩 나온다. 목록을 다 쓰면 후보가 끝난다. 이것은 "남은 단계 안에서는 목표에 닿을 수 없다"는 증명이다.
+- **다음 계획:** 뒤의 task가 실패해서 플래너가 이 goal task로 backtrack하면, 해결기는 멈춘 곳에서 탐색을 이어서 다음 계획을 낸다. 서로 다른 목표 state마다 계획이 하나씩 나온다. 목록을 다 쓰면 후보가 끝난다. 이것은 "남은 단계 안에서는 목표에 닿을 수 없다"는 증명이다. 단, 모호한 적용(9장)으로 건너뛴 다음 state가 하나도 없을 때만 증명이다. 건너뛴 적이 있으면 후보를 끝내지 않고 깊이 우선 경로로 넘어간다(아래).
 - **길이 상한:** 해결기 계획의 길이는 `MaxStepsPerGoal`에서 이 goal task를 쫓느라 이미 쓴 단계를 뺀 값 이하다.
 - **다시 건 goal이 거짓이면:** `:unordered` 안의 형제 task가 해결기의 계획 뒤에 `g`를 다시 깰 수 있다. 그러면 그 goal task는 보통처럼 계속 쫓는다. goal method를 먼저 시도하고, 그다음 남은 단계로 해결기를 부른다.
 
 ### 깊이 우선으로 넘어갈 때
 
-다음 중 하나면 그 goal task는 오류 없이 깊이 우선 경로(규칙 3·4)로 푼다. 한 번 넘어간 goal task는 그 pursuit가 끝날 때까지 깊이 우선이다.
+다음 중 하나면 그 goal task는 오류 없이 깊이 우선 경로(규칙 3·4)로 푼다. 한 번 넘어간 goal task는 그 pursuit가 끝날 때까지 깊이 우선이다. 탐색이 그 pursuit의 앞선 state로 되돌아가도 그렇다. 그래서 더 깊은 state에서만 생긴 이유(상한 등)로 넘어갔으면, 해결기가 풀 수 있었던 앞선 state도 깊이 우선으로 푼다. 계획은 맞지만, 처음 찾는 계획이 달라질 수 있고 더 느릴 수 있다.
 
-- 허용된 operator(`Operators`) 중 하나라도 grounding할 수 없다. precondition은 atom, `and`, `or`, `not`(안이 atom), `exists`, bounds가 정적인 `forall`, 정적 axiom만으로, delete list와 add list는 atom이나 조건이 정적인 `forall` 효과만으로 되어 있어야 한다. `eval`, `call`, `assign`, `:external`, `setof`, `bagof`, `:sort-by`, `:first`, `:random`, `enforce`, 동적 axiom, 정의된 함수 호출이 있으면 grounding할 수 없다. cost 식은 상관없다.
+- 허용된 operator(`Operators`) 중 하나라도 grounding할 수 없다. precondition은 atom, `and`, `or`, `not`(안이 atom), `exists`, bounds가 정적인 `forall`, 정적 axiom만으로, delete list와 add list는 atom이나 조건이 정적인 `forall` 효과만으로 되어 있어야 한다. `eval`, `call`, `assign`, `:external`, `setof`, `bagof`, `:sort-by`, `:first`, `:random`, `enforce`, `imply`, `%cut%`, 동적 axiom이 있으면 grounding할 수 없다. 정의된 함수는 `eval`, `call`, `assign` 안에서만 부르므로 함께 막힌다. cost 식은 상관없다.
 - 목표 `g`를 grounding할 수 없다(조건은 위와 같다).
 - 상한을 넘었다: ground action 200,000개, 동적 ground atom 100,000개, `g`를 펼친 연언 1,000개.
+- 해결기가 계획을 다 냈는데, 그 사이에 모호한 적용(9장)으로 다음 state를 건너뛴 적이 있다. 건너뛴 쪽으로만 목표에 닿을 수 있으므로, 남은 길은 깊이 우선이 찾는다.
 
 ### `OptimizeCost`와 `Which.All`
 
@@ -240,7 +241,7 @@ var result = hybrid.FindPlans(
 | `Operators` | `null` | action 후보로 쓸 operator 이름. `null`이면 `!!`로 시작하는 internal operator를 뺀 전부. 빈 목록이면 goal method만 쓴다 |
 | `PruneUnreachableGoals` | `true` | 깊이 우선 경로에서, 완화 분석이 "이 state에서는 목표에 닿을 수 없다"를 증명하면 goal task의 후보를 하나도 내지 않는다. 찾는 계획은 같고 시간만 줄어든다. 고전 해결기는 이 옵션과 상관없이 같은 일을 한다(h = ∞) |
 
-- `ActionOrdering`과 `PruneUnreachableGoals`는 깊이 우선 경로에만 쓴다. 위 코드가 `GoalSearch = GoalSearch.DepthFirst`를 함께 준 이유다. 기본(`Classical`)에서는 쓰이지 않는다.
+- `ActionOrdering`과 `PruneUnreachableGoals`는 깊이 우선 경로에만 쓴다. 위 코드가 `GoalSearch = GoalSearch.DepthFirst`를 함께 준 이유다. 기본(`Classical`)에서는 깊이 우선으로 넘어간 goal task(4장 "깊이 우선으로 넘어갈 때")에만 쓰인다.
 - `ActionOrdering`은 action 후보의 **순서**만 정한다. 후보를 줄이지 않는다. 같은 입력이면 항상 같은 순서다.
 - **완화 분석**은 "delete를 모두 무시하면 지금 state에서 목표까지 갈 수 있나? 간다면 action 몇 개로?"라는 질문에 답한다. 예: 꺼진 전등만 있는 domain에서 `(:goal (on missing))`은 어떤 operator도 `(on missing)`을 만들지 않으므로 delete를 무시해도 닿지 않는다. 그러면 실제로도 닿지 않는다. 비유하면 "길이 막혀도 상관없다고 쳐도 갈 수 없는 곳이면, 실제로도 갈 수 없다"이다.
   - `PruneUnreachableGoals`는 이 증명이 있을 때만 자른다. `not`, `forall`, 비단조 axiom처럼 delete를 무시하는 계산으로 증명할 수 없는 식이 있으면 자르지 않는다(규칙: [ADR-022](adr/ADR-022-hybrid-classical-goal-search.md)의 "깊이 우선 경로", 처음 결정은 [ADR-019](adr/ADR-019-hybrid-search-guidance.md)).
@@ -349,7 +350,7 @@ both:         (!PAINT-WALL) (!LAY-CARPET)
 - **고리 검사와 `MaxStepsPerGoal`은 goal task 하나를 쫓는 동안(pursuit)에 적용된다.** 다시 건 goal task는 처음 goal task의 pursuit를 이어받는다. 그 밖의 `(:goal g)`는 `g`가 같아도 새 pursuit를 시작한다. 예: problem에 같은 goal task가 두 번 있거나, 뒤의 task가 목표를 깨서 사용자가 다시 건 경우.
   - goal method의 subtasks가 같은 `g`의 goal task로 재귀하면 그 task도 새 pursuit다. 그래서 이런 재귀는 보통 SHOP3 method의 재귀처럼 `DepthCutoff`나 `TimeLimit`으로만 막힌다.
 - **`:unordered` 안에서 pursuit가 바뀌어 붙을 수 있다.** pursuit는 다시 건 goal task 객체를 참조로 알아본다. `:unordered` task list 안에 다시 건 goal task와 같은 모양의 새 goal task가 나란히 있으면, 플래너가 둘 중 어느 것을 먼저 꺼내느냐에 따라 pursuit가 다른 쪽에 이어질 수 있다. 계획이 목표를 만족한다는 점은 같고, 고리 검사와 상한이 어느 task에 적용되는지만 달라진다.
-- **고전 해결기는 "모호한 적용"인 action을 그 state에서 쓰지 않는다.** head에 없는 variable을 effect가 쓰는 operator(예: `(!drive ?t ?to)`가 precondition의 `(at ?t ?from)`을 지운다)는, 한 state에서 head가 같고 effect가 다른 instance가 둘 이상이면 Planner가 어느 쪽을 적용할지 해결기가 알 수 없다. 그래서 그 state에서는 그 head의 action을 쓰지 않으며, 그 때문에 계획을 놓칠 수 있다. 트럭이 한 곳에만 있는 것처럼 `?from`이 하나뿐인 흔한 경우는 영향이 없다.
+- **고전 해결기는 "모호한 적용"인 action을 그 state에서 쓰지 않는다.** head에 없는 variable을 effect가 쓰는 operator(예: `(!drive ?t ?to)`가 precondition의 `(at ?t ?from)`을 지운다)는, 한 state에서 head가 같고 effect가 다른 instance가 둘 이상이면 Planner가 어느 쪽을 적용할지 해결기가 알 수 없다. 그래서 그 state에서는 그 head의 action을 쓰지 않으며, 그 때문에 해결기가 계획을 놓칠 수 있다. 이렇게 건너뛴 채로 계획이 바닥나면 그 goal task는 깊이 우선으로 넘어가므로(4장), 풀 수 있는 goal을 "계획 없음"으로 끝내지는 않는다. 대신 깊이 우선의 속도로 풀린다. 트럭이 한 곳에만 있는 것처럼 `?from`이 하나뿐인 흔한 경우는 영향이 없다.
 - **완화 분석은 사용자 정의 함수가 state와 무관하다고 본다.** `call`, `eval`, `assign`의 함수가 부수 효과를 내거나 바깥 상태를 읽으면 가지치기가 틀릴 수 있다. 그런 domain은 `PruneUnreachableGoals = false`로 끈다. 완화 분석은 goal task를 정제할 때마다 한 번 하며(같은 state와 목표는 캐시), operator와 fact가 아주 많으면 비용이 이득보다 클 수 있다.
 - **JSON 입력과 CLI는 goal task를 지원하지 않는다.** C# 빌더와 `.lisp` 텍스트로 쓴다.
 - **`Shop3Library`는 goal task를 거부한다. Lisp 원본과 다른 점이다.** Lisp 원본은 `(:goal …)`을 이름이 `:GOAL`인 보통 compound task로 보고 `:GOAL` method로 분해한다(method가 하나도 없으면 `No method definition` 오류). C# `Shop3Library`는 method가 있든 없든 `ShopPlanningException`을 던진다. goal method는 hybrid를 위해서만 정의하므로, 보통 method로 한 번 분해하고 목표 확인 없이 끝내는 동작은 쓸모가 없고 hybrid를 쓰지 않은 실수를 감추기 때문이다([ADR-018](adr/ADR-018-goal-tasks-only-in-hybrid.md)).

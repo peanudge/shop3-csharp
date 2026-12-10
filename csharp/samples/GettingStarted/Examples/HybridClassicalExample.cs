@@ -44,7 +44,7 @@ namespace GettingStarted.Examples;
 // - 크기 (소포, 방) = (2, 4), (4, 8), (6, 12)에서 두 방식의 단계 수와 시간을 찍는다. 실행마다 TimeLimit = 30 s.
 //   30 s 안에 못 찾으면 "timed out", 계획이 없다고 끝나면 "no plan"이라고 찍는다.
 //   잰 값(Release, Apple M2 Pro)은 docs/evaluation/benchmark.md "HybridShop3 goal task: Classical vs DepthFirst"에 있다.
-//   - (2, 4): 둘 다 14단계, 둘 다 약 18 ms. 이 크기에서는 Classical이 빠르지 않다. 이 ms는 대부분 첫 실행의 JIT 시간이다.
+//   - (2, 4): 둘 다 14단계, 둘 다 약 18 ms. 이 크기에서는 Classical이 빠르지 않다. 이 ms는 대부분 첫 실행의 JIT 시간일 것이다(추정, 따로 재지 않음).
 //   - (4, 8): Classical 36단계 약 5 ms. DepthFirst는 30 s 안에 못 찾는다(timed out).
 //   - (6, 12): Classical 88단계 약 20 ms. DepthFirst는 timed out.
 //   GBFS는 가장 짧은 계획을 보장하지 않는다. (6, 12)의 88단계에는 소포를 중간 방에 내려놓았다가 다시 드는 우회가 있다.
