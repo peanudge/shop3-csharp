@@ -23,6 +23,13 @@ internal sealed class GbfsSearch(Grounding grounding, GoalTest goal, RelaxedPlan
     public int Expansions { get; private set; }
 
     /// <summary>
+    /// Did the search skip a successor because its head was ambiguous (two applicable ground actions with that head
+    /// but different effects)? Running out of plans proves the goal unreachable within the depth only when this
+    /// stays false.
+    /// </summary>
+    public bool SkippedAmbiguous { get; private set; }
+
+    /// <summary>
     /// Plans from <paramref name="start"/> of at most <paramref name="maxDepth"/> actions, one per distinct goal state.
     /// <paramref name="checkLimits"/> runs once per expansion and may throw to stop the search.
     /// </summary>
@@ -81,6 +88,7 @@ internal sealed class GbfsSearch(Grounding grounding, GoalTest goal, RelaxedPlan
                 }
             }
 
+            if (ambiguous.Count > 0) SkippedAmbiguous = true;
             for (int i = 0; i < applicable.Count; i++)
             {
                 var a = applicable[i];

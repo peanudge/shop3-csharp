@@ -14,7 +14,8 @@ namespace Shop3.Hybrid.Goals;
 /// the applicable actions, each followed by <c>(:goal g)</c> posted again, so the goal stays until it holds. With
 /// <see cref="GoalSearch.Classical"/> (ADR-022), the classical solver's plans replace the actions: one <c>GOAL-PLAN</c>
 /// candidate per plan, <c>(:ordered (:task a1) ... (:task an) (:goal g))</c>; a goal task it cannot solve falls back
-/// to the actions, and its pursuit stays on them. A goal posted again after a plan normally holds; when a task the
+/// to the actions, and its pursuit stays on them. So does one whose plans ran out after the solver skipped an ambiguous
+/// successor: running out then proves nothing. A goal posted again after a plan normally holds; when a task the
 /// planner put in between (<c>:unordered</c>) made it false, the pursuit continues like any other.
 /// A posted-again goal task continues its pursuit (<see cref="GoalPursuit"/>): it fails in a state the pursuit already
 /// passed, and the pursuit makes at most <see cref="HybridOptions.MaxStepsPerGoal"/> refinements ("종료 보장").
@@ -44,12 +45,24 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
 
     readonly List<FallbackReason> fallbacks = [];
 
+    /// <summary>The goal tasks among <see cref="rePosted"/> that a <c>GOAL-PLAN</c> candidate posted again.</summary>
+    readonly HashSet<object> planRePosts = new(ReferenceEqualityComparer.Instance);
+
     bool prepared;
     IReadOnlySet<Symbol>? allowed;
     ClassicalGoalSearch? classical;
 
     /// <summary>Why the classical solver gave up, once per goal task that fell back to the depth-first path.</summary>
     internal IReadOnlyList<FallbackReason> Fallbacks => fallbacks;
+
+    /// <summary>
+    /// Goals posted again after a <c>GOAL-PLAN</c> that were false when reduced: a task the planner put in between
+    /// (<c>:unordered</c>) broke the goal, or the planner and the solver disagree on the plan's effects. Tests only.
+    /// </summary>
+    internal int FalsePlanRePosts { get; private set; }
+
+    /// <summary>The classical solver, once the first goal task set it up; null for <see cref="GoalSearch.DepthFirst"/>. Tests only.</summary>
+    internal ClassicalGoalSearch? Solver => classical;
 
     public bool Claims(Symbol taskName) => ReferenceEquals(taskName, GoalKw);
 
@@ -77,6 +90,7 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
             }
             yield break;
         }
+        if (planRePosts.Contains(context.Task)) FalsePlanRePosts++;
 
         // A posted-again goal continues its pursuit; any other goal task starts a pursuit.
         var pursuit = rePosted.GetValueOrDefault(context.Task) ?? new GoalPursuit();
@@ -121,11 +135,22 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
                         context.CheckLimits();
                         var goalTask = GoalTask(goal);
                         var net = Lisp.List([OrderedKw, .. plan.Select(a => (object)new Cons(TaskKw, a.Head)), goalTask]);
-                        foreach (var c in Pursue(pursuit, steps, plan.Count, goalTask,
-                            new TaskReductionCandidate(GoalPlan, net, context.InUnifier)))
-                            yield return c;
+                        planRePosts.Add(goalTask);
+                        try
+                        {
+                            foreach (var c in Pursue(pursuit, steps, plan.Count, goalTask,
+                                new TaskReductionCandidate(GoalPlan, net, context.InUnifier)))
+                                yield return c;
+                        }
+                        finally
+                        {
+                            planRePosts.Remove(goalTask);
+                        }
                     }
-                    yield break;
+                    // Out of plans proves the goal unreachable within the steps only when no ambiguous successor was
+                    // skipped; otherwise the depth-first path below may still reach it.
+                    if (!plans.SkippedAmbiguous) yield break;
+                    reason = FallbackReason.Ambiguous;
                 }
                 pursuit.FellBack = true;
                 fallbacks.Add(reason);

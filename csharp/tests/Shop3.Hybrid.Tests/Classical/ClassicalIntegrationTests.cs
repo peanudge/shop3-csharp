@@ -173,7 +173,7 @@ public class ClassicalIntegrationTests
     {
         // Only !turn-on is allowed, so the closure grounded in the first method's state holds (x) but not (y): the
         // second method's state leaves it, and the solver grounds again.
-        var (r, _) = Run("""
+        var (r, reducer) = Run("""
             (defdomain light
               ((:operator (!turn-on ?l) ((lamp ?l) (off ?l)) ((off ?l)) ((on ?l)))
                (:operator (!make-x) () () ((x)))
@@ -186,6 +186,7 @@ public class ClassicalIntegrationTests
               ((top)))
             """, Classical with { Operators = ["!turn-on"] });
         Assert.Equal(["(!MAKE-Y)", "(!TURN-ON LAMP1)"], Steps(r));
+        Assert.Equal(2, reducer.Solver!.Groundings);
     }
 
     [Fact] public void Classical_TimeLimit_Honored()
@@ -202,7 +203,8 @@ public class ClassicalIntegrationTests
     [Fact] public void Classical_UnorderedSiblingUndoesGoal_ContinuesPursuit()
     {
         // Under :unordered the planner may put !turn-off between the plan's !turn-on and the re-posted goal, which then
-        // finds g false: the pursuit continues (here: turns the lamp on again) instead of stopping.
+        // finds g false. It does not stop on that: it continues the pursuit, which here ends at once, because !turn-off
+        // returned to the start state the pursuit already passed. The other interleavings give the plans.
         var text = """
             (defdomain light
               ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
@@ -240,6 +242,62 @@ public class ClassicalIntegrationTests
         for (int i = 0; i < 20; i++)
             Assert.Single(Run(text, Classical).R.Plans);
         Assert.DoesNotContain(InternedNames(), n => n.Contains('~'));
+    }
+
+    [Fact] public void Classical_AmbiguousHeadOnlyPath_FallsBackAndMatchesDepthFirst()
+    {
+        // (!unload) has two ground actions in the start state with different effects, so the solver skips both and
+        // runs out of plans. That is no proof the goal is unreachable: the pursuit falls back to the depth-first path.
+        var text = """
+            (defdomain unload
+              ((:operator (!unload) ((in ?p)) ((in ?p)) ((here ?p)))))
+            (defproblem p unload
+              ((in p1) (in p2))
+              ((:goal (here p2))))
+            """;
+        var (classical, reducer) = Run(text, Classical);
+        var (depthFirst, _) = Run(text, new HybridOptions { GoalSearch = GoalSearch.DepthFirst });
+        Assert.NotEmpty(depthFirst.Plans);
+        Assert.Equal(Steps(depthFirst), Steps(classical));
+        Assert.Equal([FallbackReason.Ambiguous], reducer.Fallbacks);
+    }
+
+    [Fact] public void Classical_AmbiguousTruck_FallsBackAndMatchesDepthFirst()
+    {
+        // t1 is at a and at b: (!drive t1 c) has two ground actions with different deletes, both skipped.
+        var text = """
+            (defdomain trucks
+              ((:operator (!drive ?t ?to) ((truck ?t) (at ?t ?from) (road ?from ?to)) ((at ?t ?from)) ((at ?t ?to)))))
+            (defproblem p trucks
+              ((truck t1) (at t1 a) (at t1 b) (road a c) (road b c))
+              ((:goal (and (at t1 c) (not (at t1 a)) (not (at t1 b))))))
+            """;
+        var (classical, reducer) = Run(text, Classical);
+        var (depthFirst, _) = Run(text, new HybridOptions { GoalSearch = GoalSearch.DepthFirst });
+        Assert.NotEmpty(depthFirst.Plans);
+        Assert.Equal(Steps(depthFirst), Steps(classical));
+        Assert.Equal([FallbackReason.Ambiguous], reducer.Fallbacks);
+    }
+
+    [Fact] public void Classical_UnorderedSiblingBreaksGoal_PursuitAsksSolverAgain()
+    {
+        // !break, put between the plan's !turn-on and the re-posted goal, leaves the lamp broken: a state the pursuit
+        // has not passed. The re-posted goal is false, and the pursuit continues there: no goal method, so the solver
+        // again, with the steps left, which plans !repair then !turn-on.
+        var text = """
+            (defdomain light
+              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
+               (:operator (!repair ?l) ((broken ?l)) ((broken ?l)) ((off ?l)))
+               (:operator (!break ?l) ((on ?l)) ((on ?l)) ((broken ?l)))))
+            (defproblem p light
+              ((off lamp1))
+              ((:unordered (:goal (on lamp1)) (!break lamp1))))
+            """;
+        var (r, reducer) = Run(text, Classical, new PlanOptions { Which = Which.All });
+        Assert.Contains(r.Plans, p => p.Steps.Select(st => SExprPrinter.Prin1(st.Action)).SequenceEqual(
+            ["(!TURN-ON LAMP1)", "(!BREAK LAMP1)", "(!REPAIR LAMP1)", "(!TURN-ON LAMP1)"]));
+        Assert.True(reducer.FalsePlanRePosts > 0);
+        Assert.Empty(reducer.Fallbacks);
     }
 
     [Fact] public void Classical_MethodAfterFallback_OneFallbackPerGoalTask()

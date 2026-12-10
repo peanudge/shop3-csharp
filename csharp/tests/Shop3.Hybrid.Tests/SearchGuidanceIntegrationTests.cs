@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Shop3.Evaluation;
+using Shop3.Hybrid.Goals;
 using Shop3.Planning;
 using Shop3.Proving;
 using Shop3.State;
@@ -283,6 +284,23 @@ public class SearchGuidanceIntegrationTests
             return r.Plans.Count == 0 ? "none" : SExprPrinter.Prin1(r.Plans[0].Cost);
         }).ToArray();
         Assert.All(costs, c => Assert.Equal(costs[0], c));
+    }
+
+    [Theory, MemberData(nameof(ScenariosWithFinalGoal))]
+    public void Classical_PlansSatisfyGoals_NoFalsePlanRePost(string text, string problem, string finalGoal)
+    {
+        // The default (classical solver) against the same oracle: every plan ends in a state where finalGoal holds.
+        // Costs are not compared: the solver ignores operator cost. A goal posted again after a GOAL-PLAN is false
+        // only when the planner and the solver disagree on the plan's effects (or an :unordered sibling broke it,
+        // which none of these scenarios has), so none is.
+        var (_, lib) = Load(text);
+        var reducer = new GoalTaskReducer(new HybridOptions());
+        var all = lib.FindPlans(lib.GetProblem(problem),
+            new PlanOptions { Which = Which.All, CollectState = true, TimeLimit = Guard, TaskReducer = reducer });
+        Assert.False(all.TimedOut);
+        Assert.All(all.FinalStates!, state => Assert.True(Holds(lib, state, finalGoal),
+            $"{finalGoal} does not hold in {string.Join(" ", state.Select(a => SExprPrinter.Prin1(a)))}"));
+        Assert.Equal(0, reducer.FalsePlanRePosts);
     }
 
     [Theory, MemberData(nameof(Scenarios))]

@@ -19,12 +19,28 @@ internal sealed class ClassicalGoalSearch(Domain domain, IReadOnlySet<Symbol>? a
     RelaxedPlanHeuristic? heuristic;
 
     /// <summary>
+    /// A solver run's plans, lazily, and whether the run skipped an ambiguous successor
+    /// (<see cref="GbfsSearch.SkippedAmbiguous"/>), read once the plans are exhausted.
+    /// </summary>
+    internal sealed class Run(GbfsSearch search, IEnumerable<IReadOnlyList<GroundAction>> plans)
+        : IEnumerable<IReadOnlyList<GroundAction>>
+    {
+        public bool SkippedAmbiguous => search.SkippedAmbiguous;
+        public IEnumerator<IReadOnlyList<GroundAction>> GetEnumerator() => plans.GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    /// <summary>Grounding runs so far: the first, and one more each time a state leaves the closure.</summary>
+    internal int Groundings { get; private set; }
+
+    /// <summary>
     /// Plans from <paramref name="state"/> to <paramref name="goal"/> of at most <paramref name="maxDepth"/> actions,
-    /// lazily, one per goal state; none when the goal is unreachable within the depth. Null, with the reason, when the
-    /// operators or the goal cannot be grounded or a limit is exceeded: the caller falls back to depth-first.
+    /// lazily, one per goal state; none when the goal is unreachable within the depth, or when an ambiguous successor
+    /// was skipped (<see cref="Run.SkippedAmbiguous"/>). Null, with the reason, when the operators or the goal cannot
+    /// be grounded or a limit is exceeded: the caller falls back to depth-first.
     /// <paramref name="state"/> is only read. <paramref name="checkLimits"/> runs during grounding and search.
     /// </summary>
-    public IEnumerable<IReadOnlyList<GroundAction>>? TryPlans(TheoremProver prover, MixedState state, object goal,
+    public Run? TryPlans(TheoremProver prover, MixedState state, object goal,
         int maxDepth, Action checkLimits, out FallbackReason reason)
     {
         // Whether the operators compile depends on the domain only, so it is decided once.
@@ -39,6 +55,7 @@ internal sealed class ClassicalGoalSearch(Domain domain, IReadOnlySet<Symbol>? a
         {
             grounding = null;
             heuristic = null;
+            Groundings++;
             var g = Grounder.TryGround(domain, statics, prover, state, allowed, checkLimits, out reason);
             if (g is null) return null;
             grounding = g;
@@ -49,6 +66,7 @@ internal sealed class ClassicalGoalSearch(Domain domain, IReadOnlySet<Symbol>? a
         }
         var test = GoalTest.TryCreate(goal, grounding!, statics, prover, out reason);
         if (test is null) return null;
-        return new GbfsSearch(grounding!, test, heuristic!).Plans(start, maxDepth, checkLimits);
+        var search = new GbfsSearch(grounding!, test, heuristic!);
+        return new Run(search, search.Plans(start, maxDepth, checkLimits));
     }
 }
