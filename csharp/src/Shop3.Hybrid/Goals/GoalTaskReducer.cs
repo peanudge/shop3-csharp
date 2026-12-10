@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Shop3.Hybrid.Classical;
 using Shop3.Hybrid.Heuristics;
 using Shop3.Parsing;
 using Shop3.Planning;
@@ -10,7 +12,10 @@ namespace Shop3.Hybrid.Goals;
 /// <summary>
 /// Reduces goal tasks <c>(:goal g)</c> (design spec, "goal task 처리"). Rule 1: when the state satisfies g, one
 /// <c>GOAL-HOLDS</c> candidate per satisfier, with an empty reduction. Otherwise the goal methods' reductions, then
-/// the applicable actions, each followed by <c>(:goal g)</c> posted again, so the goal stays until it holds.
+/// the applicable actions, each followed by <c>(:goal g)</c> posted again, so the goal stays until it holds. With
+/// <see cref="GoalSearch.Classical"/> (ADR-022), the classical solver's plans replace the actions: one <c>GOAL-PLAN</c>
+/// candidate per plan, <c>(:ordered (:task a1) ... (:task an) (:goal g))</c>; a goal task it cannot solve falls back
+/// to the actions, and its pursuit stays on them.
 /// A posted-again goal task continues its pursuit (<see cref="GoalPursuit"/>): it fails in a state the pursuit already
 /// passed, and the pursuit makes at most <see cref="HybridOptions.MaxStepsPerGoal"/> refinements ("종료 보장").
 /// One instance per <c>FindPlans</c> call (ADR-007).
@@ -22,6 +27,10 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
     static readonly Symbol OrderedKw = Symbol.Keyword("ORDERED");
     static readonly Symbol GoalHolds = Symbol.Intern("GOAL-HOLDS");
     static readonly Symbol GoalAction = Symbol.Intern("GOAL-ACTION");
+    static readonly Symbol GoalPlan = Symbol.Intern("GOAL-PLAN");
+
+    /// <summary>Which candidate posted a goal task again.</summary>
+    enum Origin { Method, Action, Plan }
 
     readonly HybridOptions options = options ?? throw new ArgumentNullException(nameof(options));
 
@@ -34,10 +43,16 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
     /// by reference: the planner hands the same object back as <see cref="TaskReductionContext.Task"/>. Any other goal
     /// task, even an equal one, starts a new pursuit.
     /// </summary>
-    readonly Dictionary<object, GoalPursuit> rePosted = new(ReferenceEqualityComparer.Instance);
+    readonly Dictionary<object, (GoalPursuit Pursuit, Origin Origin)> rePosted = new(ReferenceEqualityComparer.Instance);
+
+    readonly List<FallbackReason> fallbacks = [];
 
     bool prepared;
     IReadOnlySet<Symbol>? allowed;
+    ClassicalGoalSearch? classical;
+
+    /// <summary>Why the classical solver gave up, once per goal task that fell back to the depth-first path.</summary>
+    internal IReadOnlyList<FallbackReason> Fallbacks => fallbacks;
 
     public bool Claims(Symbol taskName) => ReferenceEquals(taskName, GoalKw);
 
@@ -66,15 +81,24 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
             yield break;
         }
 
-        // ADR-019: no refinement can reach a goal the delete relaxation proves unreachable.
-        var stateKey = StateKey.Of(context.State);
-        if (options.PruneUnreachableGoals
-            && estimates!.Get(context.Prover, context.State, stateKey, goal).ProvenUnreachable)
-            yield break;
+        // A posted-again goal continues its pursuit; any other goal task starts a pursuit.
+        var (pursuit, origin) = rePosted.TryGetValue(context.Task, out var known) ? known : (new GoalPursuit(), Origin.Method);
 
-        // A posted-again goal continues its pursuit and fails in a state the pursuit already passed; any other
-        // goal task starts a pursuit.
-        var pursuit = rePosted.GetValueOrDefault(context.Task) ?? new GoalPursuit();
+        // The solver's plan reaches the goal, as the planner applies it: a false goal here means the solver and the
+        // planner disagree (ADR-022). The solver is not asked again.
+        if (origin == Origin.Plan)
+        {
+            Debug.Assert(false, $"goal false after the classical solver's plan: {SExprPrinter.Prin1(goal)}");
+            yield break;
+        }
+
+        // ADR-019: no refinement can reach a goal the delete relaxation proves unreachable. With the classical solver,
+        // only on its depth-first fallback, below.
+        var stateKey = StateKey.Of(context.State);
+        bool useSolver = options.GoalSearch == GoalSearch.Classical;
+        if (!useSolver && ProvenUnreachable(context, stateKey, goal)) yield break;
+
+        // The pursuit fails in a state it already passed.
         if (!pursuit.Enter(stateKey)) yield break;
         int steps = pursuit.Steps;
         try
@@ -89,11 +113,34 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
                 {
                     context.CheckLimits();
                     var goalTask = GoalTask(goal);
-                    foreach (var c in Pursue(pursuit, steps, goalTask,
+                    foreach (var c in Pursue(pursuit, steps, 1, Origin.Method, goalTask,
                         new TaskReductionCandidate(answers[i].Label, Then(answers[i].Reduction, goalTask), unifiers[i])))
                         yield return c;
                 }
             }
+
+            // ADR-022: the classical solver's plans replace rules 3–4. A pursuit that fell back stays depth-first, so
+            // a goal posted again after an action does not ask the solver again.
+            if (useSolver && origin != Origin.Action)
+            {
+                var plans = classical!.TryPlans(context.Prover, context.State, goal, options.MaxStepsPerGoal - steps,
+                    context.CheckLimits, out var reason);
+                if (plans is not null)
+                {
+                    foreach (var plan in plans)
+                    {
+                        context.CheckLimits();
+                        var goalTask = GoalTask(goal);
+                        var net = Lisp.List([OrderedKw, .. plan.Select(a => (object)new Cons(TaskKw, a.Head)), goalTask]);
+                        foreach (var c in Pursue(pursuit, steps, plan.Count, Origin.Plan, goalTask,
+                            new TaskReductionCandidate(GoalPlan, net, context.InUnifier)))
+                            yield return c;
+                    }
+                    yield break;
+                }
+                fallbacks.Add(reason);
+            }
+            if (useSolver && ProvenUnreachable(context, stateKey, goal)) yield break;
 
             // Rules 3–4: every applicable action, in the ordering's order, skipping those that return to a passed state.
             var actions = ActionCandidates.Enumerate(context.Prover, context.Domain, context.State, allowed, ordering, goal, context.CheckLimits)
@@ -105,7 +152,8 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
                 context.CheckLimits();
                 var goalTask = GoalTask(goal);
                 var net = Lisp.List(OrderedKw, new Cons(TaskKw, a.Action), goalTask);
-                foreach (var c in Pursue(pursuit, steps, goalTask, new TaskReductionCandidate(GoalAction, net, context.InUnifier)))
+                foreach (var c in Pursue(pursuit, steps, 1, Origin.Action, goalTask,
+                    new TaskReductionCandidate(GoalAction, net, context.InUnifier)))
                     yield return c;
             }
         }
@@ -115,14 +163,19 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
         }
     }
 
+    bool ProvenUnreachable(TaskReductionContext context, string stateKey, object goal) =>
+        options.PruneUnreachableGoals && estimates!.Get(context.Prover, context.State, stateKey, goal).ProvenUnreachable;
+
     /// <summary>
-    /// Yields <paramref name="candidate"/> as one more refinement of <paramref name="pursuit"/>, which its posted-again
-    /// <paramref name="goalTask"/> continues while the candidate's subtree is searched.
+    /// Yields <paramref name="candidate"/> as <paramref name="count"/> more refinements of <paramref name="pursuit"/>
+    /// (a solver plan counts each action), which its posted-again <paramref name="goalTask"/> continues while the
+    /// candidate's subtree is searched.
     /// </summary>
-    IEnumerable<TaskReductionCandidate> Pursue(GoalPursuit pursuit, int steps, Cons goalTask, TaskReductionCandidate candidate)
+    IEnumerable<TaskReductionCandidate> Pursue(GoalPursuit pursuit, int steps, int count, Origin origin, Cons goalTask,
+        TaskReductionCandidate candidate)
     {
-        pursuit.Steps = steps + 1;
-        rePosted.Add(goalTask, pursuit);
+        pursuit.Steps = steps + count;
+        rePosted.Add(goalTask, (pursuit, origin));
         try
         {
             yield return candidate;
@@ -136,7 +189,8 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
 
     /// <summary>
     /// On the first goal task: resolves <see cref="HybridOptions.Operators"/> against the planner's domain, and sets
-    /// up the relaxed analysis and the action ordering. Throws <see cref="ArgumentException"/> for an operator name the
+    /// up the relaxed analysis, the action ordering and, for <see cref="GoalSearch.Classical"/>, the classical solver
+    /// with its grounding cache. Throws <see cref="ArgumentException"/> for an operator name the
     /// domain has no operator for, or one starting with <c>!!</c>.
     /// </summary>
     void Prepare(TaskReductionContext context)
@@ -169,6 +223,8 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
             }
             allowed = set;
         }
+        if (options.GoalSearch == GoalSearch.Classical)
+            classical = new ClassicalGoalSearch(context.Domain, allowed);
         prepared = true;
     }
 

@@ -14,13 +14,36 @@ public enum ActionOrdering
     RelaxedPlan,
 }
 
+/// <summary>How the goal reducer searches for actions that achieve a goal task <c>(:goal g)</c> (ADR-022).</summary>
+public enum GoalSearch
+{
+    /// <summary>
+    /// A classical solver: the allowed operators are grounded, and greedy best-first search on h_FF finds plans to the
+    /// goal; each plan is one candidate, the next plan comes when the planner backtracks into the goal task. Goal
+    /// methods are still tried first. A goal task whose operators or goal cannot be grounded, or that exceeds the
+    /// solver's limits, falls back to <see cref="DepthFirst"/>. Ignores <c>OptimizeCost</c>: the solver counts actions,
+    /// not cost, and gives one plan per goal state it reaches.
+    /// </summary>
+    Classical,
+    /// <summary>
+    /// Depth-first over the applicable actions, in <see cref="HybridOptions.ActionOrdering"/>'s order, with the goal
+    /// posted again after each one. Needs no grounding, so it has no fallback. Does not ignore <c>OptimizeCost</c>:
+    /// backtracking reaches every plan within <see cref="HybridOptions.MaxStepsPerGoal"/>, so the planner's cost
+    /// search sees the cheaper ones. Use it when a goal task needs the cheapest plan.
+    /// </summary>
+    DepthFirst,
+}
+
 /// <summary>
 /// Options of <see cref="HybridShop3Library.FindPlans"/>, how goal tasks <c>(:goal g)</c> are pursued. There is no on/off
 /// switch: <see cref="HybridShop3Library"/> always plans goal tasks, and <c>Shop3Library</c> never does (ADR-018).
 /// </summary>
 public sealed record HybridOptions
 {
-    /// <summary>The order in which a goal task's action candidates are tried.</summary>
+    /// <summary>How a goal task's actions are searched for (ADR-022).</summary>
+    public GoalSearch GoalSearch { get; init; } = GoalSearch.DepthFirst;
+
+    /// <summary>The order in which a goal task's action candidates are tried (<see cref="GoalSearch.DepthFirst"/>).</summary>
     public ActionOrdering ActionOrdering { get; init; } = ActionOrdering.DefinitionOrder;
 
     /// <summary>
@@ -37,8 +60,9 @@ public sealed record HybridOptions
     public IReadOnlyList<string>? Operators { get; init; }
 
     /// <summary>
-    /// When true, a goal task that the delete relaxation proves unreachable from the current state yields no
-    /// candidates (ADR-019). It cuts only subtrees that cannot reach the goal, so the plans found are the same; only the
+    /// When true, a goal task on the depth-first path that the delete relaxation proves unreachable from the current
+    /// state yields no candidates (ADR-019); after a <see cref="GoalSearch.Classical"/> fallback, no action candidates,
+    /// as the goal methods were already tried. The classical solver does the same with h = infinity. It cuts only subtrees that cannot reach the goal, so the plans found are the same; only the
     /// time to find them, or to prove there are none, changes. Set false for domains whose functions have side effects.
     /// </summary>
     public bool PruneUnreachableGoals { get; init; } = true;
