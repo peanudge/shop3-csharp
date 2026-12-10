@@ -27,9 +27,9 @@ public class IntegrationTests
     // Scenario 1 (design spec, "hybrid 시나리오"): no goal method, a broken lamp, one `and` goal.
     internal const string BrokenLamp = """
         (defdomain broken-lamp
-          ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
-           (:operator (!repair ?l) ((broken ?l)) ((broken ?l)) ((off ?l)))
-           (:operator (!turn-off ?l) ((on ?l)) ((on ?l)) ((off ?l)))))
+          ((:%action (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
+           (:%action (!repair ?l) ((broken ?l)) ((broken ?l)) ((off ?l)))
+           (:%action (!turn-off ?l) ((on ?l)) ((on ?l)) ((off ?l)))))
         (defproblem broken-lamp-problem broken-lamp
           ((off lamp1) (broken lamp2) (on lamp3))
           ((:goal (and (on lamp1) (on lamp2) (on lamp3)))))
@@ -38,9 +38,9 @@ public class IntegrationTests
     // Scenario 6: the later task fails after !plug-in, so the planner backtracks to the battery route.
     internal const string PlugInOrBattery = """
         (defdomain plug-in-or-battery
-          ((:operator (!plug-in ?l) ((outlet-free) (off ?l)) ((outlet-free) (off ?l)) ((on ?l)))
-           (:operator (!fetch-battery) () () ((have-battery)))
-           (:operator (!use-battery ?l) ((have-battery) (off ?l)) ((have-battery) (off ?l)) ((on ?l)))
+          ((:%action (!plug-in ?l) ((outlet-free) (off ?l)) ((outlet-free) (off ?l)) ((on ?l)))
+           (:%action (!fetch-battery) () () ((have-battery)))
+           (:%action (!use-battery ?l) ((have-battery) (off ?l)) ((have-battery) (off ?l)) ((on ?l)))
            (:operator (!charge-phone) ((outlet-free)) () ((phone-charged)))))
         (defproblem plug-in-or-battery-problem plug-in-or-battery
           ((off lamp1) (outlet-free))
@@ -129,8 +129,8 @@ public class IntegrationTests
         // both operators reach the same goal state, so only the first one found is a candidate.
         var (hybrid, lib) = Load("""
             (defdomain light
-              ((:operator (!turn-on-expensive ?l) ((off ?l)) ((off ?l)) ((on ?l)) 5)
-               (:operator (!turn-on-cheap ?l) ((off ?l)) ((off ?l)) ((on ?l)) 1)))
+              ((:%action (!turn-on-expensive ?l) ((off ?l)) ((off ?l)) ((on ?l)) 5)
+               (:%action (!turn-on-cheap ?l) ((off ?l)) ((off ?l)) ((on ?l)) 1)))
             (defproblem p light
               ((off lamp1))
               ((:goal (on lamp1))))
@@ -160,7 +160,7 @@ public class IntegrationTests
     {
         var (hybrid, lib) = Load("""
             (defdomain light
-              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
+              ((:%action (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
                (:operator (!open-door) () () ((door-open)))))
             (defproblem p light
               ((off lamp1))

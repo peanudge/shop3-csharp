@@ -9,33 +9,34 @@ using Shop3.Syntax;
 namespace Shop3.Hybrid.Tests.Classical;
 
 /// <summary>
-/// Which ground actions can ever happen from this state? Static predicates act as types; a delete-relaxed fixpoint
-/// decides which instances exist, and each one's effect must match the planner's own operator application.
+/// Which ground actions can ever happen from this state? Only declared actions are grounded. Static predicates act as
+/// types; a delete-relaxed fixpoint decides which instances exist, and each one's effect must match the planner's own
+/// operator application. The domains declare their actions in SHOP3 operator form with <c>:%action</c>, the item the
+/// builder's <c>.Action</c> emits: the same ActionSchema rules as <c>:action</c>, without the PDDL translation.
 /// </summary>
 public class GrounderTests
 {
     internal const string Delivery = """
         (defdomain delivery
-          ((:operator (!move ?r ?from ?to) ((robot ?r) (at ?r ?from) (connected ?from ?to)) ((at ?r ?from)) ((at ?r ?to)))
-           (:operator (!pick ?r ?p ?l) ((robot ?r) (at ?r ?l) (at ?p ?l) (package ?p) (not (holding ?r ?p))) ((at ?p ?l)) ((holding ?r ?p)))))
+          ((:%action (!move ?r ?from ?to) ((robot ?r) (at ?r ?from) (connected ?from ?to)) ((at ?r ?from)) ((at ?r ?to)))
+           (:%action (!pick ?r ?p ?l) ((robot ?r) (at ?r ?l) (at ?p ?l) (package ?p) (not (holding ?r ?p))) ((at ?p ?l)) ((holding ?r ?p)))))
         """;
 
     internal const string DeliveryState = "((robot r1) (package p1) (at r1 a) (at p1 b) (connected a b) (connected b c))";
 
     /// <summary>
-    /// Delivery plus constructs whose semantics are easy to get wrong: OR, EXISTS, a static negative, a FORALL effect
-    /// over a static bound, and a precondition variable outside the head that changes the effects (ambiguous heads).
+    /// Delivery plus constructs whose semantics are easy to get wrong: OR, EXISTS, a static negative, and a FORALL
+    /// effect over a static bound.
     /// </summary>
     const string RichDelivery = """
         (defdomain delivery
-          ((:operator (!move ?r ?from ?to) ((robot ?r) (at ?r ?from) (connected ?from ?to)) ((at ?r ?from)) ((at ?r ?to)))
-           (:operator (!pick ?r ?p ?l) ((robot ?r) (at ?r ?l) (at ?p ?l) (package ?p) (not (holding ?r ?p))) ((at ?p ?l)) ((holding ?r ?p)))
-           (:operator (!drop ?r ?p) ((robot ?r) (holding ?r ?p) (exists (?l) ((at ?r ?l)))) ((holding ?r ?p)) ((dropped ?p)))
-           (:operator (!place ?p ?l) ((package ?p) (or (dropped ?p) (at ?p ?l)) (place ?l) (not (connected ?l ?l))) ((dropped ?p)) ((at ?p ?l)))
-           (:operator (!unload-all ?r ?l) ((robot ?r) (at ?r ?l))
+          ((:%action (!move ?r ?from ?to) ((robot ?r) (at ?r ?from) (connected ?from ?to)) ((at ?r ?from)) ((at ?r ?to)))
+           (:%action (!pick ?r ?p ?l) ((robot ?r) (at ?r ?l) (at ?p ?l) (package ?p) (not (holding ?r ?p))) ((at ?p ?l)) ((holding ?r ?p)))
+           (:%action (!drop ?r ?p) ((robot ?r) (holding ?r ?p) (exists (?l) () ((at ?r ?l)))) ((holding ?r ?p)) ((dropped ?p)))
+           (:%action (!place ?p ?l) ((package ?p) (or (dropped ?p) (at ?p ?l)) (place ?l) (not (connected ?l ?l))) ((dropped ?p)) ((at ?p ?l)))
+           (:%action (!unload-all ?r ?l) ((robot ?r) (at ?r ?l))
              ((forall (?p) ((package ?p)) ((holding ?r ?p))))
-             ((forall (?p) ((package ?p)) ((at ?p ?l)))))
-           (:operator (!wander ?r) ((robot ?r) (at ?r ?from) (connected ?from ?to)) ((at ?r ?from)) ((at ?r ?to)))))
+             ((forall (?p) ((package ?p)) ((at ?p ?l)))))))
         """;
 
     internal sealed record Setup(Domain Domain, StaticAnalysis Statics, TheoremProver Prover);
@@ -50,15 +51,9 @@ public class GrounderTests
 
     internal static MixedState State(string atoms) => new(Lisp.Iterate(SExprReader.ReadOne(atoms)).ToList());
 
-    static Grounding? Ground(Setup s, MixedState state, out FallbackReason reason, IReadOnlySet<Symbol>? allowed = null) =>
-        Grounder.TryGround(s.Domain, s.Statics, s.Prover, state, allowed, () => { }, out reason);
-
-    internal static Grounding GroundOk(Setup s, MixedState state)
-    {
-        var g = Ground(s, state, out var reason);
-        Assert.Equal(FallbackReason.None, reason);
-        return Assert.IsType<Grounding>(g);
-    }
+    internal static Grounding GroundOk(Setup s, MixedState state, ClassicalLimits? limits = null) =>
+        Grounder.Ground(Grounder.Compile(s.Domain, s.Statics), s.Statics, s.Prover, state,
+            limits ?? ClassicalLimits.Default, () => { });
 
     internal static int Id(Grounding g, string atom)
     {
@@ -131,23 +126,24 @@ public class GrounderTests
             // A short random walk inside the closure: the planner's state is kept in lockstep with the ground actions.
             for (int step = 0; ; step++)
             {
-                var unambiguous = CompareWithOperatorApplication(s, g, state);
-                compared += unambiguous.Count;
-                if (step == WalkSteps || unambiguous.Count == 0) break;
-                var a = unambiguous[random.Next(unambiguous.Count)];
+                var applicable = CompareWithOperatorApplication(s, g, state);
+                compared += applicable.Count;
+                if (step == WalkSteps || applicable.Count == 0) break;
+                var a = applicable[random.Next(applicable.Count)];
                 var op = s.Domain.Operators[(Symbol)((Cons)a.Head).Car];
                 Assert.NotNull(OperatorApplication.Apply(s.Prover, state, a.Head, op, null, ProtectionList.Empty));
                 walked++;
             }
         }
         Assert.True(walked >= 140, $"only {walked} walk steps taken");
-        Assert.True(compared > 1500, $"only {compared} actions compared");
+        Assert.True(compared > 1000, $"only {compared} actions compared");
     }
 
     /// <summary>
     /// For every head the planner could be given, the planner applies it exactly when some ground action with that head
-    /// is applicable, and for an unambiguous head the planner's resulting dynamic atoms equal (state − Del) ∪ Add.
-    /// Returns the unambiguous applicable actions, which were compared.
+    /// is applicable, and the planner's resulting dynamic atoms equal (state − Del) ∪ Add. An action's head names all
+    /// its variables, so all applicable ground actions of one head have the same effects. Returns the applicable
+    /// actions, one per head, which were compared.
     /// </summary>
     static List<GroundAction> CompareWithOperatorApplication(Setup s, Grounding g, MixedState state)
     {
@@ -165,8 +161,7 @@ public class GrounderTests
             var applied = OperatorApplication.Apply(s.Prover, copy, head, op, null, ProtectionList.Empty);
             Assert.True((applied is not null) == (applicable.Count > 0), $"applicability differs for {group.Key}");
             if (applicable.Count == 0) continue;
-            var effects = applicable.Select(a => EffectKey(a)).Distinct().ToList();
-            if (effects.Count > 1) continue; // ambiguous: the planner takes its first satisfier
+            Assert.Single(applicable.Select(a => EffectKey(a)).Distinct());
 
             var a = applicable[0];
             var expected = new HashSet<string>(StringComparer.Ordinal);
@@ -200,7 +195,7 @@ public class GrounderTests
     static IEnumerable<object> AllHeads(Domain domain, MixedState state)
     {
         var constants = state.Atoms().SelectMany(a => Lisp.Iterate(((Cons)a).Cdr)).Distinct(LispEqualComparer.Instance).ToList();
-        foreach (var op in domain.Operators.Values)
+        foreach (var op in domain.Operators.Values.Where(o => o.Kind == OperatorKind.Action))
         {
             var name = (Symbol)((Cons)op.Head).Car;
             if (name.Name.StartsWith("!!", StringComparison.Ordinal)) continue; // internal operators are never grounded
@@ -213,63 +208,81 @@ public class GrounderTests
     }
 
     [Fact]
-    public void EvalInPrecondition_Fallback()
+    public void PlainOperators_NotGrounded()
     {
-        var s = Load("""
-            (defdomain d
-              ((:operator (!go) ((eval (> 1 0))) () ((done)))))
-            """);
-        Assert.Null(Ground(s, State("()"), out var reason));
-        Assert.Equal(FallbackReason.OperatorNotGroundable, reason);
-    }
-
-    [Fact]
-    public void NotAllowedOperator_Ignored()
-    {
+        // An :operator is never an action, even one the solver could not compile (eval).
         var s = Load("""
             (defdomain d
               ((:operator (!go) ((eval (> 1 0))) () ((done)))
-               (:operator (!ok) () () ((fine)))))
+               (:operator (!also) () () ((fine)))
+               (:%action (!ok) () () ((fine)))))
             """);
-        var g = Ground(s, State("()"), out var reason, new HashSet<Symbol> { Symbol.Intern("!OK") });
-        Assert.Equal(FallbackReason.None, reason);
-        Assert.Equal(["(!OK)"], Assert.IsType<Grounding>(g).Actions.Select(a => SExprPrinter.Prin1(a.Head)));
+        var g = GroundOk(s, State("()"));
+        Assert.Equal(["(!OK)"], g.Actions.Select(a => SExprPrinter.Prin1(a.Head)));
     }
 
     [Fact]
-    public void NonGroundEffect_Fallback()
+    public void OperatorEffect_MakesPredicateDynamic()
     {
+        // Only the plain operator !lock changes OPEN; the action must still see OPEN as dynamic, not as a type.
         var s = Load("""
             (defdomain d
-              ((:operator (!mark ?x) ((thing ?x)) () ((marked ?x ?y)))))
+              ((:operator (!lock ?d) ((open ?d)) ((open ?d)) ())
+               (:%action (!enter ?d) ((door ?d) (open ?d)) () ((inside ?d)))))
             """);
-        Assert.Null(Ground(s, State("((thing a))"), out var reason));
-        Assert.Equal(FallbackReason.OperatorNotGroundable, reason);
+        Assert.False(s.Statics.IsStatic(Symbol.Intern("OPEN")));
+        var g = GroundOk(s, State("((door d1) (open d1))"));
+        var enter = Assert.Single(g.Actions);
+        Assert.Equal([Id(g, "(open d1)")], enter.Pre);
     }
 
     [Fact]
-    public void NegativeBeforeItsBindingPositive_Fallback()
+    public void NoActions_NothingGrounded()
     {
-        // The planner proves NOT left to right: at the NOT, ?p is unbound, so the NOT fails whenever ?r holds anything.
         var s = Load("""
             (defdomain d
-              ((:operator (!op ?r) ((robot ?r) (not (holding ?r ?p)) (package ?p)) () ((done ?r)))))
+              ((:operator (!go ?x) ((place ?x)) () ((at ?x)))))
             """);
-        Assert.Null(Ground(s, State("((robot r1) (package p1))"), out var reason));
-        Assert.Equal(FallbackReason.OperatorNotGroundable, reason);
+        Assert.Empty(Grounder.Compile(s.Domain, s.Statics));
+        Assert.Empty(GroundOk(s, State("((place a))")).Actions);
     }
 
     [Fact]
-    public void NegativeBoundByHeadVariable_Grounds()
+    public void NegativeBeforeItsBindingPositive_Throws()
     {
-        // The planner binds ?r from the task before proving the precondition; the head stays non-ground here.
+        // The planner proves NOT left to right: inside the EXISTS, ?p is unbound at the NOT, so the NOT fails whenever
+        // ?r holds anything (R4).
         var s = Load("""
             (defdomain d
-              ((:operator (!rest ?r) ((not (busy ?r))) () ((rested ?r)))))
+              ((:%action (!op ?r) ((robot ?r) (exists (?p) () ((not (holding ?r ?p)) (package ?p)))) () ((done ?r)))))
             """);
-        var g = Ground(s, State("((robot r1))"), out var reason);
-        Assert.Equal(FallbackReason.None, reason);
-        Assert.Empty(Assert.IsType<Grounding>(g).Actions);
+        var e = Assert.Throws<ClassicalSolverException>(() => Grounder.Compile(s.Domain, s.Statics));
+        Assert.Contains("(!OP ?R)", e.Message);
+    }
+
+    [Fact]
+    public void DynamicAxiomInPrecondition_Throws()
+    {
+        var s = Load("""
+            (defdomain d
+              ((:- (lit ?l) ((on ?l)))
+               (:%action (!turn-on ?l) ((lamp ?l) (not (lit ?l))) () ((on ?l)))))
+            """);
+        var e = Assert.Throws<ClassicalSolverException>(() => Grounder.Compile(s.Domain, s.Statics));
+        Assert.Contains("dynamic axiom LIT", e.Message);
+    }
+
+    [Fact]
+    public void DynamicForallEffectBounds_Throws()
+    {
+        // The FORALL effect ranges over OPEN, which the action itself changes (R3b).
+        var s = Load("""
+            (defdomain d
+              ((:%action (!close-all) () () ((forall (?d) ((open ?d)) ((closed ?d)))))
+               (:%action (!open ?d) ((door ?d)) () ((open ?d)))))
+            """);
+        var e = Assert.Throws<ClassicalSolverException>(() => Grounder.Compile(s.Domain, s.Statics));
+        Assert.Contains("not static", e.Message);
     }
 
     [Fact]
@@ -277,7 +290,7 @@ public class GrounderTests
     {
         var s = Load("""
             (defdomain d
-              ((:operator (!paint-all) () () ((forall (?r) ((room ?r)) ((painted ?r)))))))
+              ((:%action (!paint-all) () () ((forall (?r) ((room ?r)) ((painted ?r)))))))
             """);
         var g = GroundOk(s, State("((room r1) (room r2))"));
         var a = Assert.Single(g.Actions);
@@ -289,8 +302,8 @@ public class GrounderTests
     {
         var s = Load("""
             (defdomain d
-              ((:operator (!clean ?r) ((room ?r)) () ((clean ?r)))
-               (:operator (!finish) ((forall (?r) ((room ?r)) ((clean ?r)))) () ((done)))))
+              ((:%action (!clean ?r) ((room ?r)) () ((clean ?r)))
+               (:%action (!finish) ((forall (?r) ((room ?r)) ((clean ?r)))) () ((done)))))
             """);
         var g = GroundOk(s, State("((room r1) (room r2))"));
         var finish = Assert.Single(g.Actions, a => SExprPrinter.Prin1(a.Head) == "(!FINISH)");
@@ -302,7 +315,7 @@ public class GrounderTests
     {
         var s = Load("""
             (defdomain d
-              ((:operator (!go ?x) ((place ?x) (not (blocked ?x))) () ((at ?x)))))
+              ((:%action (!go ?x) ((place ?x) (not (blocked ?x))) () ((at ?x)))))
             """);
         var g = GroundOk(s, State("((place a) (place b) (blocked b))"));
         var a = Assert.Single(g.Actions);
@@ -311,15 +324,28 @@ public class GrounderTests
     }
 
     [Fact]
-    public void TooManyAtoms_TooLarge()
+    public void TooManyAtoms_Throws()
     {
         var s = Load("""
             (defdomain d
-              ((:operator (!tag ?i ?c) ((item ?i) (color ?c)) () ((tagged ?i ?c)))))
+              ((:%action (!tag ?i ?c) ((item ?i) (color ?c)) () ((tagged ?i ?c)))))
             """);
         var atoms = Enumerable.Range(0, 1000).Select(i => $"(item i{i})")
             .Concat(Enumerable.Range(0, 101).Select(c => $"(color c{c})"));
-        Assert.Null(Ground(s, State("(" + string.Join(" ", atoms) + ")"), out var reason));
-        Assert.Equal(FallbackReason.TooLarge, reason);
+        var e = Assert.Throws<ClassicalSolverException>(() => GroundOk(s, State("(" + string.Join(" ", atoms) + ")")));
+        Assert.Contains("dynamic atoms", e.Message);
+    }
+
+    [Fact]
+    public void TooManyActions_Throws()
+    {
+        var s = Load("""
+            (defdomain d
+              ((:%action (!tag ?i) ((item ?i)) () ((tagged ?i)))))
+            """);
+        var limits = ClassicalLimits.Default with { MaxGroundActions = 2 };
+        Assert.Equal(2, GroundOk(s, State("((item a) (item b))"), limits).Actions.Count);
+        var e = Assert.Throws<ClassicalSolverException>(() => GroundOk(s, State("((item a) (item b) (item c))"), limits));
+        Assert.Contains("more than 2 ground actions", e.Message);
     }
 }

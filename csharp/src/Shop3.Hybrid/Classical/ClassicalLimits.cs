@@ -1,9 +1,14 @@
 namespace Shop3.Hybrid.Classical;
 
-/// <summary>How big may the classical solver's search space get before the depth-first path takes over?</summary>
-internal static class ClassicalLimits
+/// <summary>
+/// How big may the classical solver's search space get? Beyond these limits a goal task throws (spec 2026-12-11 §4.4).
+/// Immutable: <see cref="Default"/> is the production value; tests lower it through <c>GoalTaskReducer.Limits</c>.
+/// </summary>
+internal sealed record ClassicalLimits
 {
-    public const int MaxGroundActions = 200_000;
-    public const int MaxDynamicAtoms = 100_000;
+    public static readonly ClassicalLimits Default = new();
+
+    public int MaxGroundActions { get; init; } = 200_000;
+    public int MaxDynamicAtoms { get; init; } = 100_000;
     public const int MaxGoalConjunctions = 1_000;
 }

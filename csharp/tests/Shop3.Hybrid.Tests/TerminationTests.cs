@@ -93,7 +93,7 @@ public class TerminationTests
     {
         var r = Run("""
             (defdomain light
-              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))))
+              ((:%action (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))))
             (defproblem p light
               ((off lamp1) (off lamp2) (off lamp3))
               ((:goal (and (on lamp1) (on lamp2) (on lamp3)))))
@@ -127,8 +127,8 @@ public class TerminationTests
         // "already passed" for it.
         var r = Run("""
             (defdomain light
-              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
-               (:operator (!turn-off ?l) ((on ?l)) ((on ?l)) ((off ?l)))))
+              ((:%action (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
+               (:%action (!turn-off ?l) ((on ?l)) ((on ?l)) ((off ?l)))))
             (defproblem p light
               ((off lamp1))
               ((:goal (on lamp1)) (!turn-off lamp1) (:goal (on lamp1))))

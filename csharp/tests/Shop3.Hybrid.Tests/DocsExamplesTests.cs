@@ -18,8 +18,14 @@ public class DocsExamplesTests
 
     internal const string LightsLisp = """
         (defdomain lights
-          ((:operator (!turn-on ?light) ((off ?light)) ((off ?light)) ((on ?light)))
-           (:operator (!repair ?light) ((broken ?light)) ((broken ?light)) ((off ?light)))
+          ((:action turn-on
+            :parameters (?light)
+            :precondition (off ?light)
+            :effect (and (not (off ?light)) (on ?light)))
+           (:action repair
+            :parameters (?light)
+            :precondition (broken ?light)
+            :effect (and (not (broken ?light)) (off ?light)))
            (:method (:goal (on ?light))
              switch-on
              ((off ?light))
@@ -51,8 +57,10 @@ public class DocsExamplesTests
 
     internal const string RoomLisp = """
         (defdomain room
-          ((:operator (!lay-carpet) () () ((carpeted)))
-           (:operator (!paint-wall) () ((carpeted)) ((painted)))))
+          ((:action lay-carpet
+            :effect (carpeted))
+           (:action paint-wall
+            :effect (and (not (carpeted)) (painted)))))
         (defproblem carpet-first room () ((:goal (carpeted)) (:goal (painted))))
         (defproblem paint-first room () ((:goal (painted)) (:goal (carpeted))))
         (defproblem both room () ((:goal (and (carpeted) (painted)))))
@@ -85,12 +93,12 @@ public class DocsExamplesTests
         var light = Var("light");
 
         var domain = new DomainBuilder("lights")
-            .Operator(
+            .Action(
                 head: Task("!turn-on", light),
                 pre: Fact("off", light),
                 delete: [Fact("off", light)],
                 add: [Fact("on", light)])
-            .Operator(
+            .Action(
                 head: Task("!repair", light),
                 pre: Fact("broken", light),
                 delete: [Fact("broken", light)],
@@ -200,8 +208,8 @@ public class DocsExamplesTests
     static string Tree(PlanResult r) => SExprPrinter.Prin1(r.Trees![0]);
 
     internal static string RoomWithMethod => RoomLisp.Replace(
-        "((:operator (!lay-carpet) () () ((carpeted)))",
-        "(" + RoomAndMethodLisp + "\n   (:operator (!lay-carpet) () () ((carpeted)))");
+        "((:action lay-carpet",
+        "(" + RoomAndMethodLisp + "\n   (:action lay-carpet");
 
     [Fact] public void Room_SplitGoals_Interfere()
     {
@@ -248,10 +256,10 @@ public class DocsExamplesTests
     [Fact] public void Room_AndGoalMethod_Builder()
     {
         var domain = new DomainBuilder("room")
-            .Operator(
+            .Action(
                 head: Task("!lay-carpet"),
                 add: [Fact("carpeted")])
-            .Operator(
+            .Action(
                 head: Task("!paint-wall"),
                 delete: [Fact("carpeted")],
                 add: [Fact("painted")])

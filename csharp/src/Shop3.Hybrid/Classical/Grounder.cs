@@ -7,68 +7,43 @@ using Shop3.Unification;
 namespace Shop3.Hybrid.Classical;
 
 /// <summary>
-/// Which ground actions can ever happen from this state? Grounds the allowed operators the way Fast Downward does
-/// (design spec 2026-12-10, 4.2): a delete-relaxed fixpoint from the state decides which atoms are reachable, and each
-/// operator's satisfiers in that fixpoint are its ground actions. Static predicates act as types: they are checked
-/// once here and never appear in an action. Each action's effect on dynamic atoms is what
-/// <c>OperatorApplication</c> does for the same satisfier: deletes, then adds.
+/// Which ground actions can ever happen from this state? Grounds the domain's declared actions
+/// (<see cref="OperatorKind.Action"/>, spec 2026-12-11 §4.4) the way Fast Downward does (design spec 2026-12-10, 4.2):
+/// a delete-relaxed fixpoint from the state decides which atoms are reachable, and each action's satisfiers in that
+/// fixpoint are its ground actions. Plain operators are never grounded, though their effects still make predicates
+/// dynamic (<see cref="StaticAnalysis"/>). Static predicates act as types: they are checked once here and never appear
+/// in a ground action. Each ground action's effect on dynamic atoms is what <c>OperatorApplication</c> does for the
+/// same satisfier: deletes, then adds.
 /// </summary>
 internal static class Grounder
 {
     static readonly Symbol And = Symbol.Intern("AND"), Forall = Symbol.Intern("FORALL"), Fail = Symbol.Intern("FAIL"),
         Protection = Symbol.Keyword("PROTECTION");
 
-    /// <summary>An operator renamed once: head, precondition DNF and effects share its variables.</summary>
-    sealed record LiftedOperator(int Order, object Head, IReadOnlyList<LiftedConjunction> Dnf, object Delete, object Add);
+    /// <summary>An action renamed once: head, precondition DNF and effects share its variables.</summary>
+    internal sealed record LiftedOperator(int Order, object Head, IReadOnlyList<LiftedConjunction> Dnf, object Delete, object Add);
 
-    internal sealed class Fallback(FallbackReason reason) : Exception
+    /// <summary>
+    /// The ground actions of <paramref name="actions"/> (from <see cref="Compile"/>) reachable from
+    /// <paramref name="state"/>, which is only read. Throws <see cref="ClassicalSolverException"/> when an effect is
+    /// left non-ground or a limit of <paramref name="limits"/> is exceeded.
+    /// <paramref name="checkLimits"/> is called once per action in every pass.
+    /// </summary>
+    public static Grounding Ground(IReadOnlyList<LiftedOperator> actions, StaticAnalysis statics, TheoremProver prover,
+        MixedState state, ClassicalLimits limits, Action checkLimits)
     {
-        public FallbackReason Reason { get; } = reason;
+        var atoms = new AtomTable();
+        var closure = Closure(actions, statics, prover, state, atoms, limits, checkLimits);
+        var ground = Actions(actions, statics, prover, closure, atoms, limits, checkLimits);
+        return new Grounding(atoms, ground, closure);
     }
 
     /// <summary>
-    /// The ground actions of the allowed operators (<paramref name="allowed"/> null: every operator whose name does not
-    /// start with <c>!!</c>) reachable from <paramref name="state"/>, which is only read. Null, with the reason, when
-    /// an operator cannot be grounded or a limit of <see cref="ClassicalLimits"/> is exceeded.
-    /// <paramref name="checkLimits"/> is called once per operator in every pass.
+    /// The domain's actions, compiled once: a verdict on the domain, true of every state. Throws
+    /// <see cref="ClassicalSolverException"/> naming the first action the solver cannot compile and why (spec §4.3 R3b,
+    /// R4). Plain operators and internal operators (<c>!!</c>) are skipped; a domain with no actions gives none.
     /// </summary>
-    public static Grounding? TryGround(Domain domain, StaticAnalysis statics, TheoremProver prover, MixedState state,
-        IReadOnlySet<Symbol>? allowed, Action checkLimits, out FallbackReason reason)
-    {
-        try
-        {
-            var operators = Compile(domain, statics, allowed);
-            var atoms = new AtomTable();
-            var closure = Closure(operators, statics, prover, state, atoms, checkLimits);
-            var actions = Actions(operators, statics, prover, closure, atoms, checkLimits);
-            reason = FallbackReason.None;
-            return new Grounding(atoms, actions, closure);
-        }
-        catch (Fallback f)
-        {
-            reason = f.Reason;
-            return null;
-        }
-    }
-
-    /// <summary>
-    /// Can the allowed operators be compiled at all? False is a verdict on the domain, true of every state; true does
-    /// not promise a grounding (a state may still exceed a limit or leave an effect non-ground).
-    /// </summary>
-    public static bool CanCompile(Domain domain, StaticAnalysis statics, IReadOnlySet<Symbol>? allowed)
-    {
-        try
-        {
-            Compile(domain, statics, allowed);
-            return true;
-        }
-        catch (Fallback)
-        {
-            return false;
-        }
-    }
-
-    static List<LiftedOperator> Compile(Domain domain, StaticAnalysis statics, IReadOnlySet<Symbol>? allowed)
+    public static IReadOnlyList<LiftedOperator> Compile(Domain domain, StaticAnalysis statics)
     {
         var result = new List<LiftedOperator>();
         int order = -1;
@@ -76,22 +51,44 @@ internal static class Grounder
         foreach (var (name, op) in domain.Operators.Reverse())
         {
             order++;
-            if (name.Name.StartsWith("!!", StringComparison.Ordinal)) continue;
-            if (allowed is not null && !allowed.Contains(name)) continue;
+            if (op.Kind != OperatorKind.Action || name.Name.StartsWith("!!", StringComparison.Ordinal)) continue;
             // One renaming for head, precondition and effects, so the precondition's bindings apply to all of them.
             var std = Lisp.Iterate(Unifier.Standardize(Lisp.List(op.Head, op.Precondition, op.Delete, op.Add))).ToList();
             // The planner binds the head's variables from the task before it proves the precondition.
             var headVariables = Variables(std[0]).ToHashSet();
-            if (!FormulaCompiler.TryToDnf(std[1], statics, out var dnf, headVariables)) throw NotGroundable();
-            CheckEffects(std[2], statics);
-            CheckEffects(std[3], statics);
+            if (!FormulaCompiler.TryToDnf(std[1], statics, out var dnf, headVariables))
+                throw NotCompilable(op, PreconditionProblem(op.Precondition, statics));
+            CheckEffects(op, std[2], statics);
+            CheckEffects(op, std[3], statics);
             result.Add(new LiftedOperator(order, std[0], dnf, std[2], std[3]));
         }
         return result;
     }
 
+    /// <summary>Why the precondition does not compile, as precisely as the cheap checks can tell.</summary>
+    static string PreconditionProblem(object precondition, StaticAnalysis statics)
+    {
+        var dynamicAxioms = Predicates(precondition).Where(p => statics.IsAxiom(p) && !statics.IsStaticAxiom(p))
+            .Distinct().Select(p => p.Name).ToList();
+        if (dynamicAxioms.Count > 0)
+            return $"its precondition uses the dynamic axiom {string.Join(", ", dynamicAxioms)}: an action effect or "
+                + "a changing predicate defines it, so it cannot be fixed before the search";
+        return "its precondition cannot be compiled (a FORALL whose bounds are not static facts, or a negative literal "
+            + "whose variables no earlier positive atom binds)";
+    }
+
+    static IEnumerable<Symbol> Predicates(object formula) => formula switch
+    {
+        Cons { Car: Symbol p } c => Lisp.Iterate(c.Cdr).SelectMany(Predicates).Prepend(p),
+        Cons c => Lisp.Iterate(c).SelectMany(Predicates),
+        _ => [],
+    };
+
+    static ClassicalSolverException NotCompilable(OperatorDef op, string why) =>
+        new($"the classical solver cannot compile action {SExprPrinter.Prin1(op.Head)}: {why}");
+
     /// <summary>Effects must be atoms, or FORALL effects whose condition is static atoms and whose body is atoms.</summary>
-    static void CheckEffects(object effects, StaticAnalysis statics)
+    static void CheckEffects(OperatorDef op, object effects, StaticAnalysis statics)
     {
         foreach (var e in Lisp.Iterate(effects))
         {
@@ -99,14 +96,15 @@ internal static class Grounder
             if (e is Cons { Car: var f } && ReferenceEquals(f, Forall))
             {
                 var parts = Lisp.Iterate(e).ToList();
-                if (parts.Count != 4) throw NotGroundable();
+                if (parts.Count != 4) throw NotCompilable(op, $"ill-formed FORALL effect {SExprPrinter.Prin1(e)}");
                 if (!FormulaCompiler.TryToDnf(parts[2], statics, out var bounds)
                     || bounds is not [{ Negative: [], Foralls: [] } b]
                     || !b.Positive.All(a => a is Cons { Car: Symbol s } && statics.IsStatic(s)))
-                    throw NotGroundable();
-                if (!Lisp.Iterate(parts[3]).All(IsAtom)) throw NotGroundable();
+                    throw NotCompilable(op, $"the bounds of the FORALL effect {SExprPrinter.Prin1(e)} are not static facts");
+                if (!Lisp.Iterate(parts[3]).All(IsAtom))
+                    throw NotCompilable(op, $"the FORALL effect {SExprPrinter.Prin1(e)} contains something other than atoms");
             }
-            else if (!IsAtom(e)) throw NotGroundable();
+            else if (!IsAtom(e)) throw NotCompilable(op, $"the effect {SExprPrinter.Prin1(e)} is not an atom");
         }
     }
 
@@ -124,8 +122,6 @@ internal static class Grounder
     static bool IsAtom(object x) =>
         x is Cons { Car: Symbol { IsVariable: false } s } && !ReferenceEquals(s, Forall) && !ReferenceEquals(s, Protection);
 
-    static Fallback NotGroundable() => new(FallbackReason.OperatorNotGroundable);
-
     static bool IsDynamic(object atom, StaticAnalysis statics) => atom is Cons { Car: Symbol p } && !statics.IsStatic(p);
 
     internal static IReadOnlyList<Bindings> Satisfiers(TheoremProver prover, object formula, MixedState closure) =>
@@ -138,13 +134,13 @@ internal static class Grounder
     /// The delete relaxation: from the state, add every add effect of every operator whose positive literals hold,
     /// ignoring deletes and negative literals, until nothing new is added.
     /// </summary>
-    static MixedState Closure(List<LiftedOperator> operators, StaticAnalysis statics, TheoremProver prover,
-        MixedState state, AtomTable atoms, Action checkLimits)
+    static MixedState Closure(IReadOnlyList<LiftedOperator> operators, StaticAnalysis statics, TheoremProver prover,
+        MixedState state, AtomTable atoms, ClassicalLimits limits, Action checkLimits)
     {
         var closure = new MixedState(state.Atoms());
         foreach (var atom in state.Atoms())
             if (IsDynamic(atom, statics)) atoms.GetOrAdd(atom);
-        CheckAtomLimit(atoms);
+        CheckAtomLimit(atoms, limits);
 
         for (bool changed = true; changed;)
         {
@@ -161,7 +157,7 @@ internal static class Grounder
                             if (closure.Contains(atom)) continue;
                             closure.Add(atom);
                             atoms.GetOrAdd(atom);
-                            CheckAtomLimit(atoms);
+                            CheckAtomLimit(atoms, limits);
                             changed = true;
                         }
                     }
@@ -170,9 +166,11 @@ internal static class Grounder
         return closure;
     }
 
-    static void CheckAtomLimit(AtomTable atoms)
+    static void CheckAtomLimit(AtomTable atoms, ClassicalLimits limits)
     {
-        if (atoms.Count > ClassicalLimits.MaxDynamicAtoms) throw new Fallback(FallbackReason.TooLarge);
+        if (atoms.Count > limits.MaxDynamicAtoms)
+            throw new ClassicalSolverException(
+                $"the grounding has more than {limits.MaxDynamicAtoms} reachable dynamic atoms (ClassicalLimits)");
     }
 
     /// <summary>
@@ -199,10 +197,11 @@ internal static class Grounder
         return result;
     }
 
-    static object Ground(object atom) => Unifier.IsGround(atom) ? atom : throw NotGroundable();
+    static object Ground(object atom) => Unifier.IsGround(atom) ? atom
+        : throw new ClassicalSolverException($"the literal {SExprPrinter.Prin1(atom)} stays non-ground after grounding");
 
-    static List<GroundAction> Actions(List<LiftedOperator> operators, StaticAnalysis statics, TheoremProver prover,
-        MixedState closure, AtomTable atoms, Action checkLimits)
+    static List<GroundAction> Actions(IReadOnlyList<LiftedOperator> operators, StaticAnalysis statics, TheoremProver prover,
+        MixedState closure, AtomTable atoms, ClassicalLimits limits, Action checkLimits)
     {
         var result = new List<GroundAction>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -228,7 +227,9 @@ internal static class Grounder
                         + $"|{string.Join(",", del)}|{string.Join(",", add)}";
                     if (!seen.Add(key)) continue;
                     result.Add(new GroundAction(head, op.Order, [.. pre], [.. neg], [.. del], [.. add]));
-                    if (result.Count > ClassicalLimits.MaxGroundActions) throw new Fallback(FallbackReason.TooLarge);
+                    if (result.Count > limits.MaxGroundActions)
+                        throw new ClassicalSolverException(
+                            $"the grounding has more than {limits.MaxGroundActions} ground actions (ClassicalLimits)");
                 }
         }
         return result;

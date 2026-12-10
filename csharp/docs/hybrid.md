@@ -40,12 +40,12 @@ using static Shop3.Hybrid.Building.HybridDsl;   // Goal(...)
 var light = Var("light");
 
 var domain = new DomainBuilder("lights")
-    .Operator(
+    .Action(
         head: Task("!turn-on", light),
         pre: Fact("off", light),
         delete: [Fact("off", light)],
         add: [Fact("on", light)])
-    .Operator(
+    .Action(
         head: Task("!repair", light),
         pre: Fact("broken", light),
         delete: [Fact("broken", light)],
@@ -89,8 +89,14 @@ var result = hybrid.FindPlans(problem);           // HybridOptions를 빼면 기
 
 ```lisp
 (defdomain lights
-  ((:operator (!turn-on ?light) ((off ?light)) ((off ?light)) ((on ?light)))
-   (:operator (!repair ?light) ((broken ?light)) ((broken ?light)) ((off ?light)))
+  ((:action turn-on
+    :parameters (?light)
+    :precondition (off ?light)
+    :effect (and (not (off ?light)) (on ?light)))
+   (:action repair
+    :parameters (?light)
+    :precondition (broken ?light)
+    :effect (and (not (broken ?light)) (off ?light)))
    (:method (:goal (on ?light))
      switch-on
      ((off ?light))
@@ -256,8 +262,10 @@ var result = hybrid.FindPlans(
 
 ```lisp
 (defdomain room
-  ((:operator (!lay-carpet) () () ((carpeted)))
-   (:operator (!paint-wall) () ((carpeted)) ((painted)))))
+  ((:action lay-carpet
+    :effect (carpeted))
+   (:action paint-wall
+    :effect (and (not (carpeted)) (painted)))))
 (defproblem carpet-first room () ((:goal (carpeted)) (:goal (painted))))
 (defproblem paint-first room () ((:goal (painted)) (:goal (carpeted))))
 (defproblem both room () ((:goal (and (carpeted) (painted)))))
@@ -295,10 +303,10 @@ C# 빌더로는 다음과 같다.
 
 ```csharp
 var domain = new DomainBuilder("room")
-    .Operator(
+    .Action(
         head: Task("!lay-carpet"),
         add: [Fact("carpeted")])
-    .Operator(
+    .Action(
         head: Task("!paint-wall"),
         delete: [Fact("carpeted")],
         add: [Fact("painted")])

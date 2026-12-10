@@ -23,13 +23,6 @@ internal sealed class GbfsSearch(Grounding grounding, GoalTest goal, RelaxedPlan
     public int Expansions { get; private set; }
 
     /// <summary>
-    /// Did the search skip a successor because its head was ambiguous (two applicable ground actions with that head
-    /// but different effects)? Running out of plans proves the goal unreachable within the depth only when this
-    /// stays false.
-    /// </summary>
-    public bool SkippedAmbiguous { get; private set; }
-
-    /// <summary>
     /// Plans from <paramref name="start"/> of at most <paramref name="maxDepth"/> actions, one per distinct goal state.
     /// <paramref name="checkLimits"/> runs once per expansion and may throw to stop the search.
     /// </summary>
@@ -54,9 +47,6 @@ internal sealed class GbfsSearch(Grounding grounding, GoalTest goal, RelaxedPlan
         }
         open.Enqueue((start, 0), (h0!.Value, seq++));
 
-        var applicable = new List<GroundAction>();
-        var firstOfHead = new Dictionary<object, GroundAction>(LispEqualComparer.Instance);
-        var ambiguous = new HashSet<object>(LispEqualComparer.Instance);
 
         while (open.TryDequeue(out var entry, out _))
         {
@@ -74,25 +64,11 @@ internal sealed class GbfsSearch(Grounding grounding, GoalTest goal, RelaxedPlan
             checkLimits();
             Expansions++;
 
-            applicable.Clear();
-            firstOfHead.Clear();
-            ambiguous.Clear();
+            // Every head names one ground action: an action's head names all its variables (spec 2026-12-11 §4.5).
             for (int i = 0; i < actions.Count; i++)
             {
                 var a = actions[i];
                 if (!state.IsApplicable(a)) continue;
-                applicable.Add(a);
-                if (!firstOfHead.TryAdd(a.Head, a))
-                {
-                    if (!SameEffects(firstOfHead[a.Head], a)) ambiguous.Add(a.Head);
-                }
-            }
-
-            if (ambiguous.Count > 0) SkippedAmbiguous = true;
-            for (int i = 0; i < applicable.Count; i++)
-            {
-                var a = applicable[i];
-                if (ambiguous.Contains(a.Head)) continue;
                 var next = state.Apply(a);
                 int nextDepth = depth + 1;
                 if (nodes.TryGetValue(next, out var known))
@@ -114,9 +90,6 @@ internal sealed class GbfsSearch(Grounding grounding, GoalTest goal, RelaxedPlan
             }
         }
     }
-
-    static bool SameEffects(GroundAction x, GroundAction y) =>
-        x.Del.AsSpan().SequenceEqual(y.Del) && x.Add.AsSpan().SequenceEqual(y.Add);
 
     static IReadOnlyList<GroundAction> PathTo(Node node)
     {

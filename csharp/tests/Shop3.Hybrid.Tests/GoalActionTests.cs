@@ -11,6 +11,13 @@ public class GoalActionTests
 {
     static readonly HybridOptions Defaults = new();
 
+    /// <summary>
+    /// For tests of the depth-first path's own behavior (definition order, the Operators option, trial application,
+    /// operators that cannot be actions). The classical path plans with declared actions only (spec 2026-12-11 §4.4);
+    /// Task 5 deletes the depth-first path and these tests with it.
+    /// </summary>
+    static readonly HybridOptions DepthFirst = new() { GoalSearch = GoalSearch.DepthFirst };
+
     static PlanResult Run(string text, PlanOptions? options = null, HybridOptions? hybrid = null)
     {
         var lib = new Shop3Library();
@@ -23,9 +30,9 @@ public class GoalActionTests
 
     const string LightDomain = """
         (defdomain light
-          ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
-           (:operator (!repair ?l) ((broken ?l)) ((broken ?l)) ((off ?l)))
-           (:operator (!turn-off ?l) ((on ?l)) ((on ?l)) ((off ?l)))))
+          ((:%action (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
+           (:%action (!repair ?l) ((broken ?l)) ((broken ?l)) ((off ?l)))
+           (:%action (!turn-off ?l) ((on ?l)) ((on ?l)) ((off ?l)))))
         """;
 
     [Fact] public void NoMethod_RepairThenTurnOn()
@@ -52,8 +59,8 @@ public class GoalActionTests
         // The goal method comes first (rule 3) and turns on lamp1 only; the re-posted goal is then achieved by an action.
         var r = Run("""
             (defdomain light
-              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
-               (:operator (!turn-on-carefully ?l) ((off ?l)) ((off ?l)) ((on ?l)))
+              ((:%action (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
+               (:%action (!turn-on-carefully ?l) ((off ?l)) ((off ?l)) ((on ?l)))
                (:method (:goal (and (on lamp1) (on lamp2)))
                  partial
                  ((off lamp1))
@@ -71,9 +78,9 @@ public class GoalActionTests
         // goal's action candidates and finds the battery route.
         var r = Run("""
             (defdomain light
-              ((:operator (!plug-in ?l) ((outlet-free) (off ?l)) ((outlet-free) (off ?l)) ((on ?l)))
-               (:operator (!fetch-battery) () () ((have-battery)))
-               (:operator (!use-battery ?l) ((have-battery) (off ?l)) ((have-battery) (off ?l)) ((on ?l)))
+              ((:%action (!plug-in ?l) ((outlet-free) (off ?l)) ((outlet-free) (off ?l)) ((on ?l)))
+               (:%action (!fetch-battery) () () ((have-battery)))
+               (:%action (!use-battery ?l) ((have-battery) (off ?l)) ((have-battery) (off ?l)) ((on ?l)))
                (:operator (!charge-phone) ((outlet-free)) () ((phone-charged)))))
             (defproblem p light
               ((off lamp1) (outlet-free))
@@ -86,7 +93,7 @@ public class GoalActionTests
     {
         var r = Run("""
             (defdomain light
-              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
+              ((:%action (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
                (:operator (!open-door) () () ((door-open)))
                (:operator (!start-meeting) ((on lamp1) (on lamp2)) () ((meeting)))
                (:method (prepare-room)
@@ -108,7 +115,7 @@ public class GoalActionTests
         // actions achieve the whole goal and the method's branch label is nowhere in the plan tree.
         var r = Run("""
             (defdomain light
-              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
+              ((:%action (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
                (:method (:goal (on ?l))
                  atom-only
                  ((off ?l))
@@ -132,7 +139,7 @@ public class GoalActionTests
             (defproblem p light
               ((off lamp1))
               ((:goal (on lamp1))))
-            """);
+            """, hybrid: DepthFirst);
         Assert.Equal(["(!TURN-ON-B LAMP1)"], Steps(r));
     }
 
@@ -143,10 +150,10 @@ public class GoalActionTests
               ((off lamp1) (broken lamp2))
               ((:goal (and (on lamp1) (on lamp2)))))
             """;
-        Assert.Empty(Run(LightDomain + problem, hybrid: Defaults with { Operators = ["!turn-on"] }).Plans);
+        Assert.Empty(Run(LightDomain + problem, hybrid: DepthFirst with { Operators = ["!turn-on"] }).Plans);
         Assert.Equal(
             ["(!TURN-ON LAMP1)", "(!REPAIR LAMP2)", "(!TURN-ON LAMP2)"],
-            Steps(Run(LightDomain + problem, hybrid: Defaults with { Operators = ["!turn-on", "!repair"] })));
+            Steps(Run(LightDomain + problem, hybrid: DepthFirst with { Operators = ["!turn-on", "!repair"] })));
     }
 
     [Fact] public void OperatorsOption_UnknownName_Throws()
@@ -185,7 +192,7 @@ public class GoalActionTests
             (defproblem p light
               ((tool t1) (tool t2) (off lamp1))
               ((:goal (on lamp1))))
-            """, new PlanOptions { Which = Which.All });
+            """, new PlanOptions { Which = Which.All }, hybrid: DepthFirst);
         Assert.Single(r.Plans);
         Assert.Equal(["(!USE LAMP1)"], Steps(r));
     }
@@ -200,7 +207,7 @@ public class GoalActionTests
             (defproblem p light
               ((off lamp1))
               ((:goal (on lamp1))))
-            """);
+            """, hybrid: DepthFirst);
         Assert.Equal(["(!TURN-ON LAMP1)"], Steps(r));
     }
 
@@ -220,7 +227,7 @@ public class GoalActionTests
             (defproblem p room
               ()
               ((!prop-open) (:goal (lit room))))
-            """);
+            """, hybrid: DepthFirst);
         Assert.Equal(["(!PROP-OPEN)", lightAction], Steps(r));
     }
 
@@ -233,7 +240,7 @@ public class GoalActionTests
             (defproblem p light
               ((light lamp1) (light lamp2) (off lamp1) (off lamp2))
               ((:goal (forall (?l) ((light ?l)) ((lit ?l))))))
-            """);
+            """, hybrid: DepthFirst);
         Assert.Equal(["(!TURN-ON LAMP1)", "(!TURN-ON LAMP2)"], Steps(r));
     }
 }

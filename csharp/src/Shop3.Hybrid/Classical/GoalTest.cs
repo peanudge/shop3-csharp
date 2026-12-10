@@ -17,44 +17,31 @@ internal sealed class GoalTest
     public IReadOnlyList<(int[] Pos, int[] Neg)> Conjunctions { get; }
 
     /// <summary>
-    /// The grounded goal, or null with the reason: <see cref="FallbackReason.GoalNotGroundable"/> when the formula
-    /// cannot be compiled or leaves a literal non-ground, <see cref="FallbackReason.TooLarge"/> beyond
-    /// <see cref="ClassicalLimits.MaxGoalConjunctions"/>.
+    /// The grounded goal. Throws <see cref="ClassicalSolverException"/> when the formula cannot be compiled or leaves a
+    /// literal non-ground, or has more than <see cref="ClassicalLimits.MaxGoalConjunctions"/> alternatives.
     /// </summary>
-    public static GoalTest? TryCreate(object goal, Grounding g, StaticAnalysis statics, TheoremProver prover,
-        out FallbackReason reason)
+    public static GoalTest Create(object goal, Grounding g, StaticAnalysis statics, TheoremProver prover)
     {
-        reason = FallbackReason.None;
         if (!FormulaCompiler.TryToDnf(goal, statics, out var dnf, out var tooLarge))
-        {
-            reason = tooLarge ? FallbackReason.TooLarge : FallbackReason.GoalNotGroundable;
-            return null;
-        }
+            throw new ClassicalSolverException(tooLarge
+                ? $"the goal has more than {ClassicalLimits.MaxGoalConjunctions} alternatives (ClassicalLimits)"
+                : "the goal cannot be grounded: it uses eval, call, a dynamic axiom or another form the solver does not "
+                  + "support, or a negative literal whose variables no earlier positive atom binds");
         var result = new List<(int[] Pos, int[] Neg)>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        try
-        {
-            foreach (var conjunction in dnf)
-                foreach (var b in Grounder.Satisfiers(prover, conjunction.Positive, g.Closure))
-                {
-                    var pre = new SortedSet<int>();
-                    var neg = new SortedSet<int>();
-                    if (!Grounder.Literals(conjunction, x => Unifier.Substitute(x, b), proven: true, pre, neg,
-                            statics, prover, g.Closure, g.Atoms)) continue;
-                    if (!seen.Add($"{string.Join(",", pre)}|{string.Join(",", neg)}")) continue;
-                    result.Add(([.. pre], [.. neg]));
-                    if (result.Count > ClassicalLimits.MaxGoalConjunctions)
-                    {
-                        reason = FallbackReason.TooLarge;
-                        return null;
-                    }
-                }
-        }
-        catch (Grounder.Fallback)
-        {
-            reason = FallbackReason.GoalNotGroundable;
-            return null;
-        }
+        foreach (var conjunction in dnf)
+            foreach (var b in Grounder.Satisfiers(prover, conjunction.Positive, g.Closure))
+            {
+                var pre = new SortedSet<int>();
+                var neg = new SortedSet<int>();
+                if (!Grounder.Literals(conjunction, x => Unifier.Substitute(x, b), proven: true, pre, neg,
+                        statics, prover, g.Closure, g.Atoms)) continue;
+                if (!seen.Add($"{string.Join(",", pre)}|{string.Join(",", neg)}")) continue;
+                result.Add(([.. pre], [.. neg]));
+                if (result.Count > ClassicalLimits.MaxGoalConjunctions)
+                    throw new ClassicalSolverException(
+                        $"the goal has more than {ClassicalLimits.MaxGoalConjunctions} ground alternatives (ClassicalLimits)");
+            }
         return new GoalTest(result);
     }
 

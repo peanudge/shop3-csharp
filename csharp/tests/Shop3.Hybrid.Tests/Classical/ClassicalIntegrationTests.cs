@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Shop3.Hybrid.Classical;
 using Shop3.Hybrid.Goals;
 using Shop3.Planning;
 using Shop3.Syntax;
@@ -7,9 +6,8 @@ using Shop3.Syntax;
 namespace Shop3.Hybrid.Tests.Classical;
 
 /// <summary>
-/// Does the goal reducer solve goal tasks with the classical solver when asked to (<see cref="GoalSearch.Classical"/>)?
-/// Goal methods first, then one <c>GOAL-PLAN</c> candidate per solver plan; a domain the solver cannot ground falls
-/// back to the depth-first path, with the reason recorded.
+/// Does the goal reducer solve goal tasks with the classical solver (<see cref="GoalSearch.Classical"/>, the default)?
+/// Goal methods first, then one <c>GOAL-PLAN</c> candidate per solver plan over the domain's <c>:action</c>s.
 /// </summary>
 public class ClassicalIntegrationTests
 {
@@ -32,9 +30,18 @@ public class ClassicalIntegrationTests
 
     const string Lights = """
         (defdomain light
-          ((:operator (!turn-on ?l) ((lamp ?l) (off ?l)) ((off ?l)) ((on ?l)))
-           (:operator (!turn-off ?l) ((lamp ?l) (on ?l)) ((on ?l)) ((off ?l)))
-           (:operator (!repair ?l) ((lamp ?l) (broken ?l)) ((broken ?l)) ((off ?l)))))
+          ((:action turn-on
+            :parameters (?l)
+            :precondition (and (lamp ?l) (off ?l))
+            :effect (and (not (off ?l)) (on ?l)))
+           (:action turn-off
+            :parameters (?l)
+            :precondition (and (lamp ?l) (on ?l))
+            :effect (and (not (on ?l)) (off ?l)))
+           (:action repair
+            :parameters (?l)
+            :precondition (and (lamp ?l) (broken ?l))
+            :effect (and (not (broken ?l)) (off ?l)))))
         """;
 
     [Fact] public void Classical_LightDomain_PlanLabeledGoalPlan()
@@ -46,7 +53,7 @@ public class ClassicalIntegrationTests
             """, Classical, new PlanOptions { PlanTree = true });
         Assert.Equal(3, Steps(r).Length);
         Assert.Contains("GOAL-PLAN", SExprPrinter.Prin1(Assert.Single(r.Trees!)));
-        Assert.Empty(reducer.Fallbacks);
+        Assert.Equal(1, reducer.Solver!.Groundings);
     }
 
     [Fact] public void Classical_GoalAlreadyHolds_NoSolverRun()
@@ -55,7 +62,10 @@ public class ClassicalIntegrationTests
         // fails on a tree with no steps: the method adds !mark so the tree has one, and the test looks for that node.
         var (r, reducer) = Run("""
             (defdomain light
-              ((:operator (!turn-on ?l) ((lamp ?l) (off ?l)) ((off ?l)) ((on ?l)))
+              ((:action turn-on
+                :parameters (?l)
+                :precondition (and (lamp ?l) (off ?l))
+                :effect (and (not (off ?l)) (on ?l)))
                (:operator (!mark) () () ((marked)))
                (:method (go) () ((:goal (on lamp1)) (!mark)))))
             (defproblem p light
@@ -66,7 +76,7 @@ public class ClassicalIntegrationTests
         var tree = SExprPrinter.Prin1(Assert.Single(r.Trees!));
         Assert.Contains("((:GOAL (ON LAMP1)) NIL NIL)", tree);
         Assert.DoesNotContain("GOAL-PLAN", tree);
-        Assert.Empty(reducer.Fallbacks);
+        Assert.Equal(0, reducer.Solver!.Groundings);
     }
 
     [Fact] public void Classical_GoalVariableBindingFlowsToNextTask()
@@ -74,7 +84,10 @@ public class ClassicalIntegrationTests
         // r1 is at no place at the start, so the solver must place it; the re-posted goal binds ?where.
         var (r, _) = Run("""
             (defdomain robots
-              ((:operator (!deploy ?r ?p) ((robot ?r) (spot ?p) (stored ?r)) ((stored ?r)) ((at ?r ?p)))
+              ((:action deploy
+                :parameters (?r ?p)
+                :precondition (and (robot ?r) (spot ?p) (stored ?r))
+                :effect (and (not (stored ?r)) (at ?r ?p)))
                (:operator (!report ?w) () () ((reported ?w)))))
             (defproblem p robots
               ((robot r1) (spot a) (spot b) (stored r1))
@@ -97,7 +110,7 @@ public class ClassicalIntegrationTests
         sw.Stop();
         Assert.Empty(r.Plans);
         Assert.False(r.TimedOut);
-        Assert.Empty(reducer.Fallbacks);
+        Assert.Equal(1, reducer.Solver!.Groundings);
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1), $"elapsed {sw.Elapsed}");
     }
 
@@ -106,7 +119,10 @@ public class ClassicalIntegrationTests
         // The first plan reaches b; !check-c then fails and the planner asks the solver for the next goal state, c.
         var (r, _) = Run("""
             (defdomain roads
-              ((:operator (!drive ?r ?from ?to) ((robot ?r) (at ?r ?from) (connected ?from ?to)) ((at ?r ?from)) ((at ?r ?to)))
+              ((:action drive
+                :parameters (?r ?from ?to)
+                :precondition (and (robot ?r) (at ?r ?from) (connected ?from ?to))
+                :effect (and (not (at ?r ?from)) (at ?r ?to)))
                (:operator (!check-c) ((at r1 c)) () ())))
             (defproblem p roads
               ((robot r1) (at r1 a) (connected a b) (connected a x) (connected x c))
@@ -117,11 +133,13 @@ public class ClassicalIntegrationTests
 
     [Fact] public void Classical_TruckDomain_PlanApplies()
     {
-        // ?from is not in the head: the planner replays (!drive t1 b) with its first satisfier, which the solver's
-        // unambiguous ground action matches.
+        // The planner replays each (!drive t1 from to) the solver planned, and ends where the solver said.
         var (r, _) = Run("""
             (defdomain trucks
-              ((:operator (!drive ?t ?to) ((truck ?t) (at ?t ?from) (road ?from ?to)) ((at ?t ?from)) ((at ?t ?to)))))
+              ((:action drive
+                :parameters (?t ?from ?to)
+                :precondition (and (truck ?t) (at ?t ?from) (road ?from ?to))
+                :effect (and (not (at ?t ?from)) (at ?t ?to)))))
             (defproblem p trucks
               ((truck t1) (at t1 a) (road a b) (road b c))
               ((:goal (at t1 c))))
@@ -132,32 +150,19 @@ public class ClassicalIntegrationTests
         Assert.DoesNotContain("(AT T1 A)", state);
     }
 
-    [Fact] public void Classical_EvalOperator_FallsBackToDepthFirst()
-    {
-        var text = """
-            (defdomain light
-              ((:operator (!turn-on ?l) ((lamp ?l) (off ?l)) ((off ?l)) ((on ?l)))
-               (:operator (!turn-off ?l) ((lamp ?l) (on ?l)) ((on ?l)) ((off ?l)))
-               (:operator (!repair ?l) ((lamp ?l) (broken ?l)) ((broken ?l)) ((off ?l)))
-               (:operator (!noop) ((eval t)) () ())))
-            (defproblem p light
-              ((lamp lamp1) (lamp lamp2) (off lamp1) (broken lamp2))
-              ((:goal (and (on lamp1) (on lamp2)))))
-            """;
-        var (classical, reducer) = Run(text, Classical, new PlanOptions { PlanTree = true });
-        var (depthFirst, _) = Run(text, new HybridOptions { GoalSearch = GoalSearch.DepthFirst });
-        Assert.Equal(Steps(depthFirst), Steps(classical));
-        Assert.Equal([FallbackReason.OperatorNotGroundable], reducer.Fallbacks);
-        Assert.Contains("GOAL-ACTION", SExprPrinter.Prin1(Assert.Single(classical.Trees!)));
-    }
-
     [Fact] public void Classical_GoalMethodTriedFirst()
     {
         // GoalActionTests.MethodPartial_ActionsFillTheRest, with the solver.
         var (r, _) = Run("""
             (defdomain light
-              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
-               (:operator (!turn-on-carefully ?l) ((off ?l)) ((off ?l)) ((on ?l)))
+              ((:action turn-on
+                :parameters (?l)
+                :precondition (off ?l)
+                :effect (and (not (off ?l)) (on ?l)))
+               (:action turn-on-carefully
+                :parameters (?l)
+                :precondition (off ?l)
+                :effect (and (not (off ?l)) (on ?l)))
                (:method (:goal (and (on lamp1) (on lamp2)))
                  partial
                  ((off lamp1))
@@ -171,11 +176,14 @@ public class ClassicalIntegrationTests
 
     [Fact] public void Classical_RegroundsWhenStateLeavesClosure()
     {
-        // Only !turn-on is allowed, so the closure grounded in the first method's state holds (x) but not (y): the
+        // Only !turn-on is an action, so the closure grounded in the first method's state holds (x) but not (y): the
         // second method's state leaves it, and the solver grounds again.
         var (r, reducer) = Run("""
             (defdomain light
-              ((:operator (!turn-on ?l) ((lamp ?l) (off ?l)) ((off ?l)) ((on ?l)))
+              ((:action turn-on
+                :parameters (?l)
+                :precondition (and (lamp ?l) (off ?l))
+                :effect (and (not (off ?l)) (on ?l)))
                (:operator (!make-x) () () ((x)))
                (:operator (!make-y) () () ((y)))
                (:operator (!fail) ((never)) () ())
@@ -184,7 +192,7 @@ public class ClassicalIntegrationTests
             (defproblem p light
               ((lamp lamp1) (off lamp1))
               ((top)))
-            """, Classical with { Operators = ["!turn-on"] });
+            """, Classical);
         Assert.Equal(["(!MAKE-Y)", "(!TURN-ON LAMP1)"], Steps(r));
         Assert.Equal(2, reducer.Solver!.Groundings);
     }
@@ -207,8 +215,14 @@ public class ClassicalIntegrationTests
         // returned to the start state the pursuit already passed. The other interleavings give the plans.
         var text = """
             (defdomain light
-              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
-               (:operator (!turn-off ?l) ((on ?l)) ((on ?l)) ((off ?l)))))
+              ((:action turn-on
+                :parameters (?l)
+                :precondition (off ?l)
+                :effect (and (not (off ?l)) (on ?l)))
+               (:action turn-off
+                :parameters (?l)
+                :precondition (on ?l)
+                :effect (and (not (on ?l)) (off ?l)))))
             (defproblem p light
               ((off lamp1))
               ((:unordered (:goal (on lamp1)) (!turn-off lamp1))))
@@ -234,7 +248,10 @@ public class ClassicalIntegrationTests
         // table, or a long-running host leaks memory on every FindPlans. Only the solver writes names with '~'.
         var text = """
             (defdomain light
-              ((:operator (!turn-on ?l) ((lamp ?l) (off ?l) (exists (?s) (switch ?s ?l))) ((off ?l)) ((on ?l)))))
+              ((:action turn-on
+                :parameters (?l)
+                :precondition (and (lamp ?l) (off ?l) (exists (?s) (switch ?s ?l)))
+                :effect (and (not (off ?l)) (on ?l)))))
             (defproblem p light
               ((lamp lamp1) (off lamp1) (switch s1 lamp1))
               ((:goal (on lamp1))))
@@ -244,41 +261,6 @@ public class ClassicalIntegrationTests
         Assert.DoesNotContain(InternedNames(), n => n.Contains('~'));
     }
 
-    [Fact] public void Classical_AmbiguousHeadOnlyPath_FallsBackAndMatchesDepthFirst()
-    {
-        // (!unload) has two ground actions in the start state with different effects, so the solver skips both and
-        // runs out of plans. That is no proof the goal is unreachable: the pursuit falls back to the depth-first path.
-        var text = """
-            (defdomain unload
-              ((:operator (!unload) ((in ?p)) ((in ?p)) ((here ?p)))))
-            (defproblem p unload
-              ((in p1) (in p2))
-              ((:goal (here p2))))
-            """;
-        var (classical, reducer) = Run(text, Classical);
-        var (depthFirst, _) = Run(text, new HybridOptions { GoalSearch = GoalSearch.DepthFirst });
-        Assert.NotEmpty(depthFirst.Plans);
-        Assert.Equal(Steps(depthFirst), Steps(classical));
-        Assert.Equal([FallbackReason.Ambiguous], reducer.Fallbacks);
-    }
-
-    [Fact] public void Classical_AmbiguousTruck_FallsBackAndMatchesDepthFirst()
-    {
-        // t1 is at a and at b: (!drive t1 c) has two ground actions with different deletes, both skipped.
-        var text = """
-            (defdomain trucks
-              ((:operator (!drive ?t ?to) ((truck ?t) (at ?t ?from) (road ?from ?to)) ((at ?t ?from)) ((at ?t ?to)))))
-            (defproblem p trucks
-              ((truck t1) (at t1 a) (at t1 b) (road a c) (road b c))
-              ((:goal (and (at t1 c) (not (at t1 a)) (not (at t1 b))))))
-            """;
-        var (classical, reducer) = Run(text, Classical);
-        var (depthFirst, _) = Run(text, new HybridOptions { GoalSearch = GoalSearch.DepthFirst });
-        Assert.NotEmpty(depthFirst.Plans);
-        Assert.Equal(Steps(depthFirst), Steps(classical));
-        Assert.Equal([FallbackReason.Ambiguous], reducer.Fallbacks);
-    }
-
     [Fact] public void Classical_UnorderedSiblingBreaksGoal_PursuitAsksSolverAgain()
     {
         // !break, put between the plan's !turn-on and the re-posted goal, leaves the lamp broken: a state the pursuit
@@ -286,8 +268,14 @@ public class ClassicalIntegrationTests
         // again, with the steps left, which plans !repair then !turn-on.
         var text = """
             (defdomain light
-              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
-               (:operator (!repair ?l) ((broken ?l)) ((broken ?l)) ((off ?l)))
+              ((:action turn-on
+                :parameters (?l)
+                :precondition (off ?l)
+                :effect (and (not (off ?l)) (on ?l)))
+               (:action repair
+                :parameters (?l)
+                :precondition (broken ?l)
+                :effect (and (not (broken ?l)) (off ?l)))
                (:operator (!break ?l) ((on ?l)) ((on ?l)) ((broken ?l)))))
             (defproblem p light
               ((off lamp1))
@@ -297,26 +285,5 @@ public class ClassicalIntegrationTests
         Assert.Contains(r.Plans, p => p.Steps.Select(st => SExprPrinter.Prin1(st.Action)).SequenceEqual(
             ["(!TURN-ON LAMP1)", "(!BREAK LAMP1)", "(!REPAIR LAMP1)", "(!TURN-ON LAMP1)"]));
         Assert.True(reducer.FalsePlanRePosts > 0);
-        Assert.Empty(reducer.Fallbacks);
-    }
-
-    [Fact] public void Classical_MethodAfterFallback_OneFallbackPerGoalTask()
-    {
-        // !noop makes the domain ungroundable. After the fallback's first action the goal method applies; the goal it
-        // posts again belongs to the same pursuit, which stays depth-first and is not recorded again.
-        var (r, reducer) = Run("""
-            (defdomain light
-              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
-               (:operator (!noop) ((eval t)) () ())
-               (:method (:goal (and (on lamp1) (on lamp2) (on lamp3)))
-                 second
-                 ((on lamp1) (off lamp2))
-                 ((!turn-on lamp2)))))
-            (defproblem p light
-              ((off lamp1) (off lamp2) (off lamp3))
-              ((:goal (and (on lamp1) (on lamp2) (on lamp3)))))
-            """, Classical);
-        Assert.Equal(["(!TURN-ON LAMP1)", "(!TURN-ON LAMP2)", "(!TURN-ON LAMP3)"], Steps(r));
-        Assert.Equal([FallbackReason.OperatorNotGroundable], reducer.Fallbacks);
     }
 }

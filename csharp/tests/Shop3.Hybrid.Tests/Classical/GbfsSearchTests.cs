@@ -11,13 +11,13 @@ public class GbfsSearchTests
 {
     const string Lights = """
         (defdomain light
-          ((:operator (!turn-on ?l) ((lamp ?l) (off ?l)) ((off ?l)) ((on ?l)))
-           (:operator (!repair ?l) ((lamp ?l) (broken ?l)) ((broken ?l)) ((off ?l)))))
+          ((:%action (!turn-on ?l) ((lamp ?l) (off ?l)) ((off ?l)) ((on ?l)))
+           (:%action (!repair ?l) ((lamp ?l) (broken ?l)) ((broken ?l)) ((off ?l)))))
         """;
 
     const string Roads = """
         (defdomain roads
-          ((:operator (!drive ?r ?from ?to) ((robot ?r) (at ?r ?from) (connected ?from ?to)) ((at ?r ?from)) ((at ?r ?to)))))
+          ((:%action (!drive ?r ?from ?to) ((robot ?r) (at ?r ?from) (connected ?from ?to)) ((at ?r ?from)) ((at ?r ?to)))))
         """;
 
     sealed record Setup(GbfsSearch Search, SolverState Start, Grounding Grounding, GoalTest Goal);
@@ -27,7 +27,7 @@ public class GbfsSearchTests
         var s = GrounderTests.Load(domain);
         var m = GrounderTests.State(state);
         var g = GrounderTests.GroundOk(s, m);
-        var t = GoalTest.TryCreate(SExprReader.ReadOne(goal), g, s.Statics, s.Prover, out _)!;
+        var t = GoalTest.Create(SExprReader.ReadOne(goal), g, s.Statics, s.Prover);
         var start = SolverState.From(m, g, s.Statics)!;
         return new Setup(new GbfsSearch(g, t, new RelaxedPlanHeuristic(g)), start, g, t);
     }
@@ -98,14 +98,14 @@ public class GbfsSearchTests
     // Without reopening, the plan is missed.
     const string Reopen = """
         (defdomain reopen
-          ((:operator (!mkp) ((s)) ((s)) ((p) (m1) (m2)))
-           (:operator (!goa) ((s)) ((s)) ((q1)))
-           (:operator (!a2) ((q1)) ((q1)) ((q2)))
-           (:operator (!qx) ((q2)) ((q2)) ((x)))
-           (:operator (!clm1) ((m1)) ((m1)) ())
-           (:operator (!clm2) ((m2)) ((m2)) ())
-           (:operator (!px) ((p) (not (m1)) (not (m2))) ((p)) ((x)))
-           (:operator (!clr) ((x) (v)) ((v)) ())))
+          ((:%action (!mkp) ((s)) ((s)) ((p) (m1) (m2)))
+           (:%action (!goa) ((s)) ((s)) ((q1)))
+           (:%action (!a2) ((q1)) ((q1)) ((q2)))
+           (:%action (!qx) ((q2)) ((q2)) ((x)))
+           (:%action (!clm1) ((m1)) ((m1)) ())
+           (:%action (!clm2) ((m2)) ((m2)) ())
+           (:%action (!px) ((p) (not (m1)) (not (m2))) ((p)) ((x)))
+           (:%action (!clr) ((x) (v)) ((v)) ())))
         """;
 
     [Fact]
@@ -135,21 +135,6 @@ public class GbfsSearchTests
         var plans = s.Search.Plans(s.Start, 5, () => { }).ToList();
         Assert.Single(plans);
         Assert.Equal(4, plans[0].Count);
-    }
-
-    const string Trucks = """
-        (defdomain trucks
-          ((:operator (!drive ?t ?to) ((truck ?t) (at ?t ?from) (road ?from ?to)) ((at ?t ?from)) ((at ?t ?to)))))
-        """;
-
-    [Fact]
-    public void AmbiguousHead_NotASuccessor()
-    {
-        var both = Make(Trucks, "((truck t1) (at t1 a) (at t1 b) (road a c) (road b c))", "(at t1 c)");
-        Assert.Empty(AllPlans(both, 1));
-
-        var one = Make(Trucks, "((truck t1) (at t1 a) (road a c) (road b c))", "(at t1 c)");
-        Assert.Equal(["(!DRIVE T1 C)"], AllPlans(one, 1));
     }
 
     [Fact]

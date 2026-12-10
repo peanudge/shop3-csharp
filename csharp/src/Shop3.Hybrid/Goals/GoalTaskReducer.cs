@@ -9,13 +9,15 @@ using Shop3.Unification;
 namespace Shop3.Hybrid.Goals;
 
 /// <summary>
-/// Reduces goal tasks <c>(:goal g)</c> (design spec, "goal task 처리"). Rule 1: when the state satisfies g, one
-/// <c>GOAL-HOLDS</c> candidate per satisfier, with an empty reduction. Otherwise the goal methods' reductions, then
-/// the applicable actions, each followed by <c>(:goal g)</c> posted again, so the goal stays until it holds. With
-/// <see cref="GoalSearch.Classical"/> (ADR-022), the classical solver's plans replace the actions: one <c>GOAL-PLAN</c>
-/// candidate per plan, <c>(:ordered (:task a1) ... (:task an) (:goal g))</c>; a goal task it cannot solve falls back
-/// to the actions, and its pursuit stays on them. So does one whose plans ran out after the solver skipped an ambiguous
-/// successor: running out then proves nothing. A goal posted again after a plan normally holds; when a task the
+/// Reduces goal tasks <c>(:goal g)</c> (design spec, "goal task 처리"; spec 2026-12-11 §4.4). Rule 1: when the state
+/// satisfies g, one <c>GOAL-HOLDS</c> candidate per satisfier, with an empty reduction. Otherwise the goal methods'
+/// reductions, each followed by <c>(:goal g)</c> posted again, so the goal stays until it holds. Then, with
+/// <see cref="GoalSearch.Classical"/>, the classical solver's plans over the domain's declared actions
+/// (<c>:action</c>): one <c>GOAL-PLAN</c> candidate per plan, <c>(:ordered (:task a1) ... (:task an) (:goal g))</c>.
+/// A domain without actions gets no such candidate. Running out of plans proves the goal unreachable with the actions
+/// within the steps; nothing falls back, and a goal or action the solver cannot handle throws
+/// <see cref="ShopPlanningException"/>. With <see cref="GoalSearch.DepthFirst"/>, the applicable operators instead, one
+/// <c>GOAL-ACTION</c> candidate each. A goal posted again after a plan normally holds; when a task the
 /// planner put in between (<c>:unordered</c>) made it false, the pursuit continues like any other.
 /// A posted-again goal task continues its pursuit (<see cref="GoalPursuit"/>): it fails in a state the pursuit already
 /// passed, and the pursuit makes at most <see cref="HybridOptions.MaxStepsPerGoal"/> refinements ("종료 보장").
@@ -52,7 +54,7 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
     IReadOnlySet<Symbol>? allowed;
     ClassicalGoalSearch? classical;
 
-    /// <summary>Why the classical solver gave up, once per goal task that fell back to the depth-first path.</summary>
+    /// <summary>Always empty: the classical path no longer falls back (spec 2026-12-11 §4.4). Task 5 deletes it.</summary>
     internal IReadOnlyList<FallbackReason> Fallbacks => fallbacks;
 
     /// <summary>
@@ -60,6 +62,9 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
     /// (<c>:unordered</c>) broke the goal, or the planner and the solver disagree on the plan's effects. Tests only.
     /// </summary>
     internal int FalsePlanRePosts { get; private set; }
+
+    /// <summary>The classical solver's size limits; lowered only by tests.</summary>
+    internal ClassicalLimits Limits { get; init; } = ClassicalLimits.Default;
 
     /// <summary>The classical solver, once the first goal task set it up; null for <see cref="GoalSearch.DepthFirst"/>. Tests only.</summary>
     internal ClassicalGoalSearch? Solver => classical;
@@ -72,8 +77,9 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
         if (context.TaskBody is not Cons { Cdr: Cons { Car: var g, Cdr: var rest } } || !Lisp.IsNil(rest))
             throw new ShopPlanningException(
                 $"goal task must have exactly one goal formula: {SExprPrinter.Prin1(context.TaskBody)}");
-        Prepare(context);
-        return ReduceGoal(context, Substitution.Apply(g, context.InUnifier));
+        var goal = Substitution.Apply(g, context.InUnifier);
+        Prepare(context, goal);
+        return ReduceGoal(context, goal);
     }
 
     IEnumerable<TaskReductionCandidate> ReduceGoal(TaskReductionContext context, object goal)
@@ -95,8 +101,7 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
         // A posted-again goal continues its pursuit; any other goal task starts a pursuit.
         var pursuit = rePosted.GetValueOrDefault(context.Task) ?? new GoalPursuit();
 
-        // ADR-019: no refinement can reach a goal the delete relaxation proves unreachable. With the classical solver,
-        // only on its depth-first fallback, below.
+        // ADR-019: no refinement can reach a goal the delete relaxation proves unreachable. Depth-first only.
         var stateKey = StateKey.Of(context.State);
         bool useSolver = options.GoalSearch == GoalSearch.Classical;
         if (!useSolver && ProvenUnreachable(context, stateKey, goal)) yield break;
@@ -122,42 +127,34 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
                 }
             }
 
-            // ADR-022: the classical solver's plans replace rules 3–4, within the pursuit's remaining steps. A pursuit
-            // that fell back stays depth-first.
-            if (useSolver && !pursuit.FellBack)
+            // Rule 3 (spec 2026-12-11 §4.4): the classical solver's plans over the declared actions, within the
+            // pursuit's remaining steps. Out of plans, there is no other candidate.
+            if (useSolver)
             {
-                var plans = classical!.TryPlans(context.Prover, context.State, goal, options.MaxStepsPerGoal - steps,
-                    context.CheckLimits, out var reason);
-                if (plans is not null)
+                if (!classical!.HasActions) yield break;
+                var plans = classical.Plans(context.Prover, context.State, goal, options.MaxStepsPerGoal - steps,
+                    context.CheckLimits);
+                foreach (var plan in plans)
                 {
-                    foreach (var plan in plans)
+                    context.CheckLimits();
+                    var goalTask = GoalTask(goal);
+                    var net = Lisp.List([OrderedKw, .. plan.Select(a => (object)new Cons(TaskKw, a.Head)), goalTask]);
+                    planRePosts.Add(goalTask);
+                    try
                     {
-                        context.CheckLimits();
-                        var goalTask = GoalTask(goal);
-                        var net = Lisp.List([OrderedKw, .. plan.Select(a => (object)new Cons(TaskKw, a.Head)), goalTask]);
-                        planRePosts.Add(goalTask);
-                        try
-                        {
-                            foreach (var c in Pursue(pursuit, steps, plan.Count, goalTask,
-                                new TaskReductionCandidate(GoalPlan, net, context.InUnifier)))
-                                yield return c;
-                        }
-                        finally
-                        {
-                            planRePosts.Remove(goalTask);
-                        }
+                        foreach (var c in Pursue(pursuit, steps, plan.Count, goalTask,
+                            new TaskReductionCandidate(GoalPlan, net, context.InUnifier)))
+                            yield return c;
                     }
-                    // Out of plans proves the goal unreachable within the steps only when no ambiguous successor was
-                    // skipped; otherwise the depth-first path below may still reach it.
-                    if (!plans.SkippedAmbiguous) yield break;
-                    reason = FallbackReason.Ambiguous;
+                    finally
+                    {
+                        planRePosts.Remove(goalTask);
+                    }
                 }
-                pursuit.FellBack = true;
-                fallbacks.Add(reason);
+                yield break;
             }
-            if (useSolver && ProvenUnreachable(context, stateKey, goal)) yield break;
 
-            // Rules 3–4: every applicable action, in the ordering's order, skipping those that return to a passed state.
+            // Rules 3–4, GoalSearch.DepthFirst only: every applicable action, in the ordering's order, skipping those that return to a passed state.
             var actions = ActionCandidates.Enumerate(context.Prover, context.Domain, context.State, allowed, ordering, goal, context.CheckLimits)
                 .Where(a => !pursuit.HasVisited(a.NextStateKey))
                 .OrderBy(a => a.Score).ThenBy(a => a.Order)
@@ -204,14 +201,18 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
 
     /// <summary>
     /// On the first goal task: resolves <see cref="HybridOptions.Operators"/> against the planner's domain, and sets
-    /// up the relaxed analysis, the action ordering and, for <see cref="GoalSearch.Classical"/>, the classical solver
-    /// with its grounding cache. Throws <see cref="ArgumentException"/> for an operator name the
-    /// domain has no operator for, or one starting with <c>!!</c>.
+    /// up, for <see cref="GoalSearch.Classical"/>, the classical solver with its compiled actions and grounding cache,
+    /// or, for <see cref="GoalSearch.DepthFirst"/>, the relaxed analysis and the action ordering. Throws
+    /// <see cref="ArgumentException"/> for an operator name the domain has no operator for, or one starting with
+    /// <c>!!</c>; <see cref="ShopPlanningException"/>, naming <paramref name="goal"/>, for an action the classical
+    /// solver cannot compile. The classical solver ignores <see cref="HybridOptions.Operators"/>: its actions are
+    /// exactly the domain's <c>:action</c> entries.
     /// </summary>
-    void Prepare(TaskReductionContext context)
+    void Prepare(TaskReductionContext context, object goal)
     {
         if (prepared) return;
-        if (options.PruneUnreachableGoals || options.ActionOrdering == ActionOrdering.RelaxedPlan)
+        bool depthFirst = options.GoalSearch == GoalSearch.DepthFirst;
+        if (depthFirst && (options.PruneUnreachableGoals || options.ActionOrdering == ActionOrdering.RelaxedPlan))
             estimates = new RelaxedEstimates(new RelaxedAnalysis(context.Domain));
         ordering = options.ActionOrdering switch
         {
@@ -238,8 +239,8 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
             }
             allowed = set;
         }
-        if (options.GoalSearch == GoalSearch.Classical)
-            classical = new ClassicalGoalSearch(context.Domain, allowed);
+        if (!depthFirst)
+            classical = new ClassicalGoalSearch(context.Domain, Limits, goal);
         prepared = true;
     }
 

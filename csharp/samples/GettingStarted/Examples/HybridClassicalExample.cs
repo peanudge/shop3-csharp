@@ -76,18 +76,18 @@ public static class HybridClassicalExample
             .Axiom(
                 head: Fact("place", x),
                 branches: AxiomBranch(Fact("hallway", x)))
-            .Operator(
+            .Action(
                 head: Task("!move", robot, from, to),
                 pre: And(Fact("robot", robot), Fact("at", robot, from), Fact("connected", from, to), Fact("place", to)),
                 delete: [Fact("at", robot, from)],
                 add: [Fact("at", robot, to)])
-            .Operator(
+            .Action(
                 head: Task("!pick", robot, pkg, place),
                 pre: And(Fact("robot", robot), Fact("package", pkg), Fact("at", robot, place), Fact("at", pkg, place),
                     Fact("hand-empty", robot)),
                 delete: [Fact("at", pkg, place), Fact("hand-empty", robot)],
                 add: [Fact("holding", robot, pkg)])
-            .Operator(
+            .Action(
                 head: Task("!drop", robot, pkg, place),
                 pre: And(Fact("robot", robot), Fact("holding", robot, pkg), Fact("at", robot, place), Fact("room", place)),
                 delete: [Fact("holding", robot, pkg)],

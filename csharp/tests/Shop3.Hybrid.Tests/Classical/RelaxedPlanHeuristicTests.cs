@@ -15,9 +15,9 @@ public class RelaxedPlanHeuristicTests
 {
     const string Lights = """
         (defdomain light
-          ((:operator (!turn-on ?l) ((lamp ?l) (off ?l)) ((off ?l)) ((on ?l)))
-           (:operator (!turn-off ?l) ((lamp ?l) (on ?l)) ((on ?l)) ((off ?l)))
-           (:operator (!repair ?l) ((lamp ?l) (broken ?l)) ((broken ?l)) ((off ?l)))))
+          ((:%action (!turn-on ?l) ((lamp ?l) (off ?l)) ((off ?l)) ((on ?l)))
+           (:%action (!turn-off ?l) ((lamp ?l) (on ?l)) ((on ?l)) ((off ?l)))
+           (:%action (!repair ?l) ((lamp ?l) (broken ?l)) ((broken ?l)) ((off ?l)))))
         """;
 
     static int? Ground(string state, string goal)
@@ -25,7 +25,7 @@ public class RelaxedPlanHeuristicTests
         var s = GrounderTests.Load(Lights);
         var m = GrounderTests.State($"((lamp lamp1) (lamp lamp2) {state[1..]}");
         var g = GrounderTests.GroundOk(s, m);
-        var t = GoalTest.TryCreate(SExprReader.ReadOne(goal), g, s.Statics, s.Prover, out _)!;
+        var t = GoalTest.Create(SExprReader.ReadOne(goal), g, s.Statics, s.Prover);
         var init = SolverState.From(m, g, s.Statics)!;
         return new RelaxedPlanHeuristic(g).Evaluate(init, t);
     }

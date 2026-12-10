@@ -69,17 +69,17 @@ public static class HybridLightExample
         var light = Var("light");
 
         return new DomainBuilder("hybrid-lights")
-            .Operator(
+            .Action(
                 head: Task("!turn-on", light),
                 pre: Fact("off", light),
                 delete: [Fact("off", light)],
                 add: [Fact("on", light)])
-            .Operator(
+            .Action(
                 head: Task("!turn-off", light),
                 pre: Fact("on", light),
                 delete: [Fact("on", light)],
                 add: [Fact("off", light)])
-            .Operator(
+            .Action(
                 head: Task("!repair", light),
                 pre: Fact("broken", light),
                 delete: [Fact("broken", light)],

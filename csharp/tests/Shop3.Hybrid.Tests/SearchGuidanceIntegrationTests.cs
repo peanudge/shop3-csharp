@@ -56,6 +56,32 @@ public class SearchGuidanceIntegrationTests
         (SetofGoal, "p", "(on lamp1)"),
     ];
 
+    /// <summary>
+    /// The scenarios for the classical solver, which plans with declared actions only (spec 2026-12-11 §4.4): each
+    /// scenario's operators become actions (<c>:%action</c>, the operator-form action the builder emits). Left out:
+    /// NonMonotoneAxiom (!touch needs the dynamic axiom FREE, so the solver throws, R3b) and SetofGoal (the solver
+    /// cannot ground a SETOF goal, so it throws). NonGroundAdd keeps its operator, which cannot be an action (R2): the
+    /// goal method solves it.
+    /// </summary>
+    static readonly (string Text, string Problem, string FinalGoal)[] ClassicalScenarios =
+    [
+        .. AllScenarios
+            .Where(c => c.Text != NonMonotoneAxiom && c.Text != SetofGoal)
+            .Select(c => c.Text == NonGroundAdd ? c : (AsActions(c.Text), c.Problem, c.FinalGoal)),
+    ];
+
+    static string AsActions(string text) => text.Replace("(:operator ", "(:%action ");
+
+    public static TheoryData<string, string, string> ClassicalScenariosWithFinalGoal
+    {
+        get
+        {
+            var data = new TheoryData<string, string, string>();
+            foreach (var (text, problem, finalGoal) in ClassicalScenarios) data.Add(text, problem, finalGoal);
+            return data;
+        }
+    }
+
     public static TheoryData<string, string> Scenarios
     {
         get
@@ -286,14 +312,15 @@ public class SearchGuidanceIntegrationTests
         Assert.All(costs, c => Assert.Equal(costs[0], c));
     }
 
-    [Theory, MemberData(nameof(ScenariosWithFinalGoal))]
+    [Theory, MemberData(nameof(ClassicalScenariosWithFinalGoal))]
     public void Classical_PlansSatisfyGoals_NoFalsePlanRePost(string text, string problem, string finalGoal)
     {
         // The default (classical solver) against the same oracle: every plan ends in a state where finalGoal holds.
         // Costs are not compared: the solver ignores operator cost. A goal posted again after a GOAL-PLAN is false
         // only when the planner and the solver disagree on the plan's effects (or an :unordered sibling broke it,
-        // which none of these scenarios has), so none is.
-        var (_, lib) = Load(text);
+        // which none of these scenarios has), so none is. The solver finds a plan exactly when depth-first over the
+        // same actions does, so the oracle is never checked on an empty result by accident.
+        var (hybrid, lib) = Load(text);
         var reducer = new GoalTaskReducer(new HybridOptions());
         var all = lib.FindPlans(lib.GetProblem(problem),
             new PlanOptions { Which = Which.All, CollectState = true, TimeLimit = Guard, TaskReducer = reducer });
@@ -301,6 +328,8 @@ public class SearchGuidanceIntegrationTests
         Assert.All(all.FinalStates!, state => Assert.True(Holds(lib, state, finalGoal),
             $"{finalGoal} does not hold in {string.Join(" ", state.Select(a => SExprPrinter.Prin1(a)))}"));
         Assert.Equal(0, reducer.FalsePlanRePosts);
+        var depthFirst = hybrid.FindPlans(lib.GetProblem(problem), new PlanOptions { TimeLimit = Guard }, Defaults);
+        Assert.Equal(depthFirst.Plans.Count > 0, all.Plans.Count > 0);
     }
 
     [Theory, MemberData(nameof(Scenarios))]
