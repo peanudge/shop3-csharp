@@ -1,8 +1,9 @@
-# ADR-022: goal task는 기본으로 고전 해결기(grounding + GBFS + h_FF)로 풀고, 풀 수 없으면 깊이 우선으로 푼다 — APPROVED
+# ADR-022: goal task는 기본으로 고전 해결기(grounding + GBFS + h_FF)로 풀고, 풀 수 없으면 깊이 우선으로 푼다 — SUPERSEDED by ADR-023
 
 - 날짜: 2026-12-10
 - 설계: [2026-12-10-hybrid-classical-goal-search-design.md](../superpowers/specs/2026-12-10-hybrid-classical-goal-search-design.md)
 - 대체: [ADR-019](ADR-019-hybrid-search-guidance.md)
+- 대체됨: [ADR-023](ADR-023-action-schema-goal-tasks.md) — goal task는 선언된 `:action`만으로 푼다. 깊이 우선 경로는 없다. 해결기 결정(grounding, GBFS, h_FF, 생성기, `OptimizeCost` 무시, 걸음 한도)은 ADR-023이 이어받는다.
 - 관련: [ADR-018](ADR-018-goal-tasks-only-in-hybrid.md)(goal task 처리 규칙 1~5), [ADR-021](ADR-021-goal-task-definition.md)(goal task의 정의), 근거 이슈 [#14](https://github.com/peanudge/shop3-csharp/issues/14)
 
 ## Context

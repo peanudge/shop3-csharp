@@ -16,33 +16,35 @@ namespace GettingStarted.Examples;
 // 묻는 질문: "목표만 주면, 고전 계획처럼 type으로 action을 줄이고 GBFS로 빠르게 찾나?"
 // 써 볼 기능: Goal(...), DomainBuilder.Action(...), DomainBuilder.Axiom(...), HybridOptions.MaxStepsPerGoal,
 //             PlanOptions.TimeLimit
-// 자세한 규칙: docs/hybrid.md 4장, docs/adr/ADR-022-hybrid-classical-goal-search.md
+// 자세한 규칙: docs/hybrid.md 3장(action과 operator)과 5장(고전 해결기), docs/adr/ADR-023-action-schema-goal-tasks.md
 //
 // 세계
 // - 로봇 r1 하나가 소포를 방에서 방으로 옮긴다. 한 번에 하나만 든다.
 // - 방 room1..roomN과 복도 hall1..hall(N/2). room(2k-1)과 room(2k)는 hallk에 붙어 있고, 복도는 hall1-hall2-...로 이어진다.
 // - 소포 pi는 room i에 있고, room(N+1-i)로 가야 한다. 로봇은 hall1에서 손이 빈 채로 시작한다.
 // - type 사실: (robot r1), (room ?x), (hallway ?x), (package ?p), (connected ?a ?b).
-//   어떤 operator도 이 사실을 지우거나 더하지 않는다. 그래서 정적 predicate다("이 사실은 계획하는 동안 절대 바뀌지 않나?").
-// - type 계층 axiom: "방이나 복도면 장소(place)다."
+//   어떤 action도 이 사실을 지우거나 더하지 않는다. 그래서 정적 predicate다("이 사실은 계획하는 동안 절대 바뀌지 않나?").
+// - type 계층 axiom: "방이나 복도면 장소(place)다." .lisp의 (:types room hallway - place)와 같다.
 //     (:- (place ?x) ((room ?x)))
 //     (:- (place ?x) ((hallway ?x)))
 //   정적 사실로만 증명하므로 정적 axiom이다. 해결기는 이것도 type처럼 쓴다.
-// - operator: !move(갈 곳이 (place ?to)여야 한다), !pick, !drop(방에서만 내려놓는다).
+// - action(.Action): !move(갈 곳이 (place ?to)여야 한다), !pick, !drop(방에서만 내려놓는다).
+//   head에 쓰는 변수를 모두 적는다. 예: !move의 head는 (!move ?robot ?from ?to)다. 출발지 ?from도 head에 있다.
 // - goal task 하나: 모든 소포가 목적지에 있는 상태. (:goal (and (at p1 room4) (at p2 room3)))처럼 준다.
-//   goal method는 없다. 그래서 action만으로 푼다.
+//   goal method는 없다. 그래서 해결기가 action만으로 푼다.
 //
 // 확인해 볼 것
-// - goal task는 고전 해결기가 푼다. 해결기는 먼저 grounding을 한다:
-//   "operator의 variable에 실제 값을 넣은 action을 미리 다 만들어 두면 몇 개인가?"
+// - goal task는 .Action으로 선언한 action만 쓴다. !move를 .Operator로 바꾸면 해결기가 로봇을 움직일 수 없어 "no plan"이다.
+// - action에 head에 없는 변수를 쓰면 정의 오류다. !move의 head에서 from을 빼 보면
+//   BuildDomain()이 ArgumentException "... ?FROM is not a parameter ..."를 던진다.
+// - 해결기는 먼저 grounding을 한다: "action의 variable에 실제 값을 넣은 action을 미리 다 만들어 두면 몇 개인가?"
 //   (connected ?from ?to)와 (place ?to)가 정적이므로, 이어진 장소 쌍마다 !move를 하나씩만 만든다. 이어지지 않은 쌍,
 //   소포를 장소 자리에 넣은 것 같은 쓸모없는 조합은 처음부터 만들지 않는다. type이 후보를 줄인다.
 //   그다음 GBFS로 찾는다: "지금까지 본 state 중 목표에 가장 가까워 보이는 것은?"을 h_FF로 재서 그 state를 펼친다.
 //   계획 트리에서 그 action 열은 GOAL-PLAN이라는 label 아래에 있다.
-// - 크기 (소포, 방) = (2, 4), (4, 8), (6, 12)에서 단계 수와 시간을 찍는다. 실행마다 TimeLimit = 30 s.
-//   30 s 안에 못 찾으면 "timed out", 계획이 없다고 끝나면 "no plan"이라고 찍는다.
+// - 크기 (소포, 방) = (2, 4), (4, 8), (6, 12)에서 단계 수와 시간을 찍는다. 서비스에서처럼 TimeLimit을 준다(5 s).
 //   잰 값(Release, Apple M2 Pro)은 docs/evaluation/benchmark.md에 있다.
-//   - (2, 4): 14단계. (4, 8): 36단계 약 5 ms. (6, 12): 88단계 약 20 ms.
+//   - (2, 4): 14단계 약 18 ms(대부분 첫 실행의 JIT). (4, 8): 36단계 약 6 ms. (6, 12): 88단계 약 26 ms.
 //   GBFS는 가장 짧은 계획을 보장하지 않는다. (6, 12)의 88단계에는 소포를 중간 방에 내려놓았다가 다시 드는 우회가 있다.
 // - 계획이 길어서 MaxStepsPerGoal을 기본 20에서 MaxSteps로 올렸다. 해결기 계획의 길이도 이 값 이하다.
 //
@@ -74,18 +76,30 @@ public static class HybridClassicalExample
                 branches: AxiomBranch(Fact("hallway", x)))
             .Action(
                 head: Task("!move", robot, from, to),
-                pre: And(Fact("robot", robot), Fact("at", robot, from), Fact("connected", from, to), Fact("place", to)),
+                pre: And(
+                    Fact("robot", robot),
+                    Fact("at", robot, from),
+                    Fact("connected", from, to),
+                    Fact("place", to)),
                 delete: [Fact("at", robot, from)],
                 add: [Fact("at", robot, to)])
             .Action(
                 head: Task("!pick", robot, pkg, place),
-                pre: And(Fact("robot", robot), Fact("package", pkg), Fact("at", robot, place), Fact("at", pkg, place),
+                pre: And(
+                    Fact("robot", robot),
+                    Fact("package", pkg),
+                    Fact("at", robot, place),
+                    Fact("at", pkg, place),
                     Fact("hand-empty", robot)),
                 delete: [Fact("at", pkg, place), Fact("hand-empty", robot)],
                 add: [Fact("holding", robot, pkg)])
             .Action(
                 head: Task("!drop", robot, pkg, place),
-                pre: And(Fact("robot", robot), Fact("holding", robot, pkg), Fact("at", robot, place), Fact("room", place)),
+                pre: And(
+                    Fact("robot", robot),
+                    Fact("holding", robot, pkg),
+                    Fact("at", robot, place),
+                    Fact("room", place)),
                 delete: [Fact("holding", robot, pkg)],
                 add: [Fact("at", pkg, place), Fact("hand-empty", robot)])
             .Build();
@@ -140,7 +154,7 @@ public static class HybridClassicalExample
         MaxStepsPerGoal = MaxSteps,
     };
 
-    /// <summary>Solves <see cref="Deliver"/> within 30 s and prints steps, time, and the plan.</summary>
+    /// <summary>Solves <see cref="Deliver"/> within 5 s and prints steps, time, and the plan.</summary>
     public static void Run(int packages, int rooms)
     {
         var lib = new Shop3Library();
@@ -152,7 +166,7 @@ public static class HybridClassicalExample
         var sw = Stopwatch.StartNew();
         var result = hybrid.FindPlans(
             problem,
-            options: new PlanOptions { TimeLimit = TimeSpan.FromSeconds(30) },
+            options: new PlanOptions { TimeLimit = TimeSpan.FromSeconds(5) },
             hybrid: Options());
         sw.Stop();
 

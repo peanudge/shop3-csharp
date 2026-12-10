@@ -105,7 +105,7 @@ internal sealed class StaticAnalysis
     /// Conservatively, whether <paramref name="formula"/> can only become true, never false, when atoms are added:
     /// false when any non-monotone symbol appears anywhere in it.
     /// </summary>
-    internal static bool IsMonotone(object formula) => formula switch
+    static bool IsMonotone(object formula) => formula switch
     {
         Symbol s => !NonMonotone.Contains(s),
         Cons c => IsMonotone(c.Car) && IsMonotone(c.Cdr),

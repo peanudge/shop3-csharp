@@ -1,4 +1,5 @@
 using GettingStarted.Examples;
+using Shop3.Model;
 using Shop3.Planning;
 using Shop3.Syntax;
 
@@ -43,5 +44,15 @@ public class HybridClassicalExampleTests
         var finalState = result.FinalStates![0].Select(a => SExprPrinter.Prin1(a)).ToHashSet();
         foreach (var goal in HybridClassicalExample.GoalAtoms(packages: 4, rooms: 8))
             Assert.Contains(goal, finalState);
+        Assert.Contains("GOAL-PLAN", SExprPrinter.Prin1(result.Trees![0]));
+    }
+
+    [Fact]
+    public void Example_OperatorsAreActions()
+    {
+        // The solver plans with declared actions only: every movement operator of the example is an action.
+        var operators = HybridClassicalExample.BuildDomain().Operators;
+        foreach (var name in new[] { "!MOVE", "!PICK", "!DROP" })
+            Assert.Equal(OperatorKind.Action, operators.Single(o => o.Key.Name == name).Value.Kind);
     }
 }

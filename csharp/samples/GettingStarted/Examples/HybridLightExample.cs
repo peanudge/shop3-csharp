@@ -11,14 +11,14 @@ namespace GettingStarted.Examples;
 //
 // 묻는 질문: "할 일(task) 대신 원하는 상태(goal)만 주면, 플래너가 방법을 찾아 주나?"
 // 써 볼 기능: Goal(...), goal method(head가 Goal(...)인 method), HybridShop3Library
-// 자세한 규칙: docs/hybrid.md, docs/adr/ADR-018-goal-tasks-only-in-hybrid.md, docs/adr/ADR-022-hybrid-classical-goal-search.md
+// 자세한 규칙: docs/hybrid.md, docs/adr/ADR-018-goal-tasks-only-in-hybrid.md, docs/adr/ADR-023-action-schema-goal-tasks.md
 //
 // 세계
 // - 0번 전등 domain에 !repair(고장 → 꺼짐)를 더했다.
 // - goal method는 "꺼진 전등은 켜서 켠다" 하나뿐이다. 고장 난 전등을 켜는 method는 없다.
 // - goal method로 안 되면 고전 해결기가 "지금 state에서 목표까지 가는 action 열은?"을 찾아 한꺼번에 넣는다.
-//   해결기는 .Action(...)으로 선언한 action만 쓴다. action 열이나 method를 쓴 뒤에는 같은 goal task를 다시 걸어,
-//   목표가 참이 될 때까지 계속한다.
+//   해결기는 .Action(...)으로 선언한 action만 쓴다(.Operator(...)는 쓰지 않는다). action 열이나 method를 쓴 뒤에는
+//   같은 goal task를 다시 걸어, 목표가 참이 될 때까지 계속한다.
 //
 // 확인해 볼 것
 // - goal task는 HybridShop3Library만 푼다. TwoLamps()를 lib.FindPlans(...)(Shop3Library)로 풀면

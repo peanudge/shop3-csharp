@@ -41,7 +41,50 @@ public class DocsExamplesTests
         (!TURN-ON LAMP2)
         """;
 
-    // ---- docs/hybrid.md "5. 계획 트리" ----
+    // ---- docs/hybrid.md "3. action과 operator" ----
+
+    internal const string CourierLisp = """
+        (defdomain courier
+          ((:types truck - vehicle
+                   room hallway - place)
+           (:action drive
+            :parameters (?v - vehicle ?from ?to - place)
+            :precondition (and (at ?v ?from) (connected ?from ?to))
+            :effect (and (not (at ?v ?from)) (at ?v ?to)))
+           (:action load-parcel
+            :parameters (?p - parcel ?v - truck ?l - place)
+            :precondition (and (at ?p ?l) (at ?v ?l))
+            :effect (and (not (at ?p ?l)) (in ?p ?v)))
+           (:action unload-parcel
+            :parameters (?p - parcel ?v - truck ?l - room)
+            :precondition (and (in ?p ?v) (at ?v ?l))
+            :effect (and (not (in ?p ?v)) (at ?p ?l)))))
+        (defproblem move-p1 courier
+          ((truck t1) (room r1) (room r2) (hallway h1) (parcel p1)
+           (at t1 h1) (at p1 r1)
+           (connected h1 r1) (connected r1 h1) (connected h1 r2) (connected r2 h1))
+          ((:goal (at p1 r2))))
+        """;
+
+    const string CourierPlan = """
+        (!DRIVE T1 H1 R1)
+        (!LOAD-PARCEL P1 T1 R1)
+        (!DRIVE T1 R1 H1)
+        (!DRIVE T1 H1 R2)
+        (!UNLOAD-PARCEL P1 T1 R2)
+        """;
+
+    const string CourierDriveOperator = """
+        (!DRIVE ?V ?FROM ?TO)
+        ((VEHICLE ?V) (PLACE ?FROM) (PLACE ?TO) (AT ?V ?FROM) (CONNECTED ?FROM ?TO))
+        ((AT ?V ?FROM))
+        ((AT ?V ?TO))
+        """;
+
+    const string DriveWithoutFromError =
+        "action (!DRIVE ?TRUCK ?TO): ?FROM is not a parameter; every variable must be a parameter, or be introduced by EXISTS or FORALL";
+
+    // ---- docs/hybrid.md "6. 계획 트리" ----
 
     const string LightsTree = """
         (((:GOAL (ON LAMP1)) SWITCH-ON
@@ -53,7 +96,7 @@ public class DocsExamplesTests
             ((:GOAL (ON LAMP2)) NIL NIL))))
         """;
 
-    // ---- docs/hybrid.md "7. 목표 간섭과 goal task 설계" ----
+    // ---- docs/hybrid.md "8. 목표 간섭과 goal task 설계" ----
 
     internal const string RoomLisp = """
         (defdomain room
@@ -177,16 +220,50 @@ public class DocsExamplesTests
             SExprPrinter.Prin1(result.Trees![0]));
     }
 
-    [Fact] public void Lights_Options()
+    [Fact] public void Courier_Lisp()
+    {
+        var lib = new Shop3Library();
+        lib.LoadText(CourierLisp);
+        var hybrid = new HybridShop3Library(lib);
+        var result = hybrid.FindPlans(lib.GetProblem("move-p1"));
+
+        Assert.Equal(OneLine(CourierPlan), Steps(result));
+    }
+
+    [Fact] public void Courier_ActionIsAnOperatorWithTypeAtoms()
+    {
+        // The guide: :action drive is the operator below, of kind Action; its types are atoms before the precondition.
+        var lib = new Shop3Library();
+        lib.LoadText(CourierLisp);
+        var drive = lib.LastDomain!.Operators.Single(o => o.Key.Name == "!DRIVE").Value;
+        Assert.Equal(Shop3.Model.OperatorKind.Action, drive.Kind);
+        Assert.Equal(CourierDriveOperator, string.Join("\n",
+            new[] { drive.Head, drive.Precondition, drive.Delete, drive.Add }.Select(x => SExprPrinter.Prin1(x))));
+    }
+
+    [Fact] public void Courier_UndeclaredVariable_IsADefinitionError()
+    {
+        var truck = Var("truck");
+        var from = Var("from");
+        var to = Var("to");
+
+        var e = Assert.Throws<ArgumentException>(() => new DomainBuilder("courier")
+            .Action(
+                head: Task("!drive", truck, to),                 // ?from이 head에 없다
+                pre: And(Fact("at", truck, from), Fact("connected", from, to)),
+                delete: [Fact("at", truck, from)],
+                add: [Fact("at", truck, to)]));
+
+        Assert.StartsWith(DriveWithoutFromError, e.Message);
+    }
+
+    [Fact] public void Lights_TimeLimitAndMaxSteps()
     {
         var (hybrid, problem) = LightsBuilder();
         var result = hybrid.FindPlans(
             problem,
             options: new PlanOptions { Which = Which.First, TimeLimit = TimeSpan.FromSeconds(5) },
-            hybrid: new HybridOptions
-            {
-                MaxStepsPerGoal = 20,
-            });
+            hybrid: new HybridOptions { MaxStepsPerGoal = 20 });
 
         Assert.Equal(OneLine(LightsPlan), Steps(result));
     }
@@ -281,7 +358,8 @@ public class DocsExamplesTests
     [Fact] public void Guide_ContainsSnippetsAndOutputs()
     {
         var guide = File.ReadAllText(GuidePath()).ReplaceLineEndings("\n");
-        foreach (var text in new[] { LightsLisp, LightsPlan, LightsTree, RoomLisp, RoomAndMethodLisp,
+        foreach (var text in new[] { LightsLisp, LightsPlan, CourierLisp, CourierPlan, CourierDriveOperator,
+                     DriveWithoutFromError, LightsTree, RoomLisp, RoomAndMethodLisp,
                      CarpetFirstPlan, PaintFirstPlan, BothPlan, BothWithMethodPlan })
             Assert.Contains(text.ReplaceLineEndings("\n"), guide);
     }

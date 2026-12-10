@@ -224,6 +224,31 @@ public class ClassicalScenarioTests
         Assert.Contains("(ON LAMP1)", r.FinalStates![0].Select(a => SExprPrinter.Prin1(a)));
     }
 
+    [Fact] public void GoalMethodInnerGoalUnreachable_PlanTree()
+    {
+        // The plan tree of a goal method whose inner goal fails, then the solver's GOAL-PLAN. Pins the current tree: the
+        // failed method's node stays, the solver's action and the posted-again goals are listed under it, and no
+        // GOAL-PLAN label shows (docs/hybrid.md 6장).
+        var (hybrid, lib) = Load(GoalMethodInnerGoalUnreachable);
+        var r = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { PlanTree = true, TimeLimit = Guard });
+        Assert.Equal(
+            "(((:GOAL (ON LAMP1)) VIA-RELAY (((:GOAL (POWERED RELAY)) NIL NIL) ((:GOAL (ON LAMP1)) NIL NIL) "
+            + "(1.0 (!TURN-ON LAMP1) 0) ((:GOAL (ON LAMP1)) NIL NIL))))",
+            SExprPrinter.Prin1(r.Trees![0]));
+    }
+
+    [Fact] public void Cancellation_MidSearch_Throws()
+    {
+        // 2^24 on/off states: the solver is still searching when the token cancels, and stops within the check interval.
+        var (hybrid, lib) = Load(BlockedByDeletes(24));
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            hybrid.FindPlans(lib.LastProblem!, null, new HybridOptions { MaxStepsPerGoal = 50 }, cts.Token));
+        sw.Stop();
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"elapsed {sw.Elapsed}");
+    }
+
     [Fact] public void Unordered_UnreachableGoal_NoPlan()
     {
         var (hybrid, lib) = Load("""

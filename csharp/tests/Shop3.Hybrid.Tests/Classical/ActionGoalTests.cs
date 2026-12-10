@@ -130,6 +130,24 @@ public class ActionGoalTests
         Assert.Contains("LIT", e.Message);
     }
 
+    [Fact] public void ActionWithUnboundNegation_Throws()
+    {
+        // ?b is bound by EXISTS (R1 allows it) but only occurs under NOT: no positive atom fixes it before the
+        // negation, so the solver cannot compile the action (R4). docs/hybrid.md 5장 gives this example.
+        var e = Assert.Throws<ShopPlanningException>(() => Run("""
+            (defdomain light
+              ((:action turn-on
+                :parameters (?l)
+                :precondition (and (lamp ?l) (exists (?b) (not (broken ?b))))
+                :effect (on ?l))))
+            (defproblem p light
+              ((lamp lamp1))
+              ((:goal (on lamp1))))
+            """));
+        Assert.Contains("(ON LAMP1)", e.Message);
+        Assert.Contains("!TURN-ON", e.Message);
+    }
+
     [Fact] public void ActionWithDynamicAxiom_GoalAlreadyHolds_Throws()
     {
         // The goal holds at once, so GOAL-HOLDS would need no action; the solver is still set up at the first goal
