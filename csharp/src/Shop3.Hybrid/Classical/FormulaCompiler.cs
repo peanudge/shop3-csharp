@@ -32,11 +32,14 @@ internal static class FormulaCompiler
 
     sealed class TooBig : Exception;
 
-    /// <summary>Hands out variable names that no formula written by a user can contain.</summary>
+    /// <summary>
+    /// Hands out new variables for exists variables. Uninterned, as <c>Unifier.Fresh</c> makes them: distinct from every
+    /// symbol a user formula contains, whatever its name, and kept out of the process-wide intern table.
+    /// </summary>
     sealed class Fresh
     {
         int count;
-        public Symbol Next(Symbol v) => Symbol.Intern($"{v.Name}~{++count}");
+        public Symbol Next(Symbol v) => Symbol.MakeUninterned($"{v.Name}~{++count}");
     }
 
     static object Rename(object x, Dictionary<Symbol, Symbol> map) => x switch

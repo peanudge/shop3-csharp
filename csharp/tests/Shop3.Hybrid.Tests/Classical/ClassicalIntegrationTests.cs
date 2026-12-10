@@ -218,6 +218,30 @@ public class ClassicalIntegrationTests
         Assert.Equal(depthFirst.Plans.Count, classical.Plans.Count);
     }
 
+    static IReadOnlyCollection<string> InternedNames()
+    {
+        var table = (System.Collections.IDictionary)typeof(Symbol)
+            .GetField("Table", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+            .GetValue(null)!;
+        return [.. table.Keys.Cast<string>()];
+    }
+
+    [Fact] public void Classical_ExistsPrecondition_InternTableDoesNotGrow()
+    {
+        // The solver renames an exists variable per compile. The new names must not enter the process-wide intern
+        // table, or a long-running host leaks memory on every FindPlans. Only the solver writes names with '~'.
+        var text = """
+            (defdomain light
+              ((:operator (!turn-on ?l) ((lamp ?l) (off ?l) (exists (?s) (switch ?s ?l))) ((off ?l)) ((on ?l)))))
+            (defproblem p light
+              ((lamp lamp1) (off lamp1) (switch s1 lamp1))
+              ((:goal (on lamp1))))
+            """;
+        for (int i = 0; i < 20; i++)
+            Assert.Single(Run(text, Classical).R.Plans);
+        Assert.DoesNotContain(InternedNames(), n => n.Contains('~'));
+    }
+
     [Fact] public void Classical_MethodAfterFallback_OneFallbackPerGoalTask()
     {
         // !noop makes the domain ungroundable. After the fallback's first action the goal method applies; the goal it
