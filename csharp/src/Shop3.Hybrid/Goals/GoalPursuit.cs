@@ -10,6 +10,12 @@ internal sealed class GoalPursuit
 {
     readonly HashSet<string> visited = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// True once the classical solver gave up on this pursuit (ADR-022): the pursuit stays on the depth-first path, so
+    /// the solver is not asked again and the fallback is recorded once.
+    /// </summary>
+    public bool FellBack { get; set; }
+
     /// <summary>Refinements made for this pursuit on the current search path.</summary>
     public int Steps { get; set; }
 

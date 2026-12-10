@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Shop3.Hybrid.Classical;
 using Shop3.Hybrid.Heuristics;
 using Shop3.Parsing;
@@ -15,7 +14,8 @@ namespace Shop3.Hybrid.Goals;
 /// the applicable actions, each followed by <c>(:goal g)</c> posted again, so the goal stays until it holds. With
 /// <see cref="GoalSearch.Classical"/> (ADR-022), the classical solver's plans replace the actions: one <c>GOAL-PLAN</c>
 /// candidate per plan, <c>(:ordered (:task a1) ... (:task an) (:goal g))</c>; a goal task it cannot solve falls back
-/// to the actions, and its pursuit stays on them.
+/// to the actions, and its pursuit stays on them. A goal posted again after a plan normally holds; when a task the
+/// planner put in between (<c>:unordered</c>) made it false, the pursuit continues like any other.
 /// A posted-again goal task continues its pursuit (<see cref="GoalPursuit"/>): it fails in a state the pursuit already
 /// passed, and the pursuit makes at most <see cref="HybridOptions.MaxStepsPerGoal"/> refinements ("종료 보장").
 /// One instance per <c>FindPlans</c> call (ADR-007).
@@ -29,9 +29,6 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
     static readonly Symbol GoalAction = Symbol.Intern("GOAL-ACTION");
     static readonly Symbol GoalPlan = Symbol.Intern("GOAL-PLAN");
 
-    /// <summary>Which candidate posted a goal task again.</summary>
-    enum Origin { Method, Action, Plan }
-
     readonly HybridOptions options = options ?? throw new ArgumentNullException(nameof(options));
 
     /// <summary>Set up on the first goal task, from the planner's domain (<see cref="Prepare"/>).</summary>
@@ -43,7 +40,7 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
     /// by reference: the planner hands the same object back as <see cref="TaskReductionContext.Task"/>. Any other goal
     /// task, even an equal one, starts a new pursuit.
     /// </summary>
-    readonly Dictionary<object, (GoalPursuit Pursuit, Origin Origin)> rePosted = new(ReferenceEqualityComparer.Instance);
+    readonly Dictionary<object, GoalPursuit> rePosted = new(ReferenceEqualityComparer.Instance);
 
     readonly List<FallbackReason> fallbacks = [];
 
@@ -82,15 +79,7 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
         }
 
         // A posted-again goal continues its pursuit; any other goal task starts a pursuit.
-        var (pursuit, origin) = rePosted.TryGetValue(context.Task, out var known) ? known : (new GoalPursuit(), Origin.Method);
-
-        // The solver's plan reaches the goal, as the planner applies it: a false goal here means the solver and the
-        // planner disagree (ADR-022). The solver is not asked again.
-        if (origin == Origin.Plan)
-        {
-            Debug.Assert(false, $"goal false after the classical solver's plan: {SExprPrinter.Prin1(goal)}");
-            yield break;
-        }
+        var pursuit = rePosted.GetValueOrDefault(context.Task) ?? new GoalPursuit();
 
         // ADR-019: no refinement can reach a goal the delete relaxation proves unreachable. With the classical solver,
         // only on its depth-first fallback, below.
@@ -113,15 +102,15 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
                 {
                     context.CheckLimits();
                     var goalTask = GoalTask(goal);
-                    foreach (var c in Pursue(pursuit, steps, 1, Origin.Method, goalTask,
+                    foreach (var c in Pursue(pursuit, steps, 1, goalTask,
                         new TaskReductionCandidate(answers[i].Label, Then(answers[i].Reduction, goalTask), unifiers[i])))
                         yield return c;
                 }
             }
 
-            // ADR-022: the classical solver's plans replace rules 3–4. A pursuit that fell back stays depth-first, so
-            // a goal posted again after an action does not ask the solver again.
-            if (useSolver && origin != Origin.Action)
+            // ADR-022: the classical solver's plans replace rules 3–4, within the pursuit's remaining steps. A pursuit
+            // that fell back stays depth-first.
+            if (useSolver && !pursuit.FellBack)
             {
                 var plans = classical!.TryPlans(context.Prover, context.State, goal, options.MaxStepsPerGoal - steps,
                     context.CheckLimits, out var reason);
@@ -132,12 +121,13 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
                         context.CheckLimits();
                         var goalTask = GoalTask(goal);
                         var net = Lisp.List([OrderedKw, .. plan.Select(a => (object)new Cons(TaskKw, a.Head)), goalTask]);
-                        foreach (var c in Pursue(pursuit, steps, plan.Count, Origin.Plan, goalTask,
+                        foreach (var c in Pursue(pursuit, steps, plan.Count, goalTask,
                             new TaskReductionCandidate(GoalPlan, net, context.InUnifier)))
                             yield return c;
                     }
                     yield break;
                 }
+                pursuit.FellBack = true;
                 fallbacks.Add(reason);
             }
             if (useSolver && ProvenUnreachable(context, stateKey, goal)) yield break;
@@ -152,7 +142,7 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
                 context.CheckLimits();
                 var goalTask = GoalTask(goal);
                 var net = Lisp.List(OrderedKw, new Cons(TaskKw, a.Action), goalTask);
-                foreach (var c in Pursue(pursuit, steps, 1, Origin.Action, goalTask,
+                foreach (var c in Pursue(pursuit, steps, 1, goalTask,
                     new TaskReductionCandidate(GoalAction, net, context.InUnifier)))
                     yield return c;
             }
@@ -171,11 +161,11 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
     /// (a solver plan counts each action), which its posted-again <paramref name="goalTask"/> continues while the
     /// candidate's subtree is searched.
     /// </summary>
-    IEnumerable<TaskReductionCandidate> Pursue(GoalPursuit pursuit, int steps, int count, Origin origin, Cons goalTask,
+    IEnumerable<TaskReductionCandidate> Pursue(GoalPursuit pursuit, int steps, int count, Cons goalTask,
         TaskReductionCandidate candidate)
     {
         pursuit.Steps = steps + count;
-        rePosted.Add(goalTask, (pursuit, origin));
+        rePosted.Add(goalTask, pursuit);
         try
         {
             yield return candidate;

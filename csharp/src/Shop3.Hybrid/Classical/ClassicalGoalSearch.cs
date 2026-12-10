@@ -14,6 +14,7 @@ namespace Shop3.Hybrid.Classical;
 internal sealed class ClassicalGoalSearch(Domain domain, IReadOnlySet<Symbol>? allowed)
 {
     readonly StaticAnalysis statics = StaticAnalysis.Of(domain);
+    bool? compiles;
     Grounding? grounding;
     RelaxedPlanHeuristic? heuristic;
 
@@ -26,6 +27,13 @@ internal sealed class ClassicalGoalSearch(Domain domain, IReadOnlySet<Symbol>? a
     public IEnumerable<IReadOnlyList<GroundAction>>? TryPlans(TheoremProver prover, MixedState state, object goal,
         int maxDepth, Action checkLimits, out FallbackReason reason)
     {
+        // Whether the operators compile depends on the domain only, so it is decided once.
+        compiles ??= Grounder.CanCompile(domain, statics, allowed);
+        if (compiles == false)
+        {
+            reason = FallbackReason.OperatorNotGroundable;
+            return null;
+        }
         var start = grounding is null ? null : SolverState.From(state, grounding, statics);
         if (start is null)
         {

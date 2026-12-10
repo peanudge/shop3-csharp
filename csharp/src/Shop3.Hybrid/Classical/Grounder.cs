@@ -51,6 +51,23 @@ internal static class Grounder
         }
     }
 
+    /// <summary>
+    /// Can the allowed operators be compiled at all? False is a verdict on the domain, true of every state; true does
+    /// not promise a grounding (a state may still exceed a limit or leave an effect non-ground).
+    /// </summary>
+    public static bool CanCompile(Domain domain, StaticAnalysis statics, IReadOnlySet<Symbol>? allowed)
+    {
+        try
+        {
+            Compile(domain, statics, allowed);
+            return true;
+        }
+        catch (Fallback)
+        {
+            return false;
+        }
+    }
+
     static List<LiftedOperator> Compile(Domain domain, StaticAnalysis statics, IReadOnlySet<Symbol>? allowed)
     {
         var result = new List<LiftedOperator>();

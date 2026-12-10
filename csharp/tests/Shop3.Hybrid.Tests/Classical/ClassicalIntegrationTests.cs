@@ -89,7 +89,7 @@ public class ClassicalIntegrationTests
     [Fact] public void Classical_UnreachableGoal_NoPlanFast()
     {
         var sw = Stopwatch.StartNew();
-        var (r, _) = Run(Lights + """
+        var (r, reducer) = Run(Lights + """
             (defproblem p light
               ((lamp lamp1) (off lamp1))
               ((:goal (on missing))))
@@ -97,6 +97,7 @@ public class ClassicalIntegrationTests
         sw.Stop();
         Assert.Empty(r.Plans);
         Assert.False(r.TimedOut);
+        Assert.Empty(reducer.Fallbacks);
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1), $"elapsed {sw.Elapsed}");
     }
 
@@ -196,5 +197,44 @@ public class ClassicalIntegrationTests
               ((:goal (and {{string.Join(" ", lamps.Select(l => $"(on {l})"))}}))))
             """, Classical, new PlanOptions { TimeLimit = TimeSpan.FromMilliseconds(1) });
         Assert.True(r.TimedOut);
+    }
+
+    [Fact] public void Classical_UnorderedSiblingUndoesGoal_ContinuesPursuit()
+    {
+        // Under :unordered the planner may put !turn-off between the plan's !turn-on and the re-posted goal, which then
+        // finds g false: the pursuit continues (here: turns the lamp on again) instead of stopping.
+        var text = """
+            (defdomain light
+              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
+               (:operator (!turn-off ?l) ((on ?l)) ((on ?l)) ((off ?l)))))
+            (defproblem p light
+              ((off lamp1))
+              ((:unordered (:goal (on lamp1)) (!turn-off lamp1))))
+            """;
+        var all = new PlanOptions { Which = Which.All };
+        var (classical, _) = Run(text, Classical, all);
+        var (depthFirst, _) = Run(text, new HybridOptions { GoalSearch = GoalSearch.DepthFirst }, all);
+        Assert.NotEmpty(classical.Plans);
+        Assert.Equal(depthFirst.Plans.Count, classical.Plans.Count);
+    }
+
+    [Fact] public void Classical_MethodAfterFallback_OneFallbackPerGoalTask()
+    {
+        // !noop makes the domain ungroundable. After the fallback's first action the goal method applies; the goal it
+        // posts again belongs to the same pursuit, which stays depth-first and is not recorded again.
+        var (r, reducer) = Run("""
+            (defdomain light
+              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
+               (:operator (!noop) ((eval t)) () ())
+               (:method (:goal (and (on lamp1) (on lamp2) (on lamp3)))
+                 second
+                 ((on lamp1) (off lamp2))
+                 ((!turn-on lamp2)))))
+            (defproblem p light
+              ((off lamp1) (off lamp2) (off lamp3))
+              ((:goal (and (on lamp1) (on lamp2) (on lamp3)))))
+            """, Classical);
+        Assert.Equal(["(!TURN-ON LAMP1)", "(!TURN-ON LAMP2)", "(!TURN-ON LAMP3)"], Steps(r));
+        Assert.Equal([FallbackReason.OperatorNotGroundable], reducer.Fallbacks);
     }
 }

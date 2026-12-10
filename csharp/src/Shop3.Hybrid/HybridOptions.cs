@@ -62,8 +62,9 @@ public sealed record HybridOptions
     /// <summary>
     /// When true, a goal task on the depth-first path that the delete relaxation proves unreachable from the current
     /// state yields no candidates (ADR-019); after a <see cref="GoalSearch.Classical"/> fallback, no action candidates,
-    /// as the goal methods were already tried. The classical solver does the same with h = infinity. It cuts only subtrees that cannot reach the goal, so the plans found are the same; only the
-    /// time to find them, or to prove there are none, changes. Set false for domains whose functions have side effects.
+    /// as the goal methods were already tried. The classical solver does the same with h = infinity. It cuts only
+    /// subtrees that cannot reach the goal, so the plans found are the same; only the time to find them, or to prove
+    /// there are none, changes. Set false for domains whose functions have side effects.
     /// </summary>
     public bool PruneUnreachableGoals { get; init; } = true;
 }
