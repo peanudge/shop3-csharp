@@ -14,13 +14,13 @@ namespace Shop3.Hybrid.Tests.Classical;
 /// </summary>
 public class GrounderTests
 {
-    const string Delivery = """
+    internal const string Delivery = """
         (defdomain delivery
           ((:operator (!move ?r ?from ?to) ((robot ?r) (at ?r ?from) (connected ?from ?to)) ((at ?r ?from)) ((at ?r ?to)))
            (:operator (!pick ?r ?p ?l) ((robot ?r) (at ?r ?l) (at ?p ?l) (package ?p) (not (holding ?r ?p))) ((at ?p ?l)) ((holding ?r ?p)))))
         """;
 
-    const string DeliveryState = "((robot r1) (package p1) (at r1 a) (at p1 b) (connected a b) (connected b c))";
+    internal const string DeliveryState = "((robot r1) (package p1) (at r1 a) (at p1 b) (connected a b) (connected b c))";
 
     /// <summary>
     /// Delivery plus constructs whose semantics are easy to get wrong: OR, EXISTS, a static negative, a FORALL effect
@@ -38,9 +38,9 @@ public class GrounderTests
            (:operator (!wander ?r) ((robot ?r) (at ?r ?from) (connected ?from ?to)) ((at ?r ?from)) ((at ?r ?to)))))
         """;
 
-    sealed record Setup(Domain Domain, StaticAnalysis Statics, TheoremProver Prover);
+    internal sealed record Setup(Domain Domain, StaticAnalysis Statics, TheoremProver Prover);
 
-    static Setup Load(string text)
+    internal static Setup Load(string text)
     {
         var lib = new Shop3Library();
         lib.LoadText(text);
@@ -48,19 +48,19 @@ public class GrounderTests
         return new Setup(domain, StaticAnalysis.Of(domain), new TheoremProver(domain, new Evaluator(lib.Functions)));
     }
 
-    static MixedState State(string atoms) => new(Lisp.Iterate(SExprReader.ReadOne(atoms)).ToList());
+    internal static MixedState State(string atoms) => new(Lisp.Iterate(SExprReader.ReadOne(atoms)).ToList());
 
     static Grounding? Ground(Setup s, MixedState state, out FallbackReason reason, IReadOnlySet<Symbol>? allowed = null) =>
         Grounder.TryGround(s.Domain, s.Statics, s.Prover, state, allowed, () => { }, out reason);
 
-    static Grounding GroundOk(Setup s, MixedState state)
+    internal static Grounding GroundOk(Setup s, MixedState state)
     {
         var g = Ground(s, state, out var reason);
         Assert.Equal(FallbackReason.None, reason);
         return Assert.IsType<Grounding>(g);
     }
 
-    static int Id(Grounding g, string atom)
+    internal static int Id(Grounding g, string atom)
     {
         Assert.True(g.Atoms.TryGet(SExprReader.ReadOne(atom), out var id), $"no id for {atom}");
         return id;

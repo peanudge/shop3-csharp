@@ -21,7 +21,7 @@ internal static class Grounder
     /// <summary>An operator renamed once: head, precondition DNF and effects share its variables.</summary>
     sealed record LiftedOperator(int Order, object Head, IReadOnlyList<LiftedConjunction> Dnf, object Delete, object Add);
 
-    sealed class Fallback(FallbackReason reason) : Exception
+    internal sealed class Fallback(FallbackReason reason) : Exception
     {
         public FallbackReason Reason { get; } = reason;
     }
@@ -111,10 +111,10 @@ internal static class Grounder
 
     static bool IsDynamic(object atom, StaticAnalysis statics) => atom is Cons { Car: Symbol p } && !statics.IsStatic(p);
 
-    static IReadOnlyList<Bindings> Satisfiers(TheoremProver prover, object formula, MixedState closure) =>
+    internal static IReadOnlyList<Bindings> Satisfiers(TheoremProver prover, object formula, MixedState closure) =>
         Lisp.IsNil(formula) ? [Bindings.Empty] : prover.FindSatisfiers(formula, closure, Bindings.Empty, justOne: false);
 
-    static IReadOnlyList<Bindings> Satisfiers(TheoremProver prover, IReadOnlyList<object> positives, MixedState closure) =>
+    internal static IReadOnlyList<Bindings> Satisfiers(TheoremProver prover, IReadOnlyList<object> positives, MixedState closure) =>
         Satisfiers(prover, positives.Count == 0 ? Symbol.Nil : Lisp.List([And, .. positives]), closure);
 
     /// <summary>
@@ -199,7 +199,7 @@ internal static class Grounder
                     if (!Unifier.IsGround(head)) continue;
                     var pre = new SortedSet<int>();
                     var neg = new SortedSet<int>();
-                    if (!Literals(conjunction, x => Unifier.Substitute(x, b), proven: true, pre, neg)) continue;
+                    if (!Literals(conjunction, x => Unifier.Substitute(x, b), proven: true, pre, neg, statics, prover, closure, atoms)) continue;
 
                     // A deleted atom outside the closure is never in a reachable state: deleting it changes nothing.
                     var del = new SortedSet<int>();
@@ -215,37 +215,41 @@ internal static class Grounder
                 }
         }
         return result;
+    }
 
-        // Collects the dynamic literals of a conjunction (FORALLs expanded over their static bounds) as ids. False when
-        // a static literal rules the action out or a positive dynamic atom is unreachable. With proven, the positive
-        // literals are known to hold already (the satisfier proved them).
-        bool Literals(LiftedConjunction c, Func<object, object> substitute, bool proven, SortedSet<int> pre, SortedSet<int> neg)
+    /// <summary>
+    /// Collects the dynamic literals of a conjunction (FORALLs expanded over their static bounds) as ids. False when
+    /// a static literal rules it out or a positive dynamic atom is unreachable. With proven, the positive literals
+    /// are known to hold already (the satisfier proved them). A negative dynamic atom outside the closure is omitted.
+    /// </summary>
+    internal static bool Literals(LiftedConjunction c, Func<object, object> substitute, bool proven, SortedSet<int> pre,
+        SortedSet<int> neg, StaticAnalysis statics, TheoremProver prover, MixedState closure, AtomTable atoms)
+    {
+        foreach (var p in c.Positive)
         {
-            foreach (var p in c.Positive)
+            var atom = Ground(substitute(p));
+            if (!IsDynamic(atom, statics))
             {
-                var atom = Ground(substitute(p));
-                if (!IsDynamic(atom, statics))
-                {
-                    if (!proven && !Holds(atom)) return false;
-                }
-                else if (atoms.TryGet(atom, out var id)) pre.Add(id);
-                else return false;
+                if (!proven && !Holds(atom)) return false;
             }
-            foreach (var n in c.Negative)
-            {
-                var atom = Ground(substitute(n));
-                if (!IsDynamic(atom, statics))
-                {
-                    if (Holds(atom)) return false;
-                }
-                // A dynamic atom outside the closure never holds, so its negation always does.
-                else if (atoms.TryGet(atom, out var id)) neg.Add(id);
-            }
-            foreach (var f in c.Foralls)
-                foreach (var m in Satisfiers(prover, substitute(f.Bounds), closure))
-                    if (!Literals(f.Body, x => Unifier.Substitute(substitute(x), m), proven: false, pre, neg)) return false;
-            return true;
+            else if (atoms.TryGet(atom, out var id)) pre.Add(id);
+            else return false;
         }
+        foreach (var n in c.Negative)
+        {
+            var atom = Ground(substitute(n));
+            if (!IsDynamic(atom, statics))
+            {
+                if (Holds(atom)) return false;
+            }
+            // A dynamic atom outside the closure never holds, so its negation always does.
+            else if (atoms.TryGet(atom, out var id)) neg.Add(id);
+        }
+        foreach (var f in c.Foralls)
+            foreach (var m in Satisfiers(prover, substitute(f.Bounds), closure))
+                if (!Literals(f.Body, x => Unifier.Substitute(substitute(x), m), proven: false, pre, neg,
+                        statics, prover, closure, atoms)) return false;
+        return true;
 
         bool Holds(object atom) => prover.FindSatisfiers(atom, closure, Bindings.Empty, justOne: true).Count > 0;
     }
