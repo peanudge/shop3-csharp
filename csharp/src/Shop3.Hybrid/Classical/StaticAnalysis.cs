@@ -1,0 +1,94 @@
+using Shop3.Hybrid.Heuristics;
+using Shop3.Model;
+using Shop3.Syntax;
+
+namespace Shop3.Hybrid.Classical;
+
+/// <summary>
+/// Which predicates never change while planning? No operator deletes or adds them, and no axiom over a changing
+/// predicate defines them. The classical solver treats them as PDDL types: they are fixed once, before the search.
+/// </summary>
+internal sealed class StaticAnalysis
+{
+    static readonly Symbol Forall = Symbol.Intern("FORALL"), Fail = Symbol.Intern("FAIL"),
+        Protection = Symbol.Keyword("PROTECTION");
+
+    /// <summary>Words that combine or wrap formulas; what follows them is not a predicate of its own.</summary>
+    static readonly HashSet<Symbol> Connectives = new[]
+    {
+        "AND", "OR", "NOT", "IMPLY", "FORALL", "EXISTS", "SETOF", "BAGOF", "CALL", "EVAL", "ASSIGN", "ASSIGN*", "ENFORCE", "%CUT%",
+    }.Select(Symbol.Intern).Concat([Symbol.Keyword("EXTERNAL"), Symbol.Keyword("FIRST"),
+        Symbol.Keyword("SORT-BY"), Symbol.Keyword("RANDOM")]).ToHashSet();
+
+    readonly HashSet<Symbol> effectPredicates = [];
+    readonly HashSet<Symbol> axiomPredicates;
+    readonly HashSet<Symbol> staticAxioms = [];
+
+    StaticAnalysis(Domain domain)
+    {
+        foreach (var op in domain.Operators.Values)
+        {
+            CollectEffects(op.Delete);
+            CollectEffects(op.Add);
+        }
+        axiomPredicates = [.. domain.AxiomPredicates];
+
+        // Fixpoint: start from the monotone axioms, drop any that use a changing predicate or a dropped axiom.
+        var used = new Dictionary<Symbol, HashSet<Symbol>>();
+        foreach (var p in axiomPredicates)
+        {
+            var bodies = domain.AxiomsFor(p).SelectMany(a => a.Branches).Select(b => b.Body).ToList();
+            if (!bodies.All(RelaxedAnalysis.IsMonotone)) continue;
+            var preds = new HashSet<Symbol>();
+            foreach (var body in bodies) Predicates(body, preds);
+            used[p] = preds;
+            staticAxioms.Add(p);
+        }
+        bool changed = true;
+        while (changed)
+        {
+            changed = false;
+            foreach (var p in staticAxioms.ToList())
+                if (used[p].Any(q => effectPredicates.Contains(q) || (axiomPredicates.Contains(q) && !staticAxioms.Contains(q))))
+                {
+                    staticAxioms.Remove(p);
+                    changed = true;
+                }
+        }
+    }
+
+    public static StaticAnalysis Of(Domain domain) => new(domain);
+
+    /// <summary>True when no operator changes the predicate and it is not the head of a dynamic axiom.</summary>
+    public bool IsStatic(Symbol predicate) =>
+        !effectPredicates.Contains(predicate) && (!axiomPredicates.Contains(predicate) || staticAxioms.Contains(predicate));
+
+    /// <summary>True when the predicate is an axiom head whose every branch is monotone and uses only static predicates.</summary>
+    public bool IsStaticAxiom(Symbol predicate) => staticAxioms.Contains(predicate);
+
+    void CollectEffects(object effects)
+    {
+        foreach (var e in Lisp.Iterate(effects))
+        {
+            if (ReferenceEquals(e, Fail) || e is not Cons c || ReferenceEquals(c.Car, Protection)) continue;
+            if (ReferenceEquals(c.Car, Forall))
+            {
+                var parts = Lisp.Iterate(c).ToList();
+                if (parts.Count > 3) CollectEffects(parts[3]);
+            }
+            else if (c.Car is Symbol s) effectPredicates.Add(s);
+        }
+    }
+
+    static void Predicates(object formula, HashSet<Symbol> result)
+    {
+        if (formula is not Cons c) return;
+        if (c.Car is Symbol s)
+        {
+            if (!Connectives.Contains(s)) { result.Add(s); return; }
+            foreach (var g in Lisp.Iterate(c.Cdr)) Predicates(g, result);
+            return;
+        }
+        foreach (var g in Lisp.Iterate(formula)) Predicates(g, result);
+    }
+}
