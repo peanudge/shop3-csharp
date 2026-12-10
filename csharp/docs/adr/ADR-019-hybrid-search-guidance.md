@@ -1,4 +1,4 @@
-# ADR-019: goal task 탐색은 깊이 우선 그대로 두고, 완화 분석으로 가지치기와 순서만 더한다 — APPROVED
+# ADR-019: goal task 탐색은 깊이 우선 그대로 두고, 완화 분석으로 가지치기와 순서만 더한다 — SUPERSEDED by ADR-022
 
 - 날짜: 2026-12-09
 - 설계: [2026-12-09-hybrid-search-guidance-design.md](../superpowers/specs/2026-12-09-hybrid-search-guidance-design.md)
