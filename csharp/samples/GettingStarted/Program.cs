@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using Shop3;
 using Shop3.Building;
+using GettingStarted.Examples;
 using Shop3.Evaluation;
 using Shop3.Planning;
 using static Shop3.Building.Dsl;
@@ -55,6 +56,11 @@ var problem = new ProblemBuilder("p1", domain.Name)
     .Build();
 
 CheckTime("1. first plan", () => lib.FindPlans(problem));
+
+// 11. HybridShop3: goal task를 고전 해결기(기본)와 깊이 우선으로 풀어 비교한다 (Examples/HybridClassicalExample.cs).
+HybridClassicalExample.Run(packages: 2, rooms: 4);
+HybridClassicalExample.Run(packages: 4, rooms: 8);
+HybridClassicalExample.Run(packages: 6, rooms: 12);
 
 
 

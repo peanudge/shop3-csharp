@@ -72,3 +72,23 @@ python3 scripts/bench/gen-lab.py --positions 16384 --empty 32 --moves 8 --out je
 
 - 단일 도메인 측정, `:which :first`만 측정.
 - 시간은 3회 중 최솟값이며 실행 간 편차가 있다.
+
+## HybridShop3 goal task: Classical vs DepthFirst
+
+"목표만 주면, 고전 계획처럼 type으로 action을 줄이고 GBFS로 빠르게 찾나?"를 잰 것이다. 예제는 `samples/GettingStarted/Examples/HybridClassicalExample.cs`이고, `dotnet run -c Release --project samples/GettingStarted`로 다시 잴 수 있다 (2026-12-11).
+
+- 기기: Mac14,10 (Apple M2 Pro, 12코어), RAM 32 GB, macOS (Darwin 25.4), .NET SDK 10.0.404 (Release 빌드)
+- 세계: 로봇 하나가 소포 N개를 방에서 방으로 옮긴다(한 번에 하나). 방 R개, 복도 R/2개가 한 줄로 이어진다. goal task 하나 `(:goal (and (at p1 roomR) …))`. goal method는 없다. 정적 type 사실 `(robot ?r)`, `(room ?x)`, `(hallway ?x)`, `(package ?p)`, `(connected ?a ?b)`와 정적 axiom `(place ?x)`.
+- 옵션: `MaxStepsPerGoal = 100`, 실행마다 `TimeLimit = 30 s`, `:which :first`. DepthFirst는 `ActionOrdering.RelaxedPlan`(h_FF 순서).
+- 시간: 프로세스 안 `FindPlans` 한 번의 wall time(Stopwatch). 기동은 빼고 JIT는 넣었다. 3회 실행, 3회 모두 ±2 ms 안이었다. 아래는 가운데 값.
+
+| (소포, 방) | Classical 단계 | Classical (ms) | DepthFirst 단계 | DepthFirst (ms) |
+|---|---|---|---|---|
+| (2, 4) | 14 | 18 | 14 | 18 |
+| (4, 8) | 36 | 5 | timed out | 30,000 |
+| (6, 12) | 88 | 20 | timed out | 30,000 |
+
+- **(2, 4)에서는 Classical이 빠르지 않다.** 두 방식 모두 약 18 ms이고, 이 값은 대부분 각 경로의 첫 실행 JIT 시간이다((4, 8)의 Classical이 5 ms인 것과 비교).
+- (4, 8)부터 DepthFirst는 30 s 안에 계획을 찾지 못한다. h_FF 순서로 시도해도 막힌 갈림길에서 바로 직전으로만 되돌아가므로, 깊이 100까지의 가지를 다 보게 된다. Classical은 같은 문제를 20 ms 안에 푼다.
+- **Classical의 계획은 가장 짧지 않다.** GBFS는 목표에 가까워 보이는 state부터 펼칠 뿐 길이를 최소화하지 않는다. (6, 12)의 88단계에는 소포를 중간 방(room3, room8)에 내려놓았다가 다시 드는 우회가 들어 있다. 계획 길이가 `MaxStepsPerGoal`(100)을 넘으면 해결기는 그 계획을 내지 못한다.
+- GBFS가 펼친 state 수(`GbfsSearch.Expansions`)는 `internal`이라 공개 API로 읽을 수 없어 기록하지 않았다. `PlanResult.Expansions`는 바깥 HTN 탐색의 수라서 이것과 다르다.
