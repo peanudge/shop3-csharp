@@ -47,7 +47,6 @@ internal sealed class GbfsSearch(Grounding grounding, GoalTest goal, RelaxedPlan
         }
         open.Enqueue((start, 0), (h0!.Value, seq++));
 
-
         while (open.TryDequeue(out var entry, out _))
         {
             var (state, depth) = entry;
