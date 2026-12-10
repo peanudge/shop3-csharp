@@ -178,7 +178,7 @@ var result = hybrid.FindPlans(lib.GetProblem("two-lamps"));
 - **`:action`** — 이름 앞에 `!`를 붙이고(`drive` → `!drive`), head는 이름 다음에 `:parameters`의 변수를 **전부** 순서대로 적은 `(!drive ?v ?from ?to)`다.
 - **type** — "이 변수에 들어갈 수 있는 값은 무엇인가?" `?v - vehicle`은 precondition **앞에** atom `(vehicle ?v)`로 들어간다. type은 state의 보통 fact다. problem에 `(truck t1)`, `(room r1)`처럼 적는다. type이 없거나 `object`인 변수는 atom을 더하지 않는다.
 - **`:types`** — "truck이면 vehicle인가?" `truck - vehicle`은 axiom `(:- (vehicle ?x) (truck ?x))`이 된다. `room hallway - place`는 axiom 두 개다. 그래서 problem에는 `(truck t1)`만 적어도 `(vehicle t1)`이 증명된다. supertype이 `object`이면 axiom을 만들지 않는다.
-- `:precondition`의 `and`, `or`, `not`, `exists`, `forall`, `imply`와 `:effect`의 `and`, `(not atom)`(지움), atom(더함), `forall`은 SHOP3 operator의 precondition, delete list, add list로 옮긴다. `:cost`가 없으면 비용은 1이다. `:predicates`는 읽고 무시한다.
+- `:precondition`의 `and`, `or`, `not`, `exists`, `forall`, `imply`와 `:effect`의 `and`, `(not atom)`(지움), atom(더함), `forall`은 SHOP3 operator의 precondition, delete list, add list로 옮긴다. `:cost`가 없으면 비용은 1이다. `:predicates`와 `:requirements`는 읽고 무시한다.
 - `:action`과 `:types`는 domain의 `:type` 옵션과 상관없이 쓸 수 있다. 원본 SHOP3는 `(defdomain (name :type pddl-domain) …)`에서만 받는다.
 
 그래서 `drive`는 다음 head, precondition, delete list, add list를 가진 action이 된다(`OperatorDef.Kind`가 `OperatorKind.Action`).
@@ -196,9 +196,11 @@ C# 빌더에는 type 문법이 없다. type은 `pre:`에 atom으로 쓰고, type
 
 action은 정의할 때 다음을 검사한다. 어기면 `.lisp`는 `DomainParseException`, 빌더는 `ArgumentException`이 난다. 계획할 때까지 미루지 않는다([ADR-023](adr/ADR-023-action-schema-goal-tasks.md)).
 
-- **R1 "이름이 완전한 주소인가?"** precondition과 effect의 변수는 모두 parameter(head의 변수)다. `exists`나 `forall`이 묶는 변수만 예외다.
+- **R1 "이름이 완전한 주소인가?"** precondition, effect, `:cost` 식의 변수는 모두 parameter(head의 변수)다. `exists`나 `forall`이 묶는 변수만 예외다.
 - **R2 "parameter마다 값을 찾을 곳이 있나?"** 각 parameter는 precondition 최상위 `and`의 양의 atom에 나온다. type atom도 센다. `(not (at ?v ?l))`만으로는 `?l`의 값을 찾을 수 없다.
-- **R3a "고정된 사실로만 판단하나?"** `eval`, `call`, `assign`, `assign*`, `:external`, `setof`, `bagof`, `sort-by`, `:first`, `:random`, `%cut%`, `enforce`, 변수 predicate, effect의 `when`과 `assign`을 쓰지 않는다. numeric fluent 갱신(`increase` 등), `either` type, type 없는 `forall` 변수, effect 안의 겹친 `forall`도 받지 않는다.
+- **R3a "고정된 사실로만 판단하나?"** `eval`, `call`, `assign`, `assign*`, `:external`, `setof`, `bagof`, `sort-by`, `:first`, `:random`, `%cut%`, `enforce`, 변수 predicate, precondition의 비교 atom `=`, `<`, `>`, `<=`, `>=`, effect의 `when`과 `assign`을 쓰지 않는다. numeric fluent 갱신(`increase` 등), `either` type, type 없는 `forall` 변수, effect 안의 겹친 `forall`도 받지 않는다.
+  - 비교 atom은 "두 값이 다른가?"를 묻는 것처럼 보이지만, SHOP3 precondition에서는 뜻이 없는 보통 fact 조회다. 그대로 두면 `(not (= ?from ?to))`는 늘 참이 된다. 원본 SHOP3의 `pddl-domain`은 equality axiom으로 뜻을 주지만, C#은 조용히 다른 계획을 내지 않도록 거부한다. 대신 problem에 정적 사실 `(different a b)`를 다른 쌍마다 적고 precondition에 `(different ?from ?to)`를 쓴다.
+- **head:** 이름은 `!!`로 시작하지 않는다(`!!`는 해결기가 쓰지 않는 internal operator 표시다). parameter는 head에 한 번씩만 적는다.
 
 예: `?from`을 head에 적지 않은 `!drive`.
 

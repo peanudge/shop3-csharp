@@ -32,12 +32,13 @@ ADR-022의 고전 해결기는 SHOP3 operator를 고전 계획의 action schema�
 - `:action`은 `OperatorKind.Action` 종류의 `OperatorDef`로 operators 표에 넣는다. head 이름이 같은 operator나 action이 이미 있으면 정의 오류다. Planner의 operator 적용(`OperatorApplication`)은 바꾸지 않는다.
   - 대신 goal task와 관련된 로직을 core에 넣지 않는다(ADR-018).
 - `:action` 형식은 원본 PDDL을 따른다. `(:action name :parameters (…) :precondition … :effect … [:cost …])`.
-  - 이름에 `!`가 없으면 붙인다.
-  - head는 `(!name ?p1 … ?pn)`이다. parameter를 **전부** 순서대로 적는다.
+  - 이름에 `!`가 없으면 붙인다. 이름은 `!!`로 시작하지 않는다. `!!`는 internal operator 표시이고, 해결기는 그런 이름을 쓰지 않는다.
+  - head는 `(!name ?p1 … ?pn)`이다. parameter를 **전부** 순서대로, 한 번씩 적는다. 같은 변수가 두 번 나오면 정의 오류다.
   - type이 있는 parameter `?x - t`는 atom `(t ?x)`로 precondition **앞에** 넣는다. type이 없거나 `object`이면 atom을 넣지 않는다.
   - `:precondition`의 `and`, `or`, `not`, `exists`, `forall`, `imply`는 SHOP3 식으로 옮긴다. `:effect`의 `and`, `(not atom)`, atom, `forall`은 delete list와 add list로 나눈다.
   - `:cost`가 없으면 비용은 1.0이다.
-- `:types a b - c`는 subtype마다 정적 axiom `(:- (c ?x) (a ?x))`로 바꾼다. supertype이 `object`이면 axiom을 만들지 않는다. `:predicates`는 무시한다.
+- `:types a b - c`는 subtype마다 정적 axiom `(:- (c ?x) (a ?x))`로 바꾼다. supertype이 `object`이면 axiom을 만들지 않는다. `:predicates`와 `:requirements`는 무시한다.
+  - 원본처럼(`pddl.lisp:318-329`) 첫 `:types` 항목을 항목 목록의 맨 뒤로 옮긴 뒤 거꾸로 읽는다. 그래서 `:types` axiom은 어디에 적었든 같은 predicate의 사용자 axiom보다 뒤에 온다.
 - `:action`과 `:types`는 domain의 `:type` 옵션과 상관없이 받는다.
 - builder `.Action(head:, pre:, delete:, add:, cost:)`는 `:action`과 같은 검사를 거친다. head 인자는 parameter 전부이고, type은 `pre:`에 atom으로 쓴다.
 - 내부 항목 `(:%action head pre delete add [cost])`는 builder가 만드는 내부 형식이다. 공개 문법이 아니다. 사용자 domain과 테스트에 쓰지 않는다.
@@ -47,9 +48,10 @@ ADR-022의 고전 해결기는 SHOP3 operator를 고전 계획의 action schema�
 
 action을 정의할 때 아래를 검사한다. 어기면 parser는 `DomainParseException`, builder는 `ArgumentException`을 던진다. 정의를 받아들이고 나중에 실패하게 하지 않는다.
 
-- **R1 이름이 완전한 주소:** precondition과 effect의 자유 변수는 모두 parameter다. `exists`나 `forall`이 묶는 변수만 예외다.
-- **R2 parameter마다 조회:** 각 parameter는 precondition의 최상위 `and`에 있는 양의 atom에 나온다. type atom도 센다. 오류 메시지는 "type을 붙이거나 조회 atom을 더하라"를 알려 준다.
-- **R3a 고정된 사실로만:** 다음을 쓰지 않는다. `eval`, `call`, `assign`, `assign*`, `:external`, `setof`, `bagof`, `sort-by`, `:first`, `:random`, `%cut%`, `enforce`, 변수 predicate, effect의 `when`과 `assign`.
+- **R1 이름이 완전한 주소:** precondition, effect, `:cost` 식의 자유 변수는 모두 parameter다. `exists`나 `forall`이 묶는 변수만 예외다.
+- **R2 parameter마다 조회:** 각 parameter는 precondition의 최상위 `and`에 있는 양의 atom에 나온다. type atom도 센다. 비교 atom(`=`, `<` 등)은 세지 않는다(R3a가 먼저 거부한다). 오류 메시지는 "type을 붙이거나 조회 atom을 더하라"를 알려 준다.
+- **R3a 고정된 사실로만:** 다음을 쓰지 않는다. `eval`, `call`, `assign`, `assign*`, `:external`, `setof`, `bagof`, `sort-by`, `:first`, `:random`, `%cut%`, `enforce`, 변수 predicate, precondition의 비교 atom `=`, `<`, `>`, `<=`, `>=`, effect의 `when`과 `assign`.
+  - 비교 atom은 SHOP3 precondition에서 뜻이 없다. 그대로 두면 `(not (= ?a ?b))`는 늘 참, `(= ?a ?b)`는 늘 거짓인 보통 fact 조회가 된다. 그래서 거부한다. 대신 정적 사실을 쓴다. 예: `(not (= ?a ?b))` 대신 problem에 다른 쌍마다 적은 `(different ?a ?b)`.
   - 그 밖에 SHOP3 operator로 옮길 수 없는 PDDL 형식도 정의 오류다: numeric fluent 갱신(`increase`, `decrease`, `scale-up`, `scale-down`), `either` type, type 없는 `forall` 변수, effect 안에 겹친 `forall`.
   - 대신 계산이 필요한 조건은 사실로 바꿔 state에 둔다. 예: `(eval (< ?a ?b))` 대신 정적 사실 `(less ?a ?b)`.
 
@@ -129,7 +131,9 @@ ADR-021(goal task의 정의)의 Constraint는 그대로 유효하다. 다만 ADR
 - **`object`:** 원본은 type이 없는 변수에 `(object ?v)`를 넣고 `object`의 axiom도 만든다. C#은 type이 없거나 `object`인 변수에 atom을 넣지 않고, `object` axiom도 만들지 않는다.
 - **선언하지 않은 supertype:** 원본은 `:types`의 supertype이 따로 선언되어 있지 않으면 거부한다. C#은 받는다.
 - **이름:** 원본은 `!LOAD`처럼 Common Lisp 패키지에 이미 있는 이름의 action을 정의하지 못한다(SBCL 패키지 잠금). C#에는 이 제약이 없다.
-- **R3a 밖의 거부:** numeric fluent 갱신, `either`, type 없는 `forall` 변수, 겹친 effect `forall`은 원본이 받지만 C#은 정의 오류로 거부한다. SHOP3 operator로 옮길 수 없거나 옮기는 방법이 모호하기 때문이다.
+- **R3a 밖의 거부:** numeric fluent 갱신, `either`, type 없는 `forall` 변수, 겹친 effect `forall`은 원본이 받지만 C#은 정의 오류로 거부한다. SHOP3 operator로 옮길 수 없거나 옮기는 방법이 모호하기 때문이다. `!!`로 시작하는 action 이름도 거부한다.
+- **비교 atom:** 원본 `pddl-domain`은 `equality-mixin`으로 equality axiom `(:- (= ?x ?x) nil)`을 더해 `=`에 뜻을 준다(`pddl.lisp:306-316`). C#은 그 axiom을 더하지 않고, action precondition의 `=`, `<`, `>`, `<=`, `>=`를 정의 오류(R3a)로 거부한다. 같은 domain 텍스트가 원본과 다른 계획을 조용히 내지 않게 하기 위해서다. 대신 정적 사실 `(different ?a ?b)`를 쓴다.
+- **`:predicates`와 `:requirements`:** 원본은 `simple-pddl-domain` 계열에서만 둘을 무시한다. C#은 domain의 `:type`과 상관없이 무시한다.
 
 goal task의 결과는 계속 Lisp 원본 비교의 대상이 아니다(ADR-018).
 
@@ -137,7 +141,8 @@ goal task의 결과는 계속 Lisp 원본 비교의 대상이 아니다(ADR-018)
 
 - `src/Shop3/Model/Definitions.cs:6` — `OperatorKind { Operator, Action }`, `OperatorDef.Kind`
 - `src/Shop3/Parsing/PddlAction.cs` — `:action` 번역(`Translate`), `:types` axiom(`TypeAxioms`), R1/R2/R3a(`CheckActionRules`)
-- `src/Shop3/Parsing/DomainParser.cs:94` — `:action`, `:types`, 내부 `:%action` 항목. domain `:type`과 무관
+- `src/Shop3/Parsing/DomainParser.cs:104` — `:action`, `:types`, `:predicates`, `:requirements`, 내부 `:%action` 항목. domain `:type`과 무관
+- `src/Shop3/Parsing/DomainParser.cs:38` — 첫 `:types` 항목을 맨 뒤로 옮긴다(`pddl.lisp:318-329`)
 - `src/Shop3/Building/DomainBuilder.cs:98` — `.Action(head:, pre:, delete:, add:, cost:)`, 위반은 `ArgumentException`
 - `src/Shop3/Planning/Planner.cs` — `GoalTaskName`(`:GOAL`), reducer가 맡지 않은 goal task 거부, `ITaskReducer` 분기(ADR-018에서 이어받음)
 - `src/Shop3.Hybrid/HybridShop3Library.cs` — 스위치 없는 진입점. 호출마다 reducer를 만든다

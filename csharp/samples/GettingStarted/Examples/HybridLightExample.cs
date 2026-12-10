@@ -11,7 +11,7 @@ namespace GettingStarted.Examples;
 //
 // 묻는 질문: "할 일(task) 대신 원하는 상태(goal)만 주면, 플래너가 방법을 찾아 주나?"
 // 써 볼 기능: Goal(...), goal method(head가 Goal(...)인 method), HybridShop3Library
-// 자세한 규칙: docs/hybrid.md, docs/adr/ADR-018-goal-tasks-only-in-hybrid.md, docs/adr/ADR-023-action-schema-goal-tasks.md
+// 자세한 규칙: docs/hybrid.md, docs/adr/ADR-023-action-schema-goal-tasks.md
 //
 // 세계
 // - 0번 전등 domain에 !repair(고장 → 꺼짐)를 더했다.

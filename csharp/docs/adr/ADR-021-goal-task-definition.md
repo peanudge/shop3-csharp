@@ -1,7 +1,7 @@
 # ADR-021: goal task의 정의 — 지금 state에서 `g`가 증명될 때까지 정제하는 task이고, `g`는 부분 조건이다 — APPROVED
 
 - 날짜: 2026-12-09
-- 관련: [ADR-018](ADR-018-goal-tasks-only-in-hybrid.md)(goal task 처리 규칙 1~5), [ADR-019](ADR-019-hybrid-search-guidance.md)(탐색 안내)
+- 관련: [ADR-023](ADR-023-action-schema-goal-tasks.md)(goal task 처리 규칙; [ADR-018](ADR-018-goal-tasks-only-in-hybrid.md)을 대체), [ADR-019](ADR-019-hybrid-search-guidance.md)(탐색 안내)
 
 ## Context
 
@@ -26,10 +26,10 @@ ADR-018은 처리 규칙을 정했지만 "goal task가 무엇인가"를 한 문�
 
 ## Code references
 
-- `src/Shop3.Hybrid/Goals/GoalTaskReducer.cs:57` — 달성 판단: `FindSatisfiers`, satisfier마다 후보 하나(규칙 1)
-- `src/Shop3.Hybrid/Goals/GoalTaskReducer.cs:84` — goal method로 정제하고 `(:goal g)`를 다시 건다(규칙 2)
-- `src/Shop3.Hybrid/Goals/GoalTaskReducer.cs:98` — 적용 가능한 action으로 정제하고 `(:goal g)`를 다시 건다(규칙 3~4)
-- `src/Shop3.Hybrid/Goals/GoalTaskReducer.cs:78,82` — 지나간 state 거부, `MaxStepsPerGoal` 상한
+- `src/Shop3.Hybrid/Goals/GoalTaskReducer.cs:74` — 달성 판단: `FindSatisfiers`, satisfier마다 후보 하나(규칙 1)
+- `src/Shop3.Hybrid/Goals/GoalTaskReducer.cs:99` — goal method로 정제하고 `(:goal g)`를 다시 건다(규칙 2)
+- `src/Shop3.Hybrid/Goals/GoalTaskReducer.cs:115` — 고전 해결기의 계획(선언된 action)으로 정제하고 `(:goal g)`를 다시 건다(ADR-023 규칙 3~4)
+- `src/Shop3.Hybrid/Goals/GoalTaskReducer.cs:91,96` — 지나간 state 거부, `MaxStepsPerGoal` 상한
 - `src/Shop3.Hybrid/Goals/GoalPursuit.cs` — 한 goal의 정제 횟수와 방문한 state
 - `src/Shop3.Hybrid/Building/HybridDsl.cs:10` — `HybridDsl.Goal(cond)`: `g`는 precondition과 같은 `Cond`
 
