@@ -48,6 +48,25 @@ public class HybridClassicalExampleTests
     }
 
     [Fact]
+    public void MoveAsOperator_NoPlan()
+    {
+        // The header: with !move an operator instead of an action, the solver cannot move the robot, so no plan.
+        var domain = HybridClassicalExample.BuildDomain();
+        var move = domain.Operators.Single(o => o.Key.Name == "!MOVE");
+        domain.AddOperator(move.Key, move.Value with { Kind = OperatorKind.Operator });
+        var lib = new Shop3Library();
+        lib.AddDomain(domain);
+
+        var result = new HybridShop3Library(lib).FindPlans(
+            HybridClassicalExample.Deliver(packages: 2, rooms: 4),
+            options: new PlanOptions { TimeLimit = TimeSpan.FromSeconds(30) },
+            hybrid: HybridClassicalExample.Options());
+
+        Assert.False(result.TimedOut);
+        Assert.Empty(result.Plans);
+    }
+
+    [Fact]
     public void Example_OperatorsAreActions()
     {
         // The solver plans with declared actions only: every movement operator of the example is an action.

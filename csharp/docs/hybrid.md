@@ -1,6 +1,6 @@
 # HybridShop3 — goal task로 "이 조건을 참으로 만들어라"를 맡기기
 
-`src/Shop3.Hybrid`는 Shop3에 **goal task** `(:goal g)`를 더한다. 근거는 *Acting, Planning, and Learning*(Ghallab, Nau, Traverso) 5장의 total-order HTN이 정의한 세 번째 task 종류다([강의 슬라이드](https://www.cs.umd.edu/~nau/apl/slides/chap5.pdf) 3·9·10·11·12쪽). 설계 결정은 [ADR-018](adr/ADR-018-goal-tasks-only-in-hybrid.md)(처음 결정은 [ADR-017](adr/ADR-017-hybrid-goal-tasks.md)), 설계 문서는 [docs/superpowers/specs/2026-12-08-hybrid-shop3-design.md](superpowers/specs/2026-12-08-hybrid-shop3-design.md)다. goal task가 선언된 action(`:action`)만으로 목표까지 가는 길을 찾는 방법은 [ADR-023](adr/ADR-023-action-schema-goal-tasks.md)과 [설계 문서](superpowers/specs/2026-12-11-action-schema-design.md)가 정한다.
+`src/Shop3.Hybrid`는 Shop3에 **goal task** `(:goal g)`를 더한다. 근거는 *Acting, Planning, and Learning*(Ghallab, Nau, Traverso) 5장의 total-order HTN이 정의한 세 번째 task 종류다([강의 슬라이드](https://www.cs.umd.edu/~nau/apl/slides/chap5.pdf) 3·9·10·11·12쪽). 설계 결정은 [ADR-023](adr/ADR-023-action-schema-goal-tasks.md)(앞선 결정은 [ADR-018](adr/ADR-018-goal-tasks-only-in-hybrid.md), [ADR-017](adr/ADR-017-hybrid-goal-tasks.md)), 처음 설계 문서는 [docs/superpowers/specs/2026-12-08-hybrid-shop3-design.md](superpowers/specs/2026-12-08-hybrid-shop3-design.md)다. goal task가 선언된 action(`:action`)만으로 목표까지 가는 길을 찾는 방법은 [ADR-023](adr/ADR-023-action-schema-goal-tasks.md)과 [설계 문서](superpowers/specs/2026-12-11-action-schema-design.md)가 정한다.
 
 goal task는 **`HybridShop3Library`만 푼다.** 켜고 끄는 옵션은 없고, 어느 라이브러리로 계획을 찾느냐가 곧 스위치다.
 
@@ -230,7 +230,7 @@ action (!DRIVE ?TRUCK ?TO): ?FROM is not a parameter; every variable must be a p
 
 ## 4. 처리 규칙
 
-플래너는 task list에서 `(:goal g)`를 만나면 다음 규칙으로 후보를 만든다. 각 후보는 backtrack 지점이다. 뒤의 task가 실패하면 다음 후보로 돌아간다. 책과 슬라이드가 세부를 명시하지 않은 부분은 GDP와 GTPyhop의 동작을 따른 이 프로젝트의 결정이다([ADR-018](adr/ADR-018-goal-tasks-only-in-hybrid.md), [ADR-023](adr/ADR-023-action-schema-goal-tasks.md)).
+플래너는 task list에서 `(:goal g)`를 만나면 다음 규칙으로 후보를 만든다. 각 후보는 backtrack 지점이다. 뒤의 task가 실패하면 다음 후보로 돌아간다. 책과 슬라이드가 세부를 명시하지 않은 부분은 GDP와 GTPyhop의 동작을 따른 이 프로젝트의 결정이다([ADR-023](adr/ADR-023-action-schema-goal-tasks.md)).
 
 1. **이미 참이면 끝 — "할 일이 남았나?"** 현재 state가 `g`를 만족하면 goal task를 지우고 다음 task로 간다. `g`에 variable이 있으면(`(:goal (on ?x))`) 만족하는 binding마다 후보 하나다. 뒤의 task가 다른 `?x`를 필요로 하면 그 binding으로 backtrack한다. label은 `GOAL-HOLDS`다.
 2. **목표를 다시 건다 — "방법을 썼는데 아직 아니면?"** goal method나 해결기의 계획을 적용한 뒤에는 같은 `(:goal g)`가 다시 task list에 들어간다. 그래서 goal task는 **`g`가 참이 될 때까지 남는다.** goal method가 목표를 일부만 이뤄도 그 뒤를 해결기가 채운다.
@@ -333,7 +333,7 @@ string tree = SExprPrinter.Prin1(result.Trees![0]);
 - method의 subtasks 안이나 다시 건 goal task처럼 부모가 있으면, label 없는 잎 `((:GOAL …) NIL NIL)`으로 보인다(위의 두 곳).
 - problem의 맨 위 task 목록에 있는 goal task가 처음부터 참이면 트리에서 **아예 빠진다.**
 
-goal method의 subtasks 안에서 실패한 뒤 해결기가 같은 goal을 풀면, 지금은 트리가 그 과정을 정확히 보여 주지 않는다. 실패한 goal method의 노드가 남고, 해결기의 action과 다시 건 goal task가 그 아래에 붙으며, `GOAL-PLAN` label은 보이지 않는다. 예: goal method `via-relay`가 `(:goal (powered relay))`에서 실패하고 해결기가 `(!turn-on lamp1)`로 푼 경우(`ClassicalScenarioTests.GoalMethodInnerGoalUnreachable_PlanTree`).
+plan tree는 Lisp 원본의 plan tree 규칙을 그대로 따른다(`src/Shop3/Planning/PlanTree.cs`, Lisp 원본 `shop3/planning-tree/tree-reductions.lisp`). 탐색 중 시도한 정제를 기록하고 backtrack해도 지우지 않으며, 노드의 label은 **첫 자식**을 기록한 정제에서 가져온다. 그래서 goal method가 subtasks 안에서 실패한 뒤 해결기가 같은 goal을 풀면, 실패한 goal method의 노드와 label이 남고 해결기의 action과 다시 건 goal task가 그 아래에 붙는다. `GOAL-PLAN` label은 보이지 않는다. 같은 동작을 Lisp 원본에서 확인하는 예가 `tests/fixtures/toy/tree-quirks.lisp`다. 예: goal method `via-relay`가 `(:goal (powered relay))`에서 실패하고 해결기가 `(!turn-on lamp1)`로 푼 경우(`ClassicalScenarioTests.GoalMethodInnerGoalUnreachable_PlanTree`).
 
 ```text
 (((:GOAL (ON LAMP1)) VIA-RELAY
@@ -343,7 +343,7 @@ goal method의 subtasks 안에서 실패한 뒤 해결기가 같은 goal을 풀�
     ((:GOAL (ON LAMP1)) NIL NIL))))
 ```
 
-계획(`Plans`) 자체는 맞다. 트리만 이렇게 보인다.
+계획(`Plans`)은 이 기록과 상관없이 맞다.
 
 ## 7. 진입점과 옵션
 
@@ -457,7 +457,7 @@ both:         (!PAINT-WALL) (!LAY-CARPET)
 - **최단 계획을 보장하지 않는다.** 해결기의 GBFS는 목표에 가까워 보이는 state부터 펼칠 뿐 최단을 증명하지 않는다. 최단 계획이 필요한 곳은 goal method로 방법을 정해 준다. landmark는 없다.
 - **state가 아주 많으면 오래 걸릴 수 있다.** 해결기는 같은 state를 한 번만 펼치므로 경로 수가 아니라 state 수만큼 걸린다. delete 때문에만 막히는 목표(delete를 무시하면 닿지만 실제로는 닿지 않는 목표)는 `MaxStepsPerGoal` 안의 state를 다 봐야 "계획 없음"이 나온다. 그래서 서비스에서는 항상 `PlanOptions.TimeLimit`을 정한다.
 - **해결기가 다룰 수 없는 goal이나 action은 예외다**(5장). 검사는 처음 goal task에서, 해결기를 부를 때 한다. 해결기를 한 번도 부르지 않은 실행은 문제를 드러내지 않으므로, domain을 바꾸면 해결기를 부르는 problem으로 시험한다.
-- **Lisp 원본과 비교하지 않는다.** goal task는 Lisp 원본에 없는 기능이다. hybrid 결과의 기대값은 손으로 따진 값과 목표 만족 검사로 정한다(ADR-001의 비교 대상이 아니다. ADR-001이 요구하는 대로 이 차이는 [ADR-018](adr/ADR-018-goal-tasks-only-in-hybrid.md)에 기록했다). goal task가 없는 problem은 두 라이브러리 모두 계속 Lisp 원본과 같다. `:action`과 `:types`를 쓴 domain도 goal task가 없으면 Lisp 원본과 같은 계획을 낸다.
+- **Lisp 원본과 비교하지 않는다.** goal task는 Lisp 원본에 없는 기능이다. hybrid 결과의 기대값은 손으로 따진 값과 목표 만족 검사로 정한다(ADR-001의 비교 대상이 아니다. ADR-001이 요구하는 대로 이 차이는 [ADR-023](adr/ADR-023-action-schema-goal-tasks.md)에 기록했다). goal task가 없는 problem은 두 라이브러리 모두 계속 Lisp 원본과 같다. `:action`과 `:types`를 쓴 domain도 goal task가 없으면 Lisp 원본과 같은 계획을 낸다.
 - **`:action`이 Lisp 원본과 다른 점**([ADR-023](adr/ADR-023-action-schema-goal-tasks.md)):
   - 원본은 type을 `enforce`로 검사해서, 잘못된 type의 인자로 action을 부르면 오류를 낸다. C#은 type이 보통 atom이라 그 action을 적용할 수 없을 뿐이다(backtrack).
   - 원본은 `:action`과 `:types`를 `pddl-domain` 계열에서만 받는다. C#은 어느 domain에서나 받는다.
@@ -471,11 +471,11 @@ both:         (!PAINT-WALL) (!LAY-CARPET)
   - goal method의 subtasks가 같은 `g`의 goal task로 재귀하면 그 task도 새 pursuit다. 그래서 이런 재귀는 보통 SHOP3 method의 재귀처럼 `DepthCutoff`나 `TimeLimit`으로만 막힌다.
 - **`:unordered` 안에서 pursuit가 바뀌어 붙을 수 있다.** pursuit는 다시 건 goal task 객체를 참조로 알아본다. `:unordered` task list 안에 다시 건 goal task와 같은 모양의 새 goal task가 나란히 있으면, 플래너가 둘 중 어느 것을 먼저 꺼내느냐에 따라 pursuit가 다른 쪽에 이어질 수 있다. 계획이 목표를 만족한다는 점은 같고, 고리 검사와 상한이 어느 task에 적용되는지만 달라진다.
 - **JSON 입력과 CLI는 goal task를 지원하지 않는다.** C# 빌더와 `.lisp` 텍스트로 쓴다.
-- **`Shop3Library`는 goal task를 거부한다. Lisp 원본과 다른 점이다.** Lisp 원본은 `(:goal …)`을 이름이 `:GOAL`인 보통 compound task로 보고 `:GOAL` method로 분해한다(method가 하나도 없으면 `No method definition` 오류). C# `Shop3Library`는 method가 있든 없든 `ShopPlanningException`을 던진다. goal method는 hybrid를 위해서만 정의하므로, 보통 method로 한 번 분해하고 목표 확인 없이 끝내는 동작은 쓸모가 없고 hybrid를 쓰지 않은 실수를 감추기 때문이다([ADR-018](adr/ADR-018-goal-tasks-only-in-hybrid.md)).
+- **`Shop3Library`는 goal task를 거부한다. Lisp 원본과 다른 점이다.** Lisp 원본은 `(:goal …)`을 이름이 `:GOAL`인 보통 compound task로 보고 `:GOAL` method로 분해한다(method가 하나도 없으면 `No method definition` 오류). C# `Shop3Library`는 method가 있든 없든 `ShopPlanningException`을 던진다. goal method는 hybrid를 위해서만 정의하므로, 보통 method로 한 번 분해하고 목표 확인 없이 끝내는 동작은 쓸모가 없고 hybrid를 쓰지 않은 실수를 감추기 때문이다([ADR-023](adr/ADR-023-action-schema-goal-tasks.md), 처음 결정은 [ADR-018](adr/ADR-018-goal-tasks-only-in-hybrid.md)).
 
 ## 관련 문서
 
-- [ADR-018](adr/ADR-018-goal-tasks-only-in-hybrid.md) — 이 기능의 제약 (처음 결정: [ADR-017](adr/ADR-017-hybrid-goal-tasks.md))
-- [ADR-023](adr/ADR-023-action-schema-goal-tasks.md) — action과 고전 해결기, 예외, Lisp 원본과의 차이 (이전 결정: [ADR-022](adr/ADR-022-hybrid-classical-goal-search.md), [ADR-019](adr/ADR-019-hybrid-search-guidance.md))
+- [ADR-023](adr/ADR-023-action-schema-goal-tasks.md) — 이 기능의 제약: `HybridShop3Library`만 goal task를 푼다, action과 고전 해결기, 예외, Lisp 원본과의 차이 (이전 결정: [ADR-022](adr/ADR-022-hybrid-classical-goal-search.md), [ADR-019](adr/ADR-019-hybrid-search-guidance.md), [ADR-018](adr/ADR-018-goal-tasks-only-in-hybrid.md), [ADR-017](adr/ADR-017-hybrid-goal-tasks.md))
+- [ADR-021](adr/ADR-021-goal-task-definition.md) — goal task의 정의
 - [getting-started.md](getting-started.md) — Shop3 C# 버전의 기본 사용법
 - 설계: [docs/superpowers/specs/2026-12-08-hybrid-shop3-design.md](superpowers/specs/2026-12-08-hybrid-shop3-design.md), 고전 탐색: [docs/superpowers/specs/2026-12-10-hybrid-classical-goal-search-design.md](superpowers/specs/2026-12-10-hybrid-classical-goal-search-design.md), action: [docs/superpowers/specs/2026-12-11-action-schema-design.md](superpowers/specs/2026-12-11-action-schema-design.md)

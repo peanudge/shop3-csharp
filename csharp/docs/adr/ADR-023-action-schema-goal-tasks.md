@@ -2,8 +2,8 @@
 
 - 날짜: 2026-12-11
 - 설계: [2026-12-11-action-schema-design.md](../superpowers/specs/2026-12-11-action-schema-design.md)
-- 대체: [ADR-022](ADR-022-hybrid-classical-goal-search.md)
-- 관련: [ADR-018](ADR-018-goal-tasks-only-in-hybrid.md)(goal task는 `HybridShop3Library`만 푼다. 이 ADR로 바뀌지 않는다), [ADR-021](ADR-021-goal-task-definition.md)(goal task의 정의), [ADR-001](ADR-001-lisp-shop3-as-oracle.md)(Lisp 원본과의 차이를 기록), 근거 이슈 [#14](https://github.com/peanudge/shop3-csharp/issues/14)
+- 대체: [ADR-022](ADR-022-hybrid-classical-goal-search.md), [ADR-018](ADR-018-goal-tasks-only-in-hybrid.md)(아직 유효한 결정은 아래 "ADR-018에서 이어받는 결정"에 다시 적었다)
+- 관련: [ADR-021](ADR-021-goal-task-definition.md)(goal task의 정의), [ADR-001](ADR-001-lisp-shop3-as-oracle.md)(Lisp 원본과의 차이를 기록), 근거 이슈 [#14](https://github.com/peanudge/shop3-csharp/issues/14)
 
 ## Context
 
@@ -40,6 +40,8 @@ ADR-022의 고전 해결기는 SHOP3 operator를 고전 계획의 action schema�
 - `:types a b - c`는 subtype마다 정적 axiom `(:- (c ?x) (a ?x))`로 바꾼다. supertype이 `object`이면 axiom을 만들지 않는다. `:predicates`는 무시한다.
 - `:action`과 `:types`는 domain의 `:type` 옵션과 상관없이 받는다.
 - builder `.Action(head:, pre:, delete:, add:, cost:)`는 `:action`과 같은 검사를 거친다. head 인자는 parameter 전부이고, type은 `pre:`에 atom으로 쓴다.
+- 내부 항목 `(:%action head pre delete add [cost])`는 builder가 만드는 내부 형식이다. 공개 문법이 아니다. 사용자 domain과 테스트에 쓰지 않는다.
+  - 대신 `.lisp`에서는 `:action`, C#에서는 `.Action(...)`을 쓴다. parser는 `:%action`에도 R1/R2/R3a를 똑같이 검사한다.
 
 ### 정의할 때의 검사 (R1, R2, R3a)
 
@@ -69,6 +71,28 @@ action을 정의할 때 아래를 검사한다. 어기면 parser는 `DomainParse
 - grounding이 `ClassicalLimits`를 넘는다: ground action 200,000개, 동적 ground atom 100,000개, `g`를 펼친 연언 1,000개.
 - **R3b:** action precondition이 쓰는 axiom이 정적이 아니다(동적 axiom). 또는 effect `forall`의 bounds가 정적 사실이 아니다.
 - **R4:** 그 밖에 해결기가 action을 compile하지 못한다. 예: `(exists (?b) (not (broken ?b)))`처럼 양의 atom이 정하지 않는 변수를 `not` 안에서만 쓴다.
+
+### ADR-018에서 이어받는 결정
+
+ADR-018의 규칙 3·4("goal method 다음 action", "적용 가능한 action 전부가 후보")와, `and` 목표에서 action 후보와 휴리스틱을 쓰는 부분은 위의 goal task 규칙이 대체한다. 나머지는 바꾸지 않고 여기에 다시 적는다.
+
+- goal task `(:goal g)`는 `HybridShop3Library.FindPlans`만 푼다. 켜고 끄는 옵션(`HybridOptions.Enabled` 같은 것)을 두지 않는다.
+  - 대신 hybrid를 원하지 않으면 `Shop3Library`를 쓴다. `HybridShop3Library.FindPlans`의 `hybrid` 인자를 빼면 기본 `HybridOptions`로 푼다.
+  - problem에 goal task가 없으면 `HybridShop3Library.FindPlans`는 `Shop3Library.FindPlans`와 같은 결과를 낸다.
+- `Shop3Library.FindPlans`는 goal task를 계획하지 않는다. `:GOAL` task를 맡은 reducer 없이 goal task를 꺼내면 `ShopPlanningException`("Goal task … needs HybridShop3Library …")을 던진다. 도메인에 `:GOAL` method가 있어도 마찬가지다.
+  - 대신 파싱과 빌드는 goal task와 goal method를 그대로 받는다. 같은 domain을 두 라이브러리가 함께 쓰기 때문이다. 거부는 계획할 때만 한다.
+  - 이것은 Lisp 원본과의 의도적 차이다(ADR-001). Lisp 원본은 `(:goal …)`을 보통 compound task로 분해한다. goal task가 없는 problem은 계속 Lisp 원본과 같아야 한다.
+- goal task의 처리 규칙은 `src/Shop3.Hybrid`에만 둔다. hybrid 로직을 `src/Shop3`에 넣지 않는다.
+  - 대신 코어에는 `ITaskReducer` 확장 지점(`PlanOptions.TaskReducer`와 `Planner`의 분기 하나), 빌더가 파서처럼 키워드 이름의 method head를 받게 한 것(`DomainBuilder.AddMethod`), goal task 거부(`Planner`의 `:GOAL` 이름 확인 하나)만 둔다. 이 ADR이 코어에 더한 것은 `:action`·`:types` 정의뿐이다. 코어는 `Shop3.Hybrid`를 참조하지 않는다.
+- `and` 목표를 자동으로 나누지 않는다. 대신 사용자가 goal task를 나눠 쓰거나 `and` 전체를 head로 하는 goal method를 쓴다. goal method의 head와 해결기의 목표는 `g` 전체를 기준으로 한다.
+- goal task 표기는 `(:goal g)`다. task 이름은 키워드 `:GOAL`이다. `achieve` 같은 다른 이름이나 이름을 바꾸는 옵션을 만들지 않는다. C# 빌더에서는 `HybridDsl.Goal(cond)`로 만든다.
+- hybrid 결과는 Lisp 원본 비교(ADR-001)의 대상으로 삼지 않는다. 대신 기대값은 손으로 따진 값과 "계획을 적용한 마지막 state가 목표를 만족하는가" 검사로 정한다.
+- 탐색 state는 ADR-010대로 trail로만 되돌린다. reducer는 탐색 state를 바꾸거나 보관하지 않는다. 해결기는 자기 표현으로 복사해서 읽기만 한다.
+- 정적 가변 상태를 두지 않는다(ADR-007). reducer와 pursuit 상태는 `FindPlans` 호출마다 새로 만든다.
+
+### ADR-021과의 관계
+
+ADR-021(goal task의 정의)의 Constraint는 그대로 유효하다. 다만 ADR-021의 Consequences에서 "어느 목표 state에 먼저 닿을지는 탐색 순서(`ActionOrdering`)에 따라 달라진다"의 `ActionOrdering`과, Code references의 "적용 가능한 action으로 정제하고 `(:goal g)`를 다시 건다(규칙 3~4)"는 이 ADR이 대체한다. 지금은 goal method 순서와 해결기의 GBFS 순서가 어느 목표 state에 먼저 닿을지를 정하고, 규칙 3·4는 위의 "goal task 규칙"이다.
 
 ### 검출 시점 (구현 결과, 2026-12-11 결정)
 
@@ -115,6 +139,8 @@ goal task의 결과는 계속 Lisp 원본 비교의 대상이 아니다(ADR-018)
 - `src/Shop3/Parsing/PddlAction.cs` — `:action` 번역(`Translate`), `:types` axiom(`TypeAxioms`), R1/R2/R3a(`CheckActionRules`)
 - `src/Shop3/Parsing/DomainParser.cs:94` — `:action`, `:types`, 내부 `:%action` 항목. domain `:type`과 무관
 - `src/Shop3/Building/DomainBuilder.cs:98` — `.Action(head:, pre:, delete:, add:, cost:)`, 위반은 `ArgumentException`
+- `src/Shop3/Planning/Planner.cs` — `GoalTaskName`(`:GOAL`), reducer가 맡지 않은 goal task 거부, `ITaskReducer` 분기(ADR-018에서 이어받음)
+- `src/Shop3.Hybrid/HybridShop3Library.cs` — 스위치 없는 진입점. 호출마다 reducer를 만든다
 - `src/Shop3.Hybrid/Goals/GoalTaskReducer.cs:60` — 규칙 1~4. `Prepare`(처음 goal task에서 해결기 준비, R3b/R4 검사), `HasActions`(규칙 4)
 - `src/Shop3.Hybrid/Classical/ClassicalGoalSearch.cs` — action만 compile, grounding 재사용, 예외를 goal 이름을 넣은 `ShopPlanningException`으로 바꿈
 - `src/Shop3.Hybrid/Classical/Grounder.cs:46` — `Compile`: `OperatorKind.Action`만, R3b/R4 검출
@@ -138,4 +164,5 @@ goal task의 결과는 계속 Lisp 원본 비교의 대상이 아니다(ADR-018)
 - action이 없는 domain은 조용히 "계획 없음"이 될 수 있다. goal method가 실패하면 다른 길이 없기 때문이다.
 - 해결기가 다룰 수 없는 action이나 goal은 예외로 드러난다. 대신 검출이 처음 goal task 시점이고 탐색 순서에 따라 달라서, 한 번도 해결기를 부르지 않은 실행에서는 드러나지 않는다.
 - ADR-022처럼 해결기의 계획 중간에 goal method를 끼워 쓰지 않고, `OptimizeCost`를 보지 않으며, 최단 계획을 보장하지 않는다.
-- core는 `:action` 정의만 안다. goal task 규칙은 여전히 `Shop3.Hybrid`에만 있다(ADR-018 그대로).
+- core는 `:action` 정의만 안다. goal task 규칙은 여전히 `Shop3.Hybrid`에만 있다(ADR-018에서 이어받음).
+- ADR-018은 이 ADR로 대체된다. ADR-018의 유효한 결정은 이 ADR에 다시 적었으므로 ADR-018을 따로 읽지 않아도 된다.

@@ -226,9 +226,10 @@ public class ClassicalScenarioTests
 
     [Fact] public void GoalMethodInnerGoalUnreachable_PlanTree()
     {
-        // The plan tree of a goal method whose inner goal fails, then the solver's GOAL-PLAN. Pins the current tree: the
-        // failed method's node stays, the solver's action and the posted-again goals are listed under it, and no
-        // GOAL-PLAN label shows (docs/hybrid.md 6장).
+        // The plan tree of a goal method whose inner goal fails, then the solver's GOAL-PLAN. The failed method's node
+        // stays, the solver's action and the posted-again goals are listed under it, and no GOAL-PLAN label shows: the
+        // Lisp original's plan-tree rules, reproduced on purpose (failed reductions are not undone, the label comes
+        // from the first child; src/Shop3/Planning/PlanTree.cs, tests/fixtures/toy/tree-quirks.lisp; docs/hybrid.md 6장).
         var (hybrid, lib) = Load(GoalMethodInnerGoalUnreachable);
         var r = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { PlanTree = true, TimeLimit = Guard });
         Assert.Equal(

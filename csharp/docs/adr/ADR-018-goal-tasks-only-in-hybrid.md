@@ -1,7 +1,8 @@
-# ADR-018: goal task는 HybridShop3Library만 푼다 (켜고 끄는 옵션 없음) — APPROVED
+# ADR-018: goal task는 HybridShop3Library만 푼다 (켜고 끄는 옵션 없음) — SUPERSEDED by ADR-023
 
 - 날짜: 2026-12-09
 - 대체: [ADR-017](ADR-017-hybrid-goal-tasks.md)
+- 대체됨: [ADR-023](ADR-023-action-schema-goal-tasks.md) — 규칙 3·4(action 후보)는 action만 쓰는 고전 해결기로 바뀌었다. 아직 유효한 결정(`HybridShop3Library`만 goal task를 푼다, 켜고 끄는 옵션 없음, `Shop3Library`는 goal task를 거부)은 ADR-023이 다시 적는다.
 
 ## Context
 
