@@ -67,6 +67,9 @@ internal sealed class StaticAnalysis
     /// <summary>True when the predicate is an axiom head whose every branch is monotone and uses only static predicates.</summary>
     public bool IsStaticAxiom(Symbol predicate) => staticAxioms.Contains(predicate);
 
+    /// <summary>True when the predicate is the head of any axiom, static or not.</summary>
+    public bool IsAxiom(Symbol predicate) => axiomPredicates.Contains(predicate);
+
     void CollectEffects(object effects)
     {
         foreach (var e in Lisp.Iterate(effects))
