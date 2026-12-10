@@ -12,9 +12,6 @@ public class GoalMethodTests
 {
     static readonly HybridOptions Defaults = new();
 
-    // No action candidates: only the goal methods can achieve a goal.
-    static readonly HybridOptions MethodsOnly = Defaults with { Operators = [] };
-
     static PlanResult Run(string text, PlanOptions? options = null, HybridOptions? hybrid = null)
     {
         var lib = new Shop3Library();
@@ -122,7 +119,7 @@ public class GoalMethodTests
             (defproblem p light
               ((off lamp1) (off lamp2))
               ((:goal (and (on lamp1) (on lamp2)))))
-            """, hybrid: MethodsOnly);
+            """);
         Assert.Empty(r.Plans);
     }
 
@@ -173,7 +170,7 @@ public class GoalMethodTests
             (defproblem p light
               ((off lamp1))
               ((:goal (on lamp1))))
-            """, new PlanOptions { TimeLimit = TimeSpan.FromSeconds(30) }, MethodsOnly);
+            """, new PlanOptions { TimeLimit = TimeSpan.FromSeconds(30) });
         Assert.False(r.TimedOut);
         Assert.Empty(r.Plans);
     }

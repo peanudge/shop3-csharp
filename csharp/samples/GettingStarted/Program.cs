@@ -57,9 +57,8 @@ var problem = new ProblemBuilder("p1", domain.Name)
 
 CheckTime("1. first plan", () => lib.FindPlans(problem));
 
-// 11. HybridShop3: goal task를 고전 해결기(기본)와 깊이 우선으로 풀어 비교한다 (Examples/HybridClassicalExample.cs).
+// 11. HybridShop3: goal task를 고전 해결기로 푼다 (Examples/HybridClassicalExample.cs).
 HybridClassicalExample.Run(packages: 2, rooms: 4);
-Console.WriteLine("(4, 8)과 (6, 12): DepthFirst는 30초 제한까지 기다릴 수 있음");
 HybridClassicalExample.Run(packages: 4, rooms: 8);
 HybridClassicalExample.Run(packages: 6, rooms: 12);
 

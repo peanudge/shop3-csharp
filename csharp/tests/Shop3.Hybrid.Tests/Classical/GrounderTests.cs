@@ -11,15 +11,20 @@ namespace Shop3.Hybrid.Tests.Classical;
 /// <summary>
 /// Which ground actions can ever happen from this state? Only declared actions are grounded. Static predicates act as
 /// types; a delete-relaxed fixpoint decides which instances exist, and each one's effect must match the planner's own
-/// operator application. The domains declare their actions in SHOP3 operator form with <c>:%action</c>, the item the
-/// builder's <c>.Action</c> emits: the same ActionSchema rules as <c>:action</c>, without the PDDL translation.
+/// operator application. The domains declare their actions with PDDL <c>:action</c>.
 /// </summary>
 public class GrounderTests
 {
     internal const string Delivery = """
         (defdomain delivery
-          ((:%action (!move ?r ?from ?to) ((robot ?r) (at ?r ?from) (connected ?from ?to)) ((at ?r ?from)) ((at ?r ?to)))
-           (:%action (!pick ?r ?p ?l) ((robot ?r) (at ?r ?l) (at ?p ?l) (package ?p) (not (holding ?r ?p))) ((at ?p ?l)) ((holding ?r ?p)))))
+          ((:action move
+             :parameters (?r ?from ?to)
+             :precondition (and (robot ?r) (at ?r ?from) (connected ?from ?to))
+             :effect (and (not (at ?r ?from)) (at ?r ?to)))
+           (:action pick
+             :parameters (?r ?p ?l)
+             :precondition (and (robot ?r) (at ?r ?l) (at ?p ?l) (package ?p) (not (holding ?r ?p)))
+             :effect (and (not (at ?p ?l)) (holding ?r ?p)))))
         """;
 
     internal const string DeliveryState = "((robot r1) (package p1) (at r1 a) (at p1 b) (connected a b) (connected b c))";
@@ -30,13 +35,26 @@ public class GrounderTests
     /// </summary>
     const string RichDelivery = """
         (defdomain delivery
-          ((:%action (!move ?r ?from ?to) ((robot ?r) (at ?r ?from) (connected ?from ?to)) ((at ?r ?from)) ((at ?r ?to)))
-           (:%action (!pick ?r ?p ?l) ((robot ?r) (at ?r ?l) (at ?p ?l) (package ?p) (not (holding ?r ?p))) ((at ?p ?l)) ((holding ?r ?p)))
-           (:%action (!drop ?r ?p) ((robot ?r) (holding ?r ?p) (exists (?l) () ((at ?r ?l)))) ((holding ?r ?p)) ((dropped ?p)))
-           (:%action (!place ?p ?l) ((package ?p) (or (dropped ?p) (at ?p ?l)) (place ?l) (not (connected ?l ?l))) ((dropped ?p)) ((at ?p ?l)))
-           (:%action (!unload-all ?r ?l) ((robot ?r) (at ?r ?l))
-             ((forall (?p) ((package ?p)) ((holding ?r ?p))))
-             ((forall (?p) ((package ?p)) ((at ?p ?l)))))))
+          ((:action move
+             :parameters (?r ?from ?to)
+             :precondition (and (robot ?r) (at ?r ?from) (connected ?from ?to))
+             :effect (and (not (at ?r ?from)) (at ?r ?to)))
+           (:action pick
+             :parameters (?r ?p ?l)
+             :precondition (and (robot ?r) (at ?r ?l) (at ?p ?l) (package ?p) (not (holding ?r ?p)))
+             :effect (and (not (at ?p ?l)) (holding ?r ?p)))
+           (:action drop
+             :parameters (?r ?p)
+             :precondition (and (robot ?r) (holding ?r ?p) (exists (?l) (at ?r ?l)))
+             :effect (and (not (holding ?r ?p)) (dropped ?p)))
+           (:action place
+             :parameters (?p ?l)
+             :precondition (and (package ?p) (or (dropped ?p) (at ?p ?l)) (place ?l) (not (connected ?l ?l)))
+             :effect (and (not (dropped ?p)) (at ?p ?l)))
+           (:action unload-all
+             :parameters (?r ?l)
+             :precondition (and (robot ?r) (at ?r ?l))
+             :effect (and (forall (?p - package) (not (holding ?r ?p))) (forall (?p - package) (at ?p ?l))))))
         """;
 
     internal sealed record Setup(Domain Domain, StaticAnalysis Statics, TheoremProver Prover);
@@ -215,7 +233,8 @@ public class GrounderTests
             (defdomain d
               ((:operator (!go) ((eval (> 1 0))) () ((done)))
                (:operator (!also) () () ((fine)))
-               (:%action (!ok) () () ((fine)))))
+               (:action ok
+                 :effect (fine))))
             """);
         var g = GroundOk(s, State("()"));
         Assert.Equal(["(!OK)"], g.Actions.Select(a => SExprPrinter.Prin1(a.Head)));
@@ -228,7 +247,10 @@ public class GrounderTests
         var s = Load("""
             (defdomain d
               ((:operator (!lock ?d) ((open ?d)) ((open ?d)) ())
-               (:%action (!enter ?d) ((door ?d) (open ?d)) () ((inside ?d)))))
+               (:action enter
+                 :parameters (?d)
+                 :precondition (and (door ?d) (open ?d))
+                 :effect (inside ?d))))
             """);
         Assert.False(s.Statics.IsStatic(Symbol.Intern("OPEN")));
         var g = GroundOk(s, State("((door d1) (open d1))"));
@@ -254,7 +276,10 @@ public class GrounderTests
         // ?r holds anything (R4).
         var s = Load("""
             (defdomain d
-              ((:%action (!op ?r) ((robot ?r) (exists (?p) () ((not (holding ?r ?p)) (package ?p)))) () ((done ?r)))))
+              ((:action op
+                 :parameters (?r)
+                 :precondition (and (robot ?r) (exists (?p) (and (not (holding ?r ?p)) (package ?p))))
+                 :effect (done ?r))))
             """);
         var e = Assert.Throws<ClassicalSolverException>(() => Grounder.Compile(s.Domain, s.Statics));
         Assert.Contains("(!OP ?R)", e.Message);
@@ -266,7 +291,10 @@ public class GrounderTests
         var s = Load("""
             (defdomain d
               ((:- (lit ?l) ((on ?l)))
-               (:%action (!turn-on ?l) ((lamp ?l) (not (lit ?l))) () ((on ?l)))))
+               (:action turn-on
+                 :parameters (?l)
+                 :precondition (and (lamp ?l) (not (lit ?l)))
+                 :effect (on ?l))))
             """);
         var e = Assert.Throws<ClassicalSolverException>(() => Grounder.Compile(s.Domain, s.Statics));
         Assert.Contains("dynamic axiom LIT", e.Message);
@@ -278,8 +306,12 @@ public class GrounderTests
         // The FORALL effect ranges over OPEN, which the action itself changes (R3b).
         var s = Load("""
             (defdomain d
-              ((:%action (!close-all) () () ((forall (?d) ((open ?d)) ((closed ?d)))))
-               (:%action (!open ?d) ((door ?d)) () ((open ?d)))))
+              ((:action close-all
+                 :effect (forall (?d - open) (closed ?d)))
+               (:action open
+                 :parameters (?d)
+                 :precondition (door ?d)
+                 :effect (open ?d))))
             """);
         var e = Assert.Throws<ClassicalSolverException>(() => Grounder.Compile(s.Domain, s.Statics));
         Assert.Contains("not static", e.Message);
@@ -290,7 +322,8 @@ public class GrounderTests
     {
         var s = Load("""
             (defdomain d
-              ((:%action (!paint-all) () () ((forall (?r) ((room ?r)) ((painted ?r)))))))
+              ((:action paint-all
+                 :effect (forall (?r - room) (painted ?r)))))
             """);
         var g = GroundOk(s, State("((room r1) (room r2))"));
         var a = Assert.Single(g.Actions);
@@ -302,8 +335,13 @@ public class GrounderTests
     {
         var s = Load("""
             (defdomain d
-              ((:%action (!clean ?r) ((room ?r)) () ((clean ?r)))
-               (:%action (!finish) ((forall (?r) ((room ?r)) ((clean ?r)))) () ((done)))))
+              ((:action clean
+                 :parameters (?r)
+                 :precondition (room ?r)
+                 :effect (clean ?r))
+               (:action finish
+                 :precondition (forall (?r - room) (clean ?r))
+                 :effect (done))))
             """);
         var g = GroundOk(s, State("((room r1) (room r2))"));
         var finish = Assert.Single(g.Actions, a => SExprPrinter.Prin1(a.Head) == "(!FINISH)");
@@ -315,7 +353,10 @@ public class GrounderTests
     {
         var s = Load("""
             (defdomain d
-              ((:%action (!go ?x) ((place ?x) (not (blocked ?x))) () ((at ?x)))))
+              ((:action go
+                 :parameters (?x)
+                 :precondition (and (place ?x) (not (blocked ?x)))
+                 :effect (at ?x))))
             """);
         var g = GroundOk(s, State("((place a) (place b) (blocked b))"));
         var a = Assert.Single(g.Actions);
@@ -328,7 +369,10 @@ public class GrounderTests
     {
         var s = Load("""
             (defdomain d
-              ((:%action (!tag ?i ?c) ((item ?i) (color ?c)) () ((tagged ?i ?c)))))
+              ((:action tag
+                 :parameters (?i ?c)
+                 :precondition (and (item ?i) (color ?c))
+                 :effect (tagged ?i ?c))))
             """);
         var atoms = Enumerable.Range(0, 1000).Select(i => $"(item i{i})")
             .Concat(Enumerable.Range(0, 101).Select(c => $"(color c{c})"));
@@ -341,11 +385,27 @@ public class GrounderTests
     {
         var s = Load("""
             (defdomain d
-              ((:%action (!tag ?i) ((item ?i)) () ((tagged ?i)))))
+              ((:action tag
+                 :parameters (?i)
+                 :precondition (item ?i)
+                 :effect (tagged ?i))))
             """);
         var limits = ClassicalLimits.Default with { MaxGroundActions = 2 };
         Assert.Equal(2, GroundOk(s, State("((item a) (item b))"), limits).Actions.Count);
         var e = Assert.Throws<ClassicalSolverException>(() => GroundOk(s, State("((item a) (item b) (item c))"), limits));
         Assert.Contains("more than 2 ground actions", e.Message);
+    }
+
+    [Fact]
+    public void NonGroundHead_Throws()
+    {
+        // R2 binds every parameter of a declared action, so a head left non-ground by a satisfier is a solver bug:
+        // the grounder reports it instead of dropping the action.
+        var s = Load("(defdomain d ())");
+        var op = new Grounder.LiftedOperator(0, SExprReader.ReadOne("(!a ?x)"), [LiftedConjunction.Empty],
+            Symbol.Nil, SExprReader.ReadOne("((done))"));
+        var e = Assert.Throws<ClassicalSolverException>(() =>
+            Grounder.Ground([op], s.Statics, s.Prover, State("()"), ClassicalLimits.Default, () => { }));
+        Assert.Contains("(!A ?X)", e.Message);
     }
 }

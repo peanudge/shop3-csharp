@@ -25,8 +25,8 @@ internal static class Grounder
 
     /// <summary>
     /// The ground actions of <paramref name="actions"/> (from <see cref="Compile"/>) reachable from
-    /// <paramref name="state"/>, which is only read. Throws <see cref="ClassicalSolverException"/> when an effect is
-    /// left non-ground or a limit of <paramref name="limits"/> is exceeded.
+    /// <paramref name="state"/>, which is only read. Throws <see cref="ClassicalSolverException"/> when a head or an
+    /// effect is left non-ground or a limit of <paramref name="limits"/> is exceeded.
     /// <paramref name="checkLimits"/> is called once per action in every pass.
     /// </summary>
     public static Grounding Ground(IReadOnlyList<LiftedOperator> actions, StaticAnalysis statics, TheoremProver prover,
@@ -47,7 +47,7 @@ internal static class Grounder
     {
         var result = new List<LiftedOperator>();
         int order = -1;
-        // Domain.Operators enumerates last-defined first (see ActionCandidates.InDefinitionOrder).
+        // Domain.Operators enumerates last-defined first; reversed, it is definition order.
         foreach (var (name, op) in domain.Operators.Reverse())
         {
             order++;
@@ -151,7 +151,7 @@ internal static class Grounder
                 foreach (var conjunction in op.Dnf)
                     foreach (var b in Satisfiers(prover, conjunction.Positive, closure))
                     {
-                        if (!Unifier.IsGround(Unifier.Substitute(op.Head, b))) continue;
+                        GroundHead(op, b);
                         foreach (var atom in Effects(op.Add, b, prover, closure))
                         {
                             if (closure.Contains(atom)) continue;
@@ -197,6 +197,18 @@ internal static class Grounder
         return result;
     }
 
+    /// <summary>
+    /// The action's head under <paramref name="b"/>. R2 makes every parameter occur in a positive precondition atom,
+    /// so a satisfier always binds the head; a non-ground head is a solver bug, reported instead of dropped.
+    /// </summary>
+    static object GroundHead(LiftedOperator op, Bindings b)
+    {
+        var head = Unifier.Substitute(op.Head, b);
+        return Unifier.IsGround(head) ? head
+            : throw new ClassicalSolverException(
+                $"the action head {SExprPrinter.Prin1(op.Head)} stays non-ground after grounding: {SExprPrinter.Prin1(head)}");
+    }
+
     static object Ground(object atom) => Unifier.IsGround(atom) ? atom
         : throw new ClassicalSolverException($"the literal {SExprPrinter.Prin1(atom)} stays non-ground after grounding");
 
@@ -211,8 +223,7 @@ internal static class Grounder
             foreach (var conjunction in op.Dnf)
                 foreach (var b in Satisfiers(prover, conjunction.Positive, closure))
                 {
-                    var head = Unifier.Substitute(op.Head, b);
-                    if (!Unifier.IsGround(head)) continue;
+                    var head = GroundHead(op, b);
                     var pre = new SortedSet<int>();
                     var neg = new SortedSet<int>();
                     if (!Literals(conjunction, x => Unifier.Substitute(x, b), proven: true, pre, neg, statics, prover, closure, atoms)) continue;

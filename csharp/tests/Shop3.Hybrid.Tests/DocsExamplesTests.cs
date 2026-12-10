@@ -69,7 +69,6 @@ public class DocsExamplesTests
     const string CarpetFirstPlan = "carpet-first: (!LAY-CARPET) (!PAINT-WALL)        마지막 상태 (PAINTED)";
     const string PaintFirstPlan = "paint-first:  (!PAINT-WALL) (!LAY-CARPET)        마지막 상태 (CARPETED) (PAINTED)";
     const string BothPlan = "both:         (!PAINT-WALL) (!LAY-CARPET)";
-    const string BothDepthFirstPlan = "both (DepthFirst): (!LAY-CARPET) (!PAINT-WALL) (!LAY-CARPET)";
     const string BothWithMethodPlan = "both:         (!PAINT-WALL) (!LAY-CARPET)";
 
     internal const string RoomAndMethodLisp = """
@@ -186,23 +185,19 @@ public class DocsExamplesTests
             options: new PlanOptions { Which = Which.First, TimeLimit = TimeSpan.FromSeconds(5) },
             hybrid: new HybridOptions
             {
-                GoalSearch = GoalSearch.DepthFirst,
-                ActionOrdering = ActionOrdering.GoalCount,
                 MaxStepsPerGoal = 20,
-                Operators = ["!turn-on", "!repair"],
             });
 
         Assert.Equal(OneLine(LightsPlan), Steps(result));
     }
 
-    static PlanResult Room(string problemName, string text = RoomLisp, GoalSearch search = GoalSearch.Classical)
+    static PlanResult Room(string problemName, string text = RoomLisp)
     {
         var lib = new Shop3Library();
         lib.LoadText(text);
         return new HybridShop3Library(lib).FindPlans(
             lib.GetProblem(problemName),
-            options: new PlanOptions { CollectState = true, PlanTree = true },
-            hybrid: new HybridOptions { GoalSearch = search });
+            options: new PlanOptions { CollectState = true, PlanTree = true });
     }
 
     static string Tree(PlanResult r) => SExprPrinter.Prin1(r.Trees![0]);
@@ -222,24 +217,17 @@ public class DocsExamplesTests
     [Fact] public void Room_AndGoal_ActionsOnly()
     {
         Assert.Equal(OneLine(BothPlan), $"both: {Steps(Room("both"))}");
-        // The guide: depth-first tries one action at a time and finds a longer plan first.
-        Assert.Equal(OneLine(BothDepthFirstPlan), $"both (DepthFirst): {Steps(Room("both", search: GoalSearch.DepthFirst))}");
     }
 
     [Fact] public void Room_AndGoal_WhichAll_OnePlanPerGoalState()
     {
-        // The guide (4장): Which.All gives one plan per goal state with the classical solver, more with depth-first.
-        PlanResult All(GoalSearch search)
-        {
-            var lib = new Shop3Library();
-            lib.LoadText(RoomLisp);
-            return new HybridShop3Library(lib).FindPlans(
-                lib.GetProblem("both"),
-                options: new PlanOptions { Which = Which.All },
-                hybrid: new HybridOptions { GoalSearch = search });
-        }
-        Assert.Single(All(GoalSearch.Classical).Plans);
-        Assert.Equal(2, All(GoalSearch.DepthFirst).Plans.Count);
+        // The guide (4장): Which.All gives one plan per goal state.
+        var lib = new Shop3Library();
+        lib.LoadText(RoomLisp);
+        var all = new HybridShop3Library(lib).FindPlans(
+            lib.GetProblem("both"),
+            options: new PlanOptions { Which = Which.All });
+        Assert.Single(all.Plans);
     }
 
     [Fact] public void Room_AndGoalMethod_Lisp()
@@ -247,10 +235,9 @@ public class DocsExamplesTests
         Assert.Contains("paint-then-carpet", RoomWithMethod);
         var r = Room("both", RoomWithMethod);
         Assert.Equal(OneLine(BothWithMethodPlan), $"both: {Steps(r)}");
-        // The guide: the method is used instead of the solver, also on the depth-first path.
+        // The guide: the method is used instead of the solver.
         Assert.Contains("PAINT-THEN-CARPET", Tree(r));
         Assert.DoesNotContain("GOAL-PLAN", Tree(r));
-        Assert.Equal(OneLine(BothWithMethodPlan), $"both: {Steps(Room("both", RoomWithMethod, GoalSearch.DepthFirst))}");
     }
 
     [Fact] public void Room_AndGoalMethod_Builder()
@@ -295,7 +282,7 @@ public class DocsExamplesTests
     {
         var guide = File.ReadAllText(GuidePath()).ReplaceLineEndings("\n");
         foreach (var text in new[] { LightsLisp, LightsPlan, LightsTree, RoomLisp, RoomAndMethodLisp,
-                     CarpetFirstPlan, PaintFirstPlan, BothPlan, BothDepthFirstPlan, BothWithMethodPlan })
+                     CarpetFirstPlan, PaintFirstPlan, BothPlan, BothWithMethodPlan })
             Assert.Contains(text.ReplaceLineEndings("\n"), guide);
     }
 

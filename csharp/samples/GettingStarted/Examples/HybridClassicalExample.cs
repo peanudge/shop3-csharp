@@ -14,8 +14,8 @@ namespace GettingStarted.Examples;
 // 11. HybridShop3: goal task를 고전 해결기로 풀기 — 심화
 //
 // 묻는 질문: "목표만 주면, 고전 계획처럼 type으로 action을 줄이고 GBFS로 빠르게 찾나?"
-// 써 볼 기능: Goal(...), HybridOptions.GoalSearch(Classical = 기본, DepthFirst), ActionOrdering.RelaxedPlan,
-//             DomainBuilder.Axiom(...), PlanOptions.TimeLimit
+// 써 볼 기능: Goal(...), DomainBuilder.Action(...), DomainBuilder.Axiom(...), HybridOptions.MaxStepsPerGoal,
+//             PlanOptions.TimeLimit
 // 자세한 규칙: docs/hybrid.md 4장, docs/adr/ADR-022-hybrid-classical-goal-search.md
 //
 // 세계
@@ -33,20 +33,16 @@ namespace GettingStarted.Examples;
 //   goal method는 없다. 그래서 action만으로 푼다.
 //
 // 확인해 볼 것
-// - 기본(GoalSearch.Classical)은 해결기가 푼다. 해결기는 먼저 grounding을 한다:
+// - goal task는 고전 해결기가 푼다. 해결기는 먼저 grounding을 한다:
 //   "operator의 variable에 실제 값을 넣은 action을 미리 다 만들어 두면 몇 개인가?"
 //   (connected ?from ?to)와 (place ?to)가 정적이므로, 이어진 장소 쌍마다 !move를 하나씩만 만든다. 이어지지 않은 쌍,
 //   소포를 장소 자리에 넣은 것 같은 쓸모없는 조합은 처음부터 만들지 않는다. type이 후보를 줄인다.
 //   그다음 GBFS로 찾는다: "지금까지 본 state 중 목표에 가장 가까워 보이는 것은?"을 h_FF로 재서 그 state를 펼친다.
 //   계획 트리에서 그 action 열은 GOAL-PLAN이라는 label 아래에 있다.
-// - GoalSearch.DepthFirst는 action을 하나씩 시도하고 다시 goal task를 건다. 여기서는 ActionOrdering.RelaxedPlan으로
-//   h_FF가 작은 action부터 시도하게 했다. 막히면 바로 직전 갈림길로 되돌아간다.
-// - 크기 (소포, 방) = (2, 4), (4, 8), (6, 12)에서 두 방식의 단계 수와 시간을 찍는다. 실행마다 TimeLimit = 30 s.
+// - 크기 (소포, 방) = (2, 4), (4, 8), (6, 12)에서 단계 수와 시간을 찍는다. 실행마다 TimeLimit = 30 s.
 //   30 s 안에 못 찾으면 "timed out", 계획이 없다고 끝나면 "no plan"이라고 찍는다.
-//   잰 값(Release, Apple M2 Pro)은 docs/evaluation/benchmark.md "HybridShop3 goal task: Classical vs DepthFirst"에 있다.
-//   - (2, 4): 둘 다 14단계, 둘 다 약 18 ms. 이 크기에서는 Classical이 빠르지 않다. 이 ms는 대부분 첫 실행의 JIT 시간일 것이다(추정, 따로 재지 않음).
-//   - (4, 8): Classical 36단계 약 5 ms. DepthFirst는 30 s 안에 못 찾는다(timed out).
-//   - (6, 12): Classical 88단계 약 20 ms. DepthFirst는 timed out.
+//   잰 값(Release, Apple M2 Pro)은 docs/evaluation/benchmark.md에 있다.
+//   - (2, 4): 14단계. (4, 8): 36단계 약 5 ms. (6, 12): 88단계 약 20 ms.
 //   GBFS는 가장 짧은 계획을 보장하지 않는다. (6, 12)의 88단계에는 소포를 중간 방에 내려놓았다가 다시 드는 우회가 있다.
 // - 계획이 길어서 MaxStepsPerGoal을 기본 20에서 MaxSteps로 올렸다. 해결기 계획의 길이도 이 값 이하다.
 //
@@ -138,18 +134,13 @@ public static class HybridClassicalExample
     public static IReadOnlyList<string> GoalAtoms(int packages, int rooms) =>
         [.. Enumerable.Range(1, packages).Select(i => $"(AT P{i} ROOM{rooms + 1 - i})")];
 
-    /// <summary>
-    /// The hybrid options of a mode. <see cref="GoalSearch.DepthFirst"/> orders actions by h_FF
-    /// (<see cref="ActionOrdering.RelaxedPlan"/>); <see cref="GoalSearch.Classical"/> does not use the ordering.
-    /// </summary>
-    public static HybridOptions Options(GoalSearch mode) => new()
+    /// <summary>The hybrid options: plans up to <see cref="MaxSteps"/> actions long.</summary>
+    public static HybridOptions Options() => new()
     {
-        GoalSearch = mode,
-        ActionOrdering = ActionOrdering.RelaxedPlan,
         MaxStepsPerGoal = MaxSteps,
     };
 
-    /// <summary>Solves <see cref="Deliver"/> in both modes, 30 s each, and prints steps, time, and the plan.</summary>
+    /// <summary>Solves <see cref="Deliver"/> within 30 s and prints steps, time, and the plan.</summary>
     public static void Run(int packages, int rooms)
     {
         var lib = new Shop3Library();
@@ -158,24 +149,20 @@ public static class HybridClassicalExample
         var problem = Deliver(packages, rooms);
 
         Console.WriteLine($"== classical goal search: {packages} packages, {rooms} rooms");
-        foreach (var mode in new[] { GoalSearch.Classical, GoalSearch.DepthFirst })
-        {
-            var sw = Stopwatch.StartNew();
-            var result = hybrid.FindPlans(
-                problem,
-                options: new PlanOptions { TimeLimit = TimeSpan.FromSeconds(30) },
-                hybrid: Options(mode));
-            sw.Stop();
+        var sw = Stopwatch.StartNew();
+        var result = hybrid.FindPlans(
+            problem,
+            options: new PlanOptions { TimeLimit = TimeSpan.FromSeconds(30) },
+            hybrid: Options());
+        sw.Stop();
 
-            string label = mode == GoalSearch.Classical ? "Classical (default)" : "DepthFirst + RelaxedPlan";
-            string ms = $"{sw.Elapsed.TotalMilliseconds:F0} ms";
-            if (result.Plans.Count == 0)
-            {
-                Console.WriteLine($"   {label,-26} {(result.TimedOut ? "timed out" : "no plan")}, {ms}");
-                continue;
-            }
+        string ms = $"{sw.Elapsed.TotalMilliseconds:F0} ms";
+        if (result.Plans.Count == 0)
+            Console.WriteLine($"   {(result.TimedOut ? "timed out" : "no plan")}, {ms}");
+        else
+        {
             var steps = result.Plans[0].Steps;
-            Console.WriteLine($"   {label,-26} {steps.Count} steps, {ms}");
+            Console.WriteLine($"   {steps.Count} steps, {ms}");
             Console.WriteLine(Wrap(steps.Select(s => SExprPrinter.Prin1(s.Action)), indent: "      "));
         }
         Console.WriteLine();

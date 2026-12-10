@@ -93,7 +93,7 @@ public class ActionGoalTests
     [Fact] public void GoalWithEval_Throws()
     {
         // The goal is false (GOAL-HOLDS does not apply), and the solver cannot ground eval.
-        var e = Assert.ThrowsAny<Shop3Exception>(() => Run(Lights + """
+        var e = Assert.Throws<ShopPlanningException>(() => Run(Lights + """
             (defproblem p light
               ((lamp lamp1) (off lamp1))
               ((:goal (eval (> 0 1)))))
@@ -104,7 +104,7 @@ public class ActionGoalTests
     [Fact] public void TooLarge_Throws()
     {
         var reducer = new GoalTaskReducer(new HybridOptions()) { Limits = ClassicalLimits.Default with { MaxGroundActions = 2 } };
-        var e = Assert.ThrowsAny<Shop3Exception>(() => Run(Lights + """
+        var e = Assert.Throws<ShopPlanningException>(() => Run(Lights + """
             (defproblem p light
               ((lamp l1) (off l1) (lamp l2) (off l2) (lamp l3) (off l3))
               ((:goal (on l3))))
@@ -115,7 +115,7 @@ public class ActionGoalTests
     [Fact] public void ActionWithDynamicAxiom_Throws()
     {
         // LIT is defined over ON, which !turn-on adds: a dynamic axiom the solver cannot ground (R3b).
-        var e = Assert.ThrowsAny<Shop3Exception>(() => Run("""
+        var e = Assert.Throws<ShopPlanningException>(() => Run("""
             (defdomain light
               ((:- (lit ?l) ((on ?l)))
                (:action turn-on
@@ -124,6 +124,25 @@ public class ActionGoalTests
                 :effect (on ?l))))
             (defproblem p light
               ((lamp lamp1))
+              ((:goal (on lamp1))))
+            """));
+        Assert.Contains("(ON LAMP1)", e.Message);
+        Assert.Contains("LIT", e.Message);
+    }
+
+    [Fact] public void ActionWithDynamicAxiom_GoalAlreadyHolds_Throws()
+    {
+        // The goal holds at once, so GOAL-HOLDS would need no action; the solver is still set up at the first goal
+        // task, and the action it cannot compile is reported there (spec 2026-12-11 §4.3 R3b).
+        var e = Assert.Throws<ShopPlanningException>(() => Run("""
+            (defdomain light
+              ((:- (lit ?l) ((on ?l)))
+               (:action turn-on
+                :parameters (?l)
+                :precondition (and (lamp ?l) (not (lit ?l)))
+                :effect (on ?l))))
+            (defproblem p light
+              ((lamp lamp1) (on lamp1))
               ((:goal (on lamp1))))
             """));
         Assert.Contains("(ON LAMP1)", e.Message);

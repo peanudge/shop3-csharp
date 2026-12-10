@@ -11,13 +11,22 @@ public class GbfsSearchTests
 {
     const string Lights = """
         (defdomain light
-          ((:%action (!turn-on ?l) ((lamp ?l) (off ?l)) ((off ?l)) ((on ?l)))
-           (:%action (!repair ?l) ((lamp ?l) (broken ?l)) ((broken ?l)) ((off ?l)))))
+          ((:action turn-on
+             :parameters (?l)
+             :precondition (and (lamp ?l) (off ?l))
+             :effect (and (not (off ?l)) (on ?l)))
+           (:action repair
+             :parameters (?l)
+             :precondition (and (lamp ?l) (broken ?l))
+             :effect (and (not (broken ?l)) (off ?l)))))
         """;
 
     const string Roads = """
         (defdomain roads
-          ((:%action (!drive ?r ?from ?to) ((robot ?r) (at ?r ?from) (connected ?from ?to)) ((at ?r ?from)) ((at ?r ?to)))))
+          ((:action drive
+             :parameters (?r ?from ?to)
+             :precondition (and (robot ?r) (at ?r ?from) (connected ?from ?to))
+             :effect (and (not (at ?r ?from)) (at ?r ?to)))))
         """;
 
     sealed record Setup(GbfsSearch Search, SolverState Start, Grounding Grounding, GoalTest Goal);
@@ -98,14 +107,30 @@ public class GbfsSearchTests
     // Without reopening, the plan is missed.
     const string Reopen = """
         (defdomain reopen
-          ((:%action (!mkp) ((s)) ((s)) ((p) (m1) (m2)))
-           (:%action (!goa) ((s)) ((s)) ((q1)))
-           (:%action (!a2) ((q1)) ((q1)) ((q2)))
-           (:%action (!qx) ((q2)) ((q2)) ((x)))
-           (:%action (!clm1) ((m1)) ((m1)) ())
-           (:%action (!clm2) ((m2)) ((m2)) ())
-           (:%action (!px) ((p) (not (m1)) (not (m2))) ((p)) ((x)))
-           (:%action (!clr) ((x) (v)) ((v)) ())))
+          ((:action mkp
+             :precondition (s)
+             :effect (and (not (s)) (p) (m1) (m2)))
+           (:action goa
+             :precondition (s)
+             :effect (and (not (s)) (q1)))
+           (:action a2
+             :precondition (q1)
+             :effect (and (not (q1)) (q2)))
+           (:action qx
+             :precondition (q2)
+             :effect (and (not (q2)) (x)))
+           (:action clm1
+             :precondition (m1)
+             :effect (not (m1)))
+           (:action clm2
+             :precondition (m2)
+             :effect (not (m2)))
+           (:action px
+             :precondition (and (p) (not (m1)) (not (m2)))
+             :effect (and (not (p)) (x)))
+           (:action clr
+             :precondition (and (x) (v))
+             :effect (not (v)))))
         """;
 
     [Fact]

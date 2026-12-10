@@ -1,4 +1,3 @@
-using Shop3.Hybrid.Heuristics;
 using Shop3.Model;
 using Shop3.Syntax;
 
@@ -20,6 +19,12 @@ internal sealed class StaticAnalysis
     }.Select(Symbol.Intern).Concat([Symbol.Keyword("EXTERNAL"), Symbol.Keyword("FIRST"),
         Symbol.Keyword("SORT-BY"), Symbol.Keyword("RANDOM")]).ToHashSet();
 
+    /// <summary>Symbols whose meaning is not monotone in the state: a bigger state can make the formula false.</summary>
+    static readonly HashSet<Symbol> NonMonotone = new[]
+    {
+        "NOT", "IMPLY", "FORALL", "SETOF", "BAGOF", "%CUT%", "SORT-BY",
+    }.Select(Symbol.Intern).Concat([Symbol.Keyword("FIRST"), Symbol.Keyword("RANDOM"), Symbol.Keyword("SORT-BY")]).ToHashSet();
+
     readonly HashSet<Symbol> effectPredicates = [];
     readonly HashSet<Symbol> axiomPredicates;
     readonly HashSet<Symbol> staticAxioms = [];
@@ -39,7 +44,7 @@ internal sealed class StaticAnalysis
         {
             var bodies = domain.AxiomsFor(p).SelectMany(a => a.Branches).Select(b => b.Body).ToList();
             // An operator that also changes the head makes it dynamic, whatever its body says.
-            if (effectPredicates.Contains(p) || !bodies.All(RelaxedAnalysis.IsMonotone)) continue;
+            if (effectPredicates.Contains(p) || !bodies.All(IsMonotone)) continue;
             var preds = new HashSet<Symbol>();
             foreach (var body in bodies) Predicates(body, preds);
             used[p] = preds;
@@ -95,4 +100,15 @@ internal sealed class StaticAnalysis
         }
         foreach (var g in Lisp.Iterate(formula)) Predicates(g, result);
     }
+
+    /// <summary>
+    /// Conservatively, whether <paramref name="formula"/> can only become true, never false, when atoms are added:
+    /// false when any non-monotone symbol appears anywhere in it.
+    /// </summary>
+    internal static bool IsMonotone(object formula) => formula switch
+    {
+        Symbol s => !NonMonotone.Contains(s),
+        Cons c => IsMonotone(c.Car) && IsMonotone(c.Cdr),
+        _ => true,
+    };
 }

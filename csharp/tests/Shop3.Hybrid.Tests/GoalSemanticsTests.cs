@@ -13,8 +13,14 @@ public class GoalSemanticsTests
 
     const string Lights = """
         (defdomain light
-          ((:%action (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
-           (:%action (!turn-off ?l) ((on ?l)) ((on ?l)) ((off ?l)))))
+          ((:action turn-on
+             :parameters (?l)
+             :precondition (off ?l)
+             :effect (and (not (off ?l)) (on ?l)))
+           (:action turn-off
+             :parameters (?l)
+             :precondition (on ?l)
+             :effect (and (not (on ?l)) (off ?l)))))
         """;
 
     static PlanResult Run(string problem, Which which = Which.First)

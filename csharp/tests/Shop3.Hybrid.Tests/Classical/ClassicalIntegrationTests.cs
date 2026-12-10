@@ -6,7 +6,7 @@ using Shop3.Syntax;
 namespace Shop3.Hybrid.Tests.Classical;
 
 /// <summary>
-/// Does the goal reducer solve goal tasks with the classical solver (<see cref="GoalSearch.Classical"/>, the default)?
+/// Does the goal reducer solve goal tasks with the classical solver?
 /// Goal methods first, then one <c>GOAL-PLAN</c> candidate per solver plan over the domain's <c>:action</c>s.
 /// </summary>
 public class ClassicalIntegrationTests
@@ -20,7 +20,7 @@ public class ClassicalIntegrationTests
         return (r, reducer);
     }
 
-    static readonly HybridOptions Classical = new() { GoalSearch = GoalSearch.Classical };
+    static readonly HybridOptions Classical = new();
 
     static string[] Steps(PlanResult r, int plan = 0) =>
         [.. r.Plans[plan].Steps.Select(s => SExprPrinter.Prin1(s.Action))];
@@ -212,7 +212,7 @@ public class ClassicalIntegrationTests
     {
         // Under :unordered the planner may put !turn-off between the plan's !turn-on and the re-posted goal, which then
         // finds g false. It does not stop on that: it continues the pursuit, which here ends at once, because !turn-off
-        // returned to the start state the pursuit already passed. The other interleavings give the plans.
+        // returned to the start state the pursuit already passed. The other interleaving gives the plan.
         var text = """
             (defdomain light
               ((:action turn-on
@@ -229,9 +229,9 @@ public class ClassicalIntegrationTests
             """;
         var all = new PlanOptions { Which = Which.All };
         var (classical, _) = Run(text, Classical, all);
-        var (depthFirst, _) = Run(text, new HybridOptions { GoalSearch = GoalSearch.DepthFirst }, all);
-        Assert.NotEmpty(classical.Plans);
-        Assert.Equal(depthFirst.Plans.Count, classical.Plans.Count);
+        // One plan, as depth-first search over the same actions found (fixed when depth-first was removed).
+        Assert.Equal(["(!TURN-ON LAMP1) (!TURN-OFF LAMP1)"],
+            classical.Plans.Select(p => string.Join(" ", p.Steps.Select(s => SExprPrinter.Prin1(s.Action)))));
     }
 
     static IReadOnlyCollection<string> InternedNames()
