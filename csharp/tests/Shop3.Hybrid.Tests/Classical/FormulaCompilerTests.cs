@@ -49,7 +49,9 @@ public class FormulaCompilerTests
     {
         Assert.True(Compile("(exists (?p) ((at a ?p)))", out var dnf));
         var c = Assert.Single(dnf);
-        Assert.Equal("(AT A ?P)", SExprPrinter.Print(Assert.Single(c.Positive)).ToUpperInvariant());
+        var atom = Assert.Single(c.Positive);
+        Assert.StartsWith("(AT A ?P", SExprPrinter.Print(atom).ToUpperInvariant()); // the variable is renamed to stay local
+        Assert.Single(Vars(atom));
     }
 
     [Fact]
@@ -95,4 +97,93 @@ public class FormulaCompilerTests
         var ors = string.Join(" ", Enumerable.Range(0, 11).Select(i => $"(or (at a p{i}) (at b p{i}))"));
         Assert.False(Compile($"(and {ors})", out _));
     }
+
+    static string Or10(string v) => "(or " + string.Join(" ", Enumerable.Range(0, 10).Select(i => $"(at {v} p{i})")) + ")";
+
+    static IEnumerable<Symbol> Vars(object atom) =>
+        Lisp.Iterate(atom).OfType<Symbol>().Where(x => x.IsVariable);
+
+    [Fact]
+    public void SiblingExists_GetDistinctVariables()
+    {
+        Assert.True(Compile("(and (exists (?p) ((at a ?p))) (exists (?p) ((at b ?p))))", out var dnf));
+        var c = Assert.Single(dnf);
+        Assert.Equal(2, c.Positive.SelectMany(Vars).Distinct().Count());
+    }
+
+    [Fact]
+    public void ExistsInOrBranches_GetDistinctVariables()
+    {
+        Assert.True(Compile("(and (or (exists (?p) ((at a ?p))) (room r1)) (exists (?p) ((at b ?p))))", out var dnf));
+        Assert.Equal(2, dnf.Count);
+        var first = dnf[0].Positive.SelectMany(Vars).ToList();
+        Assert.Equal(2, first.Distinct().Count());
+    }
+
+    [Fact]
+    public void ExistsWithBounds_FourElementForm()
+    {
+        Assert.True(Compile("(exists (?p) ((room ?p)) ((at a ?p)))", out var dnf));
+        var c = Assert.Single(dnf);
+        Assert.Equal(2, c.Positive.Count);
+        Assert.Single(c.Positive.SelectMany(Vars).Distinct());
+    }
+
+    [Fact]
+    public void CapBoundary_ExactlyMaxAccepted()
+    {
+        Assert.True(Compile($"(and {Or10("a")} {Or10("b")} {Or10("c")})", out var dnf));
+        Assert.Equal(1000, dnf.Count);
+    }
+
+    [Fact]
+    public void CapBoundary_OneMoreFactorRejected() =>
+        Assert.False(Compile($"(and {Or10("a")} {Or10("b")} {Or10("c")} (or (room r1) (room r2)))", out _));
+
+    [Fact]
+    public void NotOfStaticAxiomAtom_Accepted()
+    {
+        Assert.True(Compile("(not (place p1))", out var dnf));
+        Assert.Single(Assert.Single(dnf).Negative);
+    }
+
+    [Fact]
+    public void NotOfDynamicAxiomAtom_Rejected() => Assert.False(Compile("(not (occupied p1))", out _));
+
+    [Fact]
+    public void ForallWithOrBody_Rejected() =>
+        Assert.False(Compile("(forall (?r) ((room ?r)) ((or (painted ?r) (at a ?r))))", out _));
+
+    [Fact]
+    public void ForallWithStaticAxiomBounds_Accepted() =>
+        Assert.True(Compile("(forall (?r) ((place ?r)) ((painted ?r)))", out _));
+
+    [Fact]
+    public void ForallInsideAnd_WithOtherLiteral()
+    {
+        Assert.True(Compile("(and (at a p1) (forall (?r) ((room ?r)) ((painted ?r))))", out var dnf));
+        var c = Assert.Single(dnf);
+        Assert.Single(c.Positive);
+        Assert.Single(c.Foralls);
+    }
+
+    [Fact]
+    public void UnsafeNegative_Rejected() => Assert.False(Compile("(not (at a ?p))", out _));
+
+    [Fact]
+    public void NegativeBoundByPositive_Accepted() => Assert.True(Compile("(and (at b ?p) (not (at a ?p)))", out _));
+
+    [Fact]
+    public void UnsafeNegativeInExists_Rejected() => Assert.False(Compile("(exists (?p) ((not (at a ?p))))", out _));
+
+    [Fact]
+    public void UnsafeNegativeInForallBody_Rejected() =>
+        Assert.False(Compile("(forall (?r) ((room ?r)) ((not (at a ?q))))", out _));
+
+    [Fact]
+    public void NegativeInForallBody_BoundByForallVar_Accepted() =>
+        Assert.True(Compile("(forall (?r) ((room ?r)) ((not (painted ?r))))", out _));
+
+    [Fact]
+    public void VariableHeadAtom_Rejected() => Assert.False(Compile("(?p a)", out _));
 }
