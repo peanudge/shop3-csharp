@@ -117,6 +117,26 @@ public class GbfsSearchTests
         Assert.Empty(AllPlans(s, 3));
     }
 
+    [Fact]
+    public void StartIsGoal_IsNotExpanded()
+    {
+        // Expanding the start would reach b, a second goal state. A goal state is yielded and never expanded.
+        var s = Make(Roads, "((robot r1) (at r1 a) (connected a b))", "(or (at r1 a) (at r1 b))");
+        Assert.Equal([""], AllPlans(s, 5));
+        Assert.Equal(0, s.Search.Expansions);
+    }
+
+    [Fact]
+    public void ReopenedGoalState_IsNotExpanded()
+    {
+        // Goal (x): X is yielded first via the depth-4 B route, then reached at depth 3 and reopened. Expanding it
+        // would give clr -> {x}, a second goal state; no further plan may pass through a goal state.
+        var s = Make(Reopen, "((s) (v))", "(x)");
+        var plans = s.Search.Plans(s.Start, 5, () => { }).ToList();
+        Assert.Single(plans);
+        Assert.Equal(4, plans[0].Count);
+    }
+
     const string Trucks = """
         (defdomain trucks
           ((:operator (!drive ?t ?to) ((truck ?t) (at ?t ?from) (road ?from ?to)) ((at ?t ?from)) ((at ?t ?to)))))

@@ -11,8 +11,9 @@ namespace Shop3.Hybrid.Classical;
 /// </summary>
 internal sealed class GbfsSearch(Grounding grounding, GoalTest goal, RelaxedPlanHeuristic heuristic)
 {
-    sealed class Node(int depth, Node? parent, GroundAction? action)
+    sealed class Node(int depth, int h, Node? parent, GroundAction? action)
     {
+        public readonly int H = h;
         public int Depth = depth;
         public Node? Parent = parent;
         public GroundAction? Action = action;
@@ -33,16 +34,18 @@ internal sealed class GbfsSearch(Grounding grounding, GoalTest goal, RelaxedPlan
         var open = new PriorityQueue<(SolverState State, int Depth), (int H, long Seq)>();
         long seq = 0;
 
-        var root = new Node(0, null, null);
-        nodes[start] = root;
-        if (goal.IsSatisfied(start))
+        bool startIsGoal = goal.IsSatisfied(start);
+        var h0 = heuristic.Evaluate(start, goal);
+        if (h0 is null && !startIsGoal) yield break;
+        nodes[start] = new Node(0, h0 ?? 0, null, null);
+        if (startIsGoal)
         {
+            // A goal state is yielded and never expanded.
             yielded.Add(start);
             yield return [];
+            yield break;
         }
-        var h0 = heuristic.Evaluate(start, goal);
-        if (h0 is null) yield break;
-        open.Enqueue((start, 0), (h0.Value, seq++));
+        open.Enqueue((start, 0), (h0!.Value, seq++));
 
         var applicable = new List<GroundAction>();
         var firstOfHead = new Dictionary<object, GroundAction>(LispEqualComparer.Instance);
@@ -54,10 +57,10 @@ internal sealed class GbfsSearch(Grounding grounding, GoalTest goal, RelaxedPlan
             var node = nodes[state];
             if (depth > node.Depth) continue; // superseded by a shorter path
 
-            if (goal.IsSatisfied(state) && yielded.Add(state))
+            if (goal.IsSatisfied(state))
             {
-                yield return PathTo(node);
-                continue;
+                if (yielded.Add(state)) yield return PathTo(node);
+                continue; // a goal state is never expanded, yielded now or before
             }
             if (depth >= maxDepth) continue;
 
@@ -95,12 +98,11 @@ internal sealed class GbfsSearch(Grounding grounding, GoalTest goal, RelaxedPlan
                 {
                     var h = heuristic.Evaluate(next, goal);
                     if (h is null) continue;
-                    nodes[next] = new Node(nextDepth, node, a);
+                    nodes[next] = new Node(nextDepth, h.Value, node, a);
                     open.Enqueue((next, nextDepth), (h.Value, seq++));
                     continue;
                 }
-                var hk = heuristic.Evaluate(next, goal);
-                if (hk is not null) open.Enqueue((next, nextDepth), (hk.Value, seq++));
+                open.Enqueue((next, nextDepth), (known.H, seq++));
             }
         }
     }
