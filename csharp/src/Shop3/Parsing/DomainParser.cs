@@ -133,6 +133,11 @@ internal static class DomainParser
                 case 6: pre = l[2]; del = l[3]; add = l[4]; cost = l[5]; break;
                 default: throw Fail(item, $"mal-formed operator {SExprPrinter.Prin1(item)} in process-operator");
             }
+            if (kind == OperatorKind.Action)
+            {
+                try { PddlAction.CheckActionRules(head, pre, del, add); }
+                catch (PddlAction.RuleViolation e) { throw Fail(item, $"action {SExprPrinter.Prin1(opName)}: {e.Message}"); }
+            }
             ValidateLogical(pre);
             ValidateLogical(del); // forall conditions in effect lists are logical expressions
             ValidateLogical(add);

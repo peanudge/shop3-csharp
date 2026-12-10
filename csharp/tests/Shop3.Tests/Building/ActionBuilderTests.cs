@@ -1,5 +1,6 @@
 using Shop3.Building;
 using Shop3.Model;
+using Shop3.Parsing;
 using Shop3.Planning;
 using Shop3.Syntax;
 using static Shop3.Building.Dsl;
@@ -92,5 +93,20 @@ public class ActionBuilderTests
         lib.AddDomain(domain);
         var plan = lib.FindPlans(problem).Plans[0];
         Assert.Equal(["(!DRIVE T1 A B)"], plan.Steps.Select(s => SExprPrinter.Prin1(s.Action)).ToList());
+    }
+
+    [Fact] public void Action_ConstantInHead_Throws()
+    {
+        var t = Var("t");
+        Assert.Throws<ArgumentException>(() => new DomainBuilder("d").Action(
+            head: Task("!drive", "t1"),
+            pre: And(Fact("truck", t))));
+    }
+
+    [Fact] public void InternalActionItem_FromText_RunsActionRules()
+    {
+        var lib = new Shop3Library();
+        Assert.Throws<DomainParseException>(() =>
+            lib.LoadText("(defdomain d ((:%action (!a ?x) ((p ?x)) () ((q ?y)))))"));
     }
 }
