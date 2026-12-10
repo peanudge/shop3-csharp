@@ -1,7 +1,7 @@
 # HybridShop3: goal task를 고전 계획 방식(grounding + GBFS + h_FF)으로 푼다 — 설계
 
 - 날짜: 2026-12-10
-- 상태: 초안 (사용자 승인 전)
+- 상태: 승인됨 (2026-12-10)
 - 근거 이슈: [#14](https://github.com/peanudge/shop3-csharp/issues/14) — type은 정적 단항 predicate다
 - 대체할 결정: [ADR-019](../../adr/ADR-019-hybrid-search-guidance.md)의 "goal task 안쪽에 GBFS를 두지 않는다". 새 ADR(ADR-022)로 바꾼다.
 - 참고: APL(Ghallab·Nau·Traverso) 2·3장의 GBFS와 h_FF, 5장의 goal task. Fast Downward translator(Helmert 2009)의 grounding.
