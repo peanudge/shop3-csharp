@@ -103,7 +103,7 @@ public sealed class DomainBuilder
         object delList = delete?.Sexpr ?? Symbol.Nil, addList = add?.Sexpr ?? Symbol.Nil;
         try
         {
-            PddlAction.CheckActionRules(head.Sexpr, preList, delList, addList);
+            PddlAction.CheckActionRules(head.Sexpr, preList, delList, addList, cost?.Sexpr);
         }
         catch (PddlAction.RuleViolation e)
         {

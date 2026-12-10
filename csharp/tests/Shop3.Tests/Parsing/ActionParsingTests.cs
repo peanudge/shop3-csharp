@@ -188,6 +188,66 @@ public class ActionParsingTests
         Assert.Contains("more than one operator named !DRIVE", e.Message);
     }
 
+    [Theory]
+    [InlineData("(not (= ?a ?b))", "=")]
+    [InlineData("(= ?a ?b)", "=")]
+    [InlineData("(< ?a ?b)", "<")]
+    [InlineData("(> ?a ?b)", ">")]
+    [InlineData("(<= ?a ?b)", "<=")]
+    [InlineData("(>= ?a ?b)", ">=")]
+    public void R3a_Comparison_Throws_SuggestsStaticFact(string expr, string named)
+    {
+        var e = Rejects($"(:action move :parameters (?a ?b - place) :precondition (and (at ?a) {expr}) :effect (at ?b))");
+        Assert.Contains(named, e.Message);
+        Assert.Contains("(different ?a ?b)", e.Message);
+    }
+
+    [Fact] public void DoubleBangName_Throws()
+    {
+        var e = Rejects("(:action !!x :parameters (?a - thing) :effect (done ?a))");
+        Assert.Contains("!!X", e.Message);
+    }
+
+    [Fact] public void DuplicateParameter_Throws()
+    {
+        var e = Rejects("(:action a :parameters (?x ?x - thing) :effect (done ?x))");
+        Assert.Contains("?X", e.Message);
+        Assert.Contains("twice", e.Message);
+    }
+
+    [Fact] public void R1_CostVariableNotParameter_Throws()
+    {
+        var e = Rejects("(:action pay :parameters (?x - coin) :effect (spent ?x) :cost (+ ?price 1))");
+        Assert.Contains("?PRICE", e.Message);
+    }
+
+    [Fact] public void R1_CostUsesParameter_Allowed()
+    {
+        var op = Load("(:action pay :parameters (?x - coin) :effect (spent ?x) :cost (+ ?x 1))").Operators[S("!PAY")];
+        Assert.Equal("(+ ?X 1)", P(op.Cost));
+    }
+
+    [Fact] public void DuplicateName_OperatorFirst_Throws()
+    {
+        var e = Rejects("(:operator (!drive ?t ?from ?to) () () ()) " + Drive);
+        Assert.Contains("more than one operator named !DRIVE", e.Message);
+    }
+
+    [Fact] public void Requirements_Ignored()
+    {
+        var d = Load("(:requirements :strips :typing) " + Drive);
+        Assert.Equal(OperatorKind.Action, d.Operators[S("!DRIVE")].Kind);
+        Assert.Empty(d.MethodTasks);
+    }
+
+    [Fact] public void Types_AxiomsComeAfterUserAxiomsForTheSamePredicate()
+    {
+        // pddl.lisp moves :types to the end of the items before parsing them in reverse, so its axioms follow
+        // every user axiom for the supertype, wherever :types is written.
+        var d = Load("(:types truck - vehicle) (:- (vehicle ?x) (car ?x))");
+        Assert.Equal(["(CAR ?X)", "(TRUCK ?X)"], d.AxiomsFor(S("VEHICLE")).SelectMany(a => a.Branches).Select(b => P(b.Body)));
+    }
+
     const string Delivery = """
         (defdomain deliver
           ((:action drive

@@ -29,6 +29,12 @@ internal static class PddlAction
 
     static readonly HashSet<string> ForbiddenEffect = ["WHEN", "ASSIGN"];
 
+    /// <summary>
+    /// Comparison atoms. SHOP3 gives them no built-in meaning in a precondition (upstream <c>pddl-domain</c> adds an
+    /// equality axiom), so an action rejects them rather than silently treating them as facts.
+    /// </summary>
+    static readonly HashSet<string> Comparisons = ["=", "<", ">", "<=", ">="];
+
     /// <summary>PDDL numeric-fluent updates: SHOP3 operators have no counterpart.</summary>
     static readonly HashSet<string> FluentUpdates = ["INCREASE", "DECREASE", "SCALE-UP", "SCALE-DOWN"];
 
@@ -88,7 +94,7 @@ internal static class PddlAction
         object preList = Lisp.List([.. pre]), delList = Lisp.List([.. del]), addList = Lisp.List([.. add]);
         try
         {
-            CheckActionRules(head, preList, delList, addList);
+            CheckActionRules(head, preList, delList, addList, cost);
         }
         catch (RuleViolation e)
         {
@@ -233,24 +239,30 @@ internal static class PddlAction
     /// The definition-time ActionSchema rules (spec §4.3) on an action in SHOP3 operator form: R3a (no evaluated,
     /// external, ordering or cut forms, no variable predicate, no <c>when</c>/<c>assign</c> effect), R1 (every
     /// free variable is a parameter) and R2 (every parameter occurs in a positive top-level atom of the
-    /// precondition). Throws <see cref="RuleViolation"/>.
+    /// precondition; comparison atoms do not count, and R3a rejects them anyway). The cost expression is checked
+    /// by R1 too. The head's name must not start with <c>!!</c> (an internal operator) and must list each
+    /// parameter once. Throws <see cref="RuleViolation"/>.
     /// </summary>
-    internal static void CheckActionRules(object head, object pre, object del, object add)
+    internal static void CheckActionRules(object head, object pre, object del, object add, object? cost = null)
     {
-        if (head is not Cons { Car: Symbol { IsKeyword: false } } hc)
+        if (head is not Cons { Car: Symbol { IsKeyword: false } name } hc)
             throw new RuleViolation($"the head {P(head)} must be (name ?param ...)");
+        if (name.Name.StartsWith("!!", StringComparison.Ordinal))
+            throw new RuleViolation($"an action name must not start with !! ({P(name)}): !! marks an internal operator, which the goal-task solver never uses");
         var parameters = new HashSet<Symbol>();
         foreach (var p in Lisp.Iterate(hc.Cdr))
         {
             if (p is not Symbol { IsVariable: true } v)
                 throw new RuleViolation($"the head {P(head)} must list only parameter variables, not {P(p)}");
-            parameters.Add(v);
+            if (!parameters.Add(v))
+                throw new RuleViolation($"parameter {P(v)} appears twice in the head {P(head)}");
         }
 
         // R3a, collecting free variables for R1 along the way.
         var free = new List<Symbol>();
         CheckLogical(pre, [], free);
         foreach (var list in new[] { del, add }) CheckEffects(list, free);
+        if (cost is not null) CollectVariables(cost, [], free);
 
         // R1
         var unbound = free.Where(v => !parameters.Contains(v)).Distinct().ToList();
@@ -263,7 +275,7 @@ internal static class PddlAction
         var looked = new HashSet<Symbol>();
         foreach (var g in TopGoals(pre))
             if (g is Cons { Car: Symbol s } atom && !s.IsVariable && !s.IsKeyword && !IsConnective(s)
-                && !ForbiddenPlain.Contains(s.Name))
+                && !ForbiddenPlain.Contains(s.Name) && !Comparisons.Contains(s.Name))
                 CollectVariables(atom.Cdr, [], looked);
         var missing = Lisp.Iterate(hc.Cdr).Cast<Symbol>().Where(v => !looked.Contains(v)).ToList();
         if (missing.Count > 0)
@@ -302,6 +314,10 @@ internal static class PddlAction
         }
         if (c.Car is not Symbol s) throw new RuleViolation($"ill-formed precondition {P(expr)}");
         CheckForbidden(s, expr);
+        if (!s.IsKeyword && Comparisons.Contains(s.Name))
+            throw new RuleViolation(
+                $"the comparison {P(expr)} is not allowed in an action precondition: SHOP3 gives {P(s)} no built-in meaning here. "
+                + "Use a static fact instead, e.g. (different ?a ?b) listed in the problem for each pair that differs");
         if (ReferenceEquals(s, And) || ReferenceEquals(s, Or) || ReferenceEquals(s, Not) || ReferenceEquals(s, Imply))
         {
             foreach (var a in Lisp.Iterate(c.Cdr)) CheckLogical(a, bound, free);

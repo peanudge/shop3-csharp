@@ -33,6 +33,14 @@ internal static class DomainParser
 
         var ctx = new Context(new Domain(name.Name, options), validator, UniqueMethodNames(options));
         items = ExpandIncludes(items, includeResolver, form);
+        // pddl.lisp parse-domain-items :around (pddl-typing-mixin): the (first) :types item moves to the end, so it is
+        // parsed first and its axioms come after every user axiom for the same predicate.
+        if (items.FindIndex(IsTypesItem) is var ti and >= 0)
+        {
+            var types = items[ti];
+            items.RemoveAt(ti);
+            items.Add(types);
+        }
 
         // parse-domain-items: (dolist (x (reverse items)) ...)
         for (int i = items.Count - 1; i >= 0; i--) ctx.ParseItem(items[i], form);
@@ -46,6 +54,8 @@ internal static class DomainParser
             if (l[i] is Symbol { IsKeyword: true, Name: "UNIQUE-METHOD-NAMES" }) return l[i + 1] is Symbol v ? v.Name : null;
         return null;
     }
+
+    static bool IsTypesItem(object item) => item is Cons { Car: Symbol { IsKeyword: true, Name: "TYPES" } };
 
     static bool IsIncludeItem(object item) => item is Cons { Car: Symbol { IsKeyword: true, Name: "INCLUDE" } };
 
@@ -101,6 +111,7 @@ internal static class DomainParser
                         foreach (var axiom in PddlAction.TypeAxioms(c)) ParseAxiom((Cons)axiom);
                         break;
                     case "PREDICATES": break; // ignored, as in the Lisp original
+                    case "REQUIREMENTS": break; // ignored, as in the Lisp original (simple-pddl-domain)
                     default: throw Fail(item, $"unsupported domain item: :{key.Name}");
                 }
             }
@@ -135,7 +146,7 @@ internal static class DomainParser
             }
             if (kind == OperatorKind.Action)
             {
-                try { PddlAction.CheckActionRules(head, pre, del, add); }
+                try { PddlAction.CheckActionRules(head, pre, del, add, cost); }
                 catch (PddlAction.RuleViolation e) { throw Fail(item, $"action {SExprPrinter.Prin1(opName)}: {e.Message}"); }
             }
             ValidateLogical(pre);

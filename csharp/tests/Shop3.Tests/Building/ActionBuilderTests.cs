@@ -103,6 +103,47 @@ public class ActionBuilderTests
             pre: And(Fact("truck", t))));
     }
 
+    [Fact] public void Action_EqualityComparison_Throws()
+    {
+        var a = Var("a");
+        var b = Var("b");
+        var ex = Assert.Throws<ArgumentException>(() => new DomainBuilder("d").Action(
+            head: Task("!move", a, b),
+            pre: And(Fact("place", a), Fact("place", b), Not(Fact("=", a, b))),
+            add: [Fact("at", b)]));
+        Assert.Contains("(different ?a ?b)", ex.Message);
+    }
+
+    [Fact] public void Action_DoubleBangName_Throws()
+    {
+        var x = Var("x");
+        var ex = Assert.Throws<ArgumentException>(() => new DomainBuilder("d").Action(
+            head: Task("!!x", x),
+            pre: And(Fact("thing", x))));
+        Assert.Contains("!!X", ex.Message);
+    }
+
+    [Fact] public void Action_RepeatedHeadVariable_Throws()
+    {
+        var x = Var("x");
+        var ex = Assert.Throws<ArgumentException>(() => new DomainBuilder("d").Action(
+            head: Task("!a", x, x),
+            pre: And(Fact("thing", x))));
+        Assert.Contains("?X", ex.Message);
+        Assert.Contains("twice", ex.Message);
+    }
+
+    [Fact] public void Action_CostVariableNotParameter_Throws()
+    {
+        var x = Var("x");
+        var price = Var("price");
+        var ex = Assert.Throws<ArgumentException>(() => new DomainBuilder("d").Action(
+            head: Task("!pay", x),
+            pre: And(Fact("coin", x)),
+            cost: Add(price, 1)));
+        Assert.Contains("?PRICE", ex.Message);
+    }
+
     [Fact] public void InternalActionItem_FromText_RunsActionRules()
     {
         var lib = new Shop3Library();
