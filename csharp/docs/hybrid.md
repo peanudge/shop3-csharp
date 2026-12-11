@@ -371,12 +371,12 @@ goal method로 풀리지 않으면, goal task는 **고전 탐색(classical searc
 
 측정 환경: Apple M2 Pro, .NET 10, Release, 웜업 뒤 중앙값. 랙 실험실은 시험관 수 = 96·(랙 수 − 1)/2이고 계획 길이는 4 + 2×(goal tube 수)다. 자세한 표는 `docs/evaluation/benchmark.md`의 "lifted 고전 탐색 (ADR-027)"에 있다.
 
-**조건: `MaxStepsPerGoal`(기본 20)은 계획 길이 이상이어야 한다.**
+**조건: `MaxStepsPerGoal`(기본 100)은 계획 길이 이상이어야 한다.** 기본값 100은 위에서 잰 범위의 계획(최대 68단계)을 모두 덮는다(ADR-028).
 
 - 상한보다 긴 계획이 필요하면 탐색이 빨리 실패하지 않는다. 상한 깊이 안의 공간을 다 훑으려다 시간 제한까지 간다. 랙 실험실에서 goal tube가 16개 이상이면 30초 시간 초과이고, 배달은 "계획 없음"까지 2.5~26초 걸린다.
 - 상한에 걸리지 않으면 상한을 올려도 비용이 없다. 랙 8개·goal tube 8개에서 상한 20과 42가 모두 120 ms다.
 - 상한을 줄이는 것은 해결책이 아니다. 풀리는 goal이 줄고, 실패가 빨라진다는 보장도 없다.
-- 상한과 탐색 깊이의 분리, 결과 구분은 후속 ADR-028에서 다룬다.
+- 상한과 탐색 깊이의 분리, 결과 구분은 후속 ADR-029에서 다룬다.
 
 **goal 쪼개기:** 상한을 피하는 데는 통하지만 범위를 넓히지는 않는다.
 
@@ -440,12 +440,12 @@ plan tree는 Lisp 원본의 plan tree 규칙을 그대로 따른다(`src/Shop3/P
 var result = hybrid.FindPlans(
     problem,
     options: new PlanOptions { Which = Which.First, TimeLimit = TimeSpan.FromSeconds(5) },
-    hybrid: new HybridOptions { MaxStepsPerGoal = 20 });
+    hybrid: new HybridOptions { MaxStepsPerGoal = 100 });
 ```
 
 | `HybridOptions` | 기본값 | 뜻 |
 |---|---|---|
-| `MaxStepsPerGoal` | `20` | goal task 하나를 쫓는 한 탐색 경로에서 하는 정제(goal method 적용 하나, 고전 탐색 계획의 action 하나)의 상한. 고전 탐색 계획의 길이 상한(이미 쓴 단계를 뺀 값)이기도 하다. 1보다 작으면 `ArgumentOutOfRangeException` |
+| `MaxStepsPerGoal` | `100` | goal task 하나를 쫓는 한 탐색 경로에서 하는 정제(goal method 적용 하나, 고전 탐색 계획의 action 하나)의 상한. 고전 탐색 계획의 길이 상한(이미 쓴 단계를 뺀 값)이기도 하다. 1보다 작으면 `ArgumentOutOfRangeException` |
 
 - 옵션은 이것 하나다. goal task가 쓸 행동은 옵션이 아니라 domain에서 `:action`/`.Action`으로 고른다(3장).
 - `TimeLimit`과 취소 토큰은 고전 탐색 안에서도 확인한다(목표 projection에서 하위 목표마다, 도달 검사에서 층마다 action마다, GBFS가 state를 펼칠 때마다). 시간이 다 되면 `PlanResult.TimedOut`이 참이고, 취소되면 `OperationCanceledException`이 난다.

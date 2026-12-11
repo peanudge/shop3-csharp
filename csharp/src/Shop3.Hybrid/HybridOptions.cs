@@ -18,7 +18,8 @@ public sealed record HybridOptions
     /// <summary>
     /// The most refinements (goal-method candidates applied, and actions of solver plans) on one search path of one
     /// goal task's pursuit, the goal task and the goal tasks posted again for it together. Reached: no more candidates
-    /// on that path.
+    /// on that path. The default is 100, which covers the 3-second operating envelope (ADR-028); the cap is not a search-time
+    /// limit, use <c>PlanOptions.TimeLimit</c> for that.
     /// </summary>
-    public int MaxStepsPerGoal { get; init; } = 20;
+    public int MaxStepsPerGoal { get; init; } = 100;
 }

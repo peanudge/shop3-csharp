@@ -119,7 +119,7 @@ ADR-021(goal task의 정의)의 Constraint는 그대로 유효하다. 다만 ADR
 - **생성기:** 고전 탐색은 목표 state마다 처음 찾은 계획 하나를 낸다. Planner가 이 goal task로 backtrack하면 멈춘 곳부터 이어서 다음 목표 state를 찾는다.
 - **비용:** 고전 탐색은 단위 비용으로 탐색한다. `OptimizeCost`가 켜져 있어도 cost를 보지 않는다. 결과는 최적이 아닐 수 있다.
   - 대신 가장 싼 방법이 필요하면 goal method로 방법을 정해 준다.
-- **`MaxStepsPerGoal`:** 고전 탐색 계획의 길이 상한이자 pursuit("이 goal task를 이루려고 지금까지 한 일")의 정제 상한이다. `HybridOptions`에 남는 옵션은 이것 하나다(기본 20).
+- **`MaxStepsPerGoal`:** 고전 탐색 계획의 길이 상한이자 pursuit("이 goal task를 이루려고 지금까지 한 일")의 정제 상한이다. `HybridOptions`에 남는 옵션은 이것 하나다(기본 20 → ADR-028이 기본값을 100으로 바꿈).
 - **pursuit:** 다시 건 goal task는 처음 goal task의 pursuit를 이어받는다. pursuit는 지나간 state를 기억하고, 이미 지난 state에 들어오면 후보를 내지 않는다.
 - **`:unordered` 이어 가기:** `GOAL-PLAN` 뒤에 다시 건 goal이 거짓이면(형제 task가 `g`를 깬 경우) 실패로 보지 않고 pursuit를 이어 간다. goal method를 먼저, 그다음 남은 단계로 고전 탐색을 다시 부른다. 형제 task가 없는데 거짓이면 고전 탐색과 Planner가 어긋난 것이며, 테스트가 내부 카운터로 그런 경우가 없음을 확인한다.
 - → ADR-027이 대체. **취소와 시간:** `TimeLimit`과 취소는 grounding 중과 GBFS 펼침마다 `checkLimits()`로 확인한다.

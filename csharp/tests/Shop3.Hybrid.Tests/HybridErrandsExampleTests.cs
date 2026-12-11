@@ -17,7 +17,8 @@ public class HybridErrandsExampleTests
         lib.AddDomain(HybridErrandsExample.BuildDomain());
         return new HybridShop3Library(lib).FindPlans(
             problem,
-            options: new PlanOptions { CollectState = true, TimeLimit = TimeSpan.FromSeconds(30) });
+            options: new PlanOptions { CollectState = true, TimeLimit = TimeSpan.FromSeconds(30) },
+            hybrid: new HybridOptions { MaxStepsPerGoal = 20 }); // the plan length asserted below depends on the cap (ADR-028)
     }
 
     static readonly string[] Goals = ["(AT CUP OFFICE)", "(AT LAPTOP KITCHEN)", "(AT MAIL LAB)", "(AT R1 DOCK)"];

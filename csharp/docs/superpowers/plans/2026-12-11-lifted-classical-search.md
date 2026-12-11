@@ -526,7 +526,7 @@ git commit -m "feat(hybrid): classical search runs lifted; remove pre-grounding 
 이슈 #21 코멘트(비교 대상 프로젝트가 upstream으로 옮길 기준)에 맞춰 다음을 함께 적는다.
 - **계획 길이:** 경우마다 새 계획 길이를 기준선(Task 1) 길이와 나란히 적는다. 기준선보다 긴 경우가 있으면 표시한다. 기준은 아니고 기록이다.
 - **코멘트의 기준과 비교:** 준비 시간(projection과 도달 검사)을 "1초 미만"과, 노드당 비용(successor와 h)을 "수 ms"와 나란히 적는다.
-- 코멘트의 2·3번(계획 길이 상한 분리, 결과 구분, 공개 API, 진행 상황, 상태 수 한도, 취소)은 이 계획의 범위 밖이다. 후속 ADR-028(계획 길이 상한과 결과 구분)과 ADR-029(공개 탐색 API, 진행 상황, 상태 수 한도, 취소)로 다룬다고 `benchmark.md` 새 절 끝에 한 줄로 적는다.
+- 코멘트의 2·3번(계획 길이 상한 분리, 결과 구분, 공개 API, 진행 상황, 상태 수 한도, 취소)은 이 계획의 범위 밖이다. 후속 ADR-029(계획 길이 상한과 결과 구분)과 ADR-030(공개 탐색 API, 진행 상황, 상태 수 한도, 취소)로 다룬다고 `benchmark.md` 새 절 끝에 한 줄로 적는다.
 
 Run: `dotnet test tests/Shop3.Hybrid.Tests -c Release --filter "FullyQualifiedName~TmpAcceptance" --logger "console;verbosity=detailed"`
 Expected: 결과를 Task 1의 기준선과 비교한다.
