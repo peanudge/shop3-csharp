@@ -2,7 +2,7 @@
 
 - 날짜: 2026-12-11 (2026-12-11 사용자 승인)
 - 대체: [ADR-027](ADR-027-lifted-classical-search.md)의 "successor" 중 **join 순서** 항목과 **후보 순서** 항목의 "join 순서로 구한 satisfier 순서" 부분, "목표 projection과 h_FF" 중 achiever와 변수가 있는 목표 연언을 "join 순서로 하나씩" 증명한다는 부분. 나머지 ADR-027의 결정은 그대로 유효하다.
-- 일부 대체됨: [ADR-033](ADR-033-indexed-join-for-successors.md)가 successor의 satisfier 순서(후보 순서)를 색인 join의 순서로 바꾸고, successor용 비용을 색인 비용으로 매긴다. 그 항목은 ADR-033를 따른다.
+- 일부 대체됨: [ADR-033](ADR-033-indexed-join-for-successors.md)이 successor의 satisfier 순서(후보 순서)를 색인 join의 순서로 바꾸고, successor용 비용을 색인 비용으로 매긴다. 그 항목은 ADR-033을 따른다.
 - 관련: [ADR-025](ADR-025-htn-engine-performance-settled.md)(HTN 엔진의 성능은 고치지 않는다), [ADR-026](ADR-026-builder-types.md)(type atom을 precondition 앞에 둔다), 근거 이슈 [#24](https://github.com/peanudge/shop3-csharp/issues/24)
 
 ## Context
