@@ -29,6 +29,12 @@ internal sealed class StaticAnalysis
     readonly HashSet<Symbol> axiomPredicates;
     readonly HashSet<Symbol> staticAxioms = [];
 
+    /// <summary>
+    /// True when some operator adds or deletes through a variable, as in <c>(:operator (!!assert ?g) () () ?g)</c>:
+    /// it can change any predicate, so no predicate is fixed.
+    /// </summary>
+    bool variableEffects;
+
     StaticAnalysis(Domain domain)
     {
         foreach (var op in domain.Operators.Values)
@@ -37,6 +43,7 @@ internal sealed class StaticAnalysis
             CollectEffects(op.Add);
         }
         axiomPredicates = [.. domain.AxiomPredicates];
+        if (variableEffects) return;
 
         // Fixpoint: start from the monotone axioms, drop any that use a changing predicate or a dropped axiom.
         var used = new Dictionary<Symbol, HashSet<Symbol>>();
@@ -67,7 +74,7 @@ internal sealed class StaticAnalysis
 
     /// <summary>True when no operator changes the predicate and it is not the head of a dynamic axiom.</summary>
     public bool IsStatic(Symbol predicate) =>
-        !effectPredicates.Contains(predicate) && (!axiomPredicates.Contains(predicate) || staticAxioms.Contains(predicate));
+        !variableEffects && !effectPredicates.Contains(predicate) && (!axiomPredicates.Contains(predicate) || staticAxioms.Contains(predicate));
 
     /// <summary>True when the predicate is an axiom head whose every branch is monotone and uses only static predicates.</summary>
     public bool IsStaticAxiom(Symbol predicate) => staticAxioms.Contains(predicate);
@@ -77,14 +84,17 @@ internal sealed class StaticAnalysis
 
     void CollectEffects(object effects)
     {
+        if (effects is Symbol { IsVariable: true }) { variableEffects = true; return; }
         foreach (var e in Lisp.Iterate(effects))
         {
+            if (e is Symbol { IsVariable: true }) { variableEffects = true; continue; }
             if (ReferenceEquals(e, Fail) || e is not Cons c || ReferenceEquals(c.Car, Protection)) continue;
             if (ReferenceEquals(c.Car, Forall))
             {
                 var parts = Lisp.Iterate(c).ToList();
                 if (parts.Count > 3) CollectEffects(parts[3]);
             }
+            else if (c.Car is Symbol { IsVariable: true }) variableEffects = true;
             else if (c.Car is Symbol s) effectPredicates.Add(s);
         }
     }

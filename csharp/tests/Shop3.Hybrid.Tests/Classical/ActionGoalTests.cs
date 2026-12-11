@@ -57,6 +57,27 @@ public class ActionGoalTests
         Assert.False(r.TimedOut);
     }
 
+    [Fact] public void FactAssertedBetweenGoals_IsSeenBySolver()
+    {
+        // (open c) arrives through !!assert after the first goal task has grounded the actions. The solver must not
+        // treat OPEN as a fixed fact, or it reuses the first grounding and wrongly finds the second goal unreachable.
+        var r = Run("""
+            (defdomain doors
+              ((:action move
+                :parameters (?r ?from ?to)
+                :precondition (and (robot ?r) (at ?r ?from) (road ?from ?to) (open ?to))
+                :effect (and (not (at ?r ?from)) (at ?r ?to)))
+               (:operator (!!assert ?g) () () ?g)
+               (:method (tour)
+                 ()
+                 ((:goal (at r1 b)) (!!assert ((open c))) (:goal (at r1 c))))))
+            (defproblem p doors
+              ((robot r1) (at r1 a) (road a b) (road b c) (open b))
+              ((tour)))
+            """);
+        Assert.Equal(["(!MOVE R1 A B)", "(!!ASSERT ((OPEN C)))", "(!MOVE R1 B C)"], Steps(r));
+    }
+
     [Fact] public void NoActions_GoalMethodStillSolves()
     {
         var r = Run("""

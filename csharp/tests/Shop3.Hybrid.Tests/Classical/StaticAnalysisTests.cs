@@ -24,6 +24,21 @@ public class StaticAnalysisTests
 
     static Symbol P(string name) => Symbol.Intern(name);
 
+    [Theory]
+    [InlineData("(:operator (!!assert ?g) () () ?g)")]
+    [InlineData("(:operator (!!retract ?g) () ?g ())")]
+    [InlineData("(:operator (!!assert-one ?g) () () (?g))")]
+    [InlineData("(:operator (!!set ?p ?x) () () ((?p ?x)))")]
+    [InlineData("(:operator (!!assert-all ?g) () () ((forall (?r) ((room ?r)) ?g)))")]
+    public void VariableEffect_MakesEveryPredicateDynamic(string op)
+    {
+        // An effect given by a variable can change any predicate, so none can be treated as fixed.
+        var a = Analyze($"(defdomain d ({op} (:- (place ?p) ((room ?p)))))");
+        Assert.False(a.IsStatic(P("ROOM")));
+        Assert.False(a.IsStatic(P("CONNECTED")));
+        Assert.False(a.IsStaticAxiom(P("PLACE")));
+    }
+
     [Fact]
     public void OperatorEffectPredicates_AreDynamic()
     {
