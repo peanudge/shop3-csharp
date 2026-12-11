@@ -48,7 +48,7 @@ public class HybridErrandsExampleTests
     }
 
     [Fact]
-    public void AllAtOnce_SolverPicksOrder_ShorterThanErrands()
+    public void AllAtOnce_ClassicalSearchPicksOrder_ShorterThanErrands()
     {
         var result = Solve(HybridErrandsExample.AllAtOnce());
 

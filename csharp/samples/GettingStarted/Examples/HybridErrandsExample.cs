@@ -25,10 +25,10 @@ namespace GettingStarted.Examples;
 // - 로봇 r1은 dock에서 손이 빈 채로 시작한다. 한 번에 물건 하나만 든다.
 // - 물건: cup은 kitchen, laptop은 lab, mail은 dock에 있다.
 // - 정적 사실(type): (robot r1), (item ?i), (place ?p), (connected ?a ?b). 어떤 action도 바꾸지 않는다.
-// - action(.Action): !move, !pick, !drop. head에 쓰는 변수를 모두 적었으므로 해결기가 미리 grounding할 수 있다.
-// - operator(.Operator): !report. "배달 완료"를 기록하는 HTN 전용 행동이다. 해결기는 operator를 쓰지 않는다.
+// - action(.Action): !move, !pick, !drop. head에 쓰는 변수를 모두 적었으므로 고전 탐색이 미리 grounding할 수 있다.
+// - operator(.Operator): !report. "배달 완료"를 기록하는 HTN 전용 행동이다. 고전 탐색은 operator를 쓰지 않는다.
 // - method (deliver ?item ?to): subtask가 [goal task (:goal (at ?item ?to)), (!report ?item ?to)]이다.
-//   "어떻게 옮길지"는 적지 않았다. goal task가 그것을 해결기에 맡긴다.
+//   "어떻게 옮길지"는 적지 않았다. goal task가 그것을 고전 탐색에 맡긴다.
 //
 // 확인해 볼 것
 // - Errands(): 심부름 셋과 "dock으로 돌아오기"를 차례로 준다. goal task가 4개 이어진다.
@@ -38,12 +38,12 @@ namespace GettingStarted.Examples;
 // - 마지막 goal (:goal (and (at cup office) (at laptop kitchen) (at mail lab) (at r1 dock)))은 확인용이다.
 //   뒤 심부름이 앞 심부름의 결과를 깨지 않았으면 이미 참이므로 0단계로 끝난다(GOAL-HOLDS).
 //   결과: 25단계. 심부름마다 한 줄로 찍힌다(마지막 줄은 dock으로 돌아오는 3단계).
-// - AllAtOnce(): 같은 목표를 (and ...) 하나로 한 번에 준다. 해결기가 순서를 스스로 정한다.
+// - AllAtOnce(): 같은 목표를 (and ...) 하나로 한 번에 준다. 고전 탐색이 순서를 스스로 정한다.
 //   결과: 16단계. mail을 dock에서 바로 집어 lab에 두고, 그 자리의 laptop을 kitchen으로, kitchen의 cup을 office로 옮긴다.
 //   Errands()는 사람이 정한 순서(cup → laptop → mail)를 따르므로 9단계 더 길다. goal task를 나누면 각 목표는
 //   그 순간 state에서만 최선을 찾고, 뒤 목표를 내다보지 않는다. 대신 순서와 중간 보고(!REPORT)를 사람이 정할 수 있다.
 //   GBFS는 가장 짧은 계획을 보장하지 않으므로 16단계도 최단이라는 보장은 없다.
-// - !move를 .Operator로 바꿔 보라. 해결기가 로봇을 움직일 수 없으므로 첫 goal task부터 풀리지 않아 "no plan"이다.
+// - !move를 .Operator로 바꿔 보라. 고전 탐색이 로봇을 움직일 수 없으므로 첫 goal task부터 풀리지 않아 "no plan"이다.
 // - 각 goal task의 계획은 HybridOptions.MaxStepsPerGoal(기본 20) 이하여야 한다. 이 세계의 심부름은 그보다 짧다.
 //
 // Program.cs에서 실행:
@@ -87,11 +87,11 @@ public static class HybridErrandsExample
                     Fact("place", place)),
                 delete: [Fact("holding", robot, item)],
                 add: [Fact("at", item, place), Fact("hand-empty", robot)])
-            // HTN 전용: 해결기는 이것을 쓰지 않는다. method가 부를 때만 계획에 들어간다.
+            // HTN 전용: 고전 탐색은 이것을 쓰지 않는다. method가 부를 때만 계획에 들어간다.
             .Operator(
                 head: Task("!report", item, place),
                 add: [Fact("reported", item, place)])
-            // 심부름 하나 = goal task 하나 + 보고. 옮기는 방법은 goal task가 해결기에 맡긴다.
+            // 심부름 하나 = goal task 하나 + 보고. 옮기는 방법은 goal task가 고전 탐색에 맡긴다.
             .Method(
                 id: "deliver-then-report",
                 head: Task("deliver", item, to),
@@ -139,7 +139,7 @@ public static class HybridErrandsExample
                 Goal(AllDone()))
             .Build();
 
-    /// <summary>The same end state as one goal task: the solver picks the order.</summary>
+    /// <summary>The same end state as one goal task: classical search picks the order.</summary>
     public static Problem AllAtOnce() =>
         new ProblemBuilder("all-at-once", "hybrid-errands")
             .Facts(World())
