@@ -4,7 +4,7 @@ using Shop3.Syntax;
 namespace Shop3.Hybrid.Tests;
 
 /// <summary>
-/// Actions in goal tasks (spec 2026-12-11 §4.4): when no goal method achieves <c>(:goal g)</c>, the classical solver's
+/// Actions in goal tasks (spec 2026-12-11 §4.4): when no goal method achieves <c>(:goal g)</c>, classical search's
 /// plans over the declared actions are the candidates, each followed by the goal posted again.
 /// </summary>
 public class GoalActionTests

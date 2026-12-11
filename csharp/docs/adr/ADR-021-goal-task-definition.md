@@ -28,7 +28,7 @@ ADR-018은 처리 규칙을 정했지만 "goal task가 무엇인가"를 한 문�
 
 - `src/Shop3.Hybrid/Goals/GoalTaskReducer.cs:74` — 달성 판단: `FindSatisfiers`, satisfier마다 후보 하나(규칙 1)
 - `src/Shop3.Hybrid/Goals/GoalTaskReducer.cs:99` — goal method로 정제하고 `(:goal g)`를 다시 건다(규칙 2)
-- `src/Shop3.Hybrid/Goals/GoalTaskReducer.cs:115` — 고전 해결기의 계획(선언된 action)으로 정제하고 `(:goal g)`를 다시 건다(ADR-023 규칙 3~4)
+- `src/Shop3.Hybrid/Goals/GoalTaskReducer.cs:115` — 고전 탐색의 계획(선언된 action)으로 정제하고 `(:goal g)`를 다시 건다(ADR-023 규칙 3~4)
 - `src/Shop3.Hybrid/Goals/GoalTaskReducer.cs:91,96` — 지나간 state 거부, `MaxStepsPerGoal` 상한
 - `src/Shop3.Hybrid/Goals/GoalPursuit.cs` — 한 goal의 정제 횟수와 방문한 state
 - `src/Shop3.Hybrid/Building/HybridDsl.cs:10` — `HybridDsl.Goal(cond)`: `g`는 precondition과 같은 `Cond`

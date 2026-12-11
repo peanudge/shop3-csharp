@@ -119,10 +119,10 @@ var result = hybrid.FindPlans(lib.GetProblem("two-lamps"));
 ### 플래너가 한 일
 
 1. `(:goal (on lamp1))`: 아직 참이 아니다. goal method `switch-on`의 precondition `(off lamp1)`이 참이므로 `(!turn-on lamp1)`을 넣고, 그 뒤에 `(:goal (on lamp1))`을 **다시 건다**. 다시 건 goal task는 이제 참이라 아무것도 하지 않고 끝난다.
-2. `(:goal (on lamp2))`: goal method의 precondition `(off lamp2)`이 거짓이다. 그래서 고전 해결기(5장)가 지금 state에서 목표까지 가는 action 열을 찾는다. 처음에는 `!turn-on`을 쓸 수 없지만(꺼진 전등이 없다), `(!repair lamp2)` 다음에는 쓸 수 있다. 해결기가 찾은 계획 `(!repair lamp2) (!turn-on lamp2)`를 넣고, 그 뒤에 `(:goal (on lamp2))`를 다시 건다.
+2. `(:goal (on lamp2))`: goal method의 precondition `(off lamp2)`이 거짓이다. 그래서 고전 탐색(classical search, 5장)이 지금 state에서 목표까지 가는 action 열을 찾는다. 처음에는 `!turn-on`을 쓸 수 없지만(꺼진 전등이 없다), `(!repair lamp2)` 다음에는 쓸 수 있다. 고전 탐색이 찾은 계획 `(!repair lamp2) (!turn-on lamp2)`를 넣고, 그 뒤에 `(:goal (on lamp2))`를 다시 건다.
 3. 다시 건 `(:goal (on lamp2))`: 이제 참이라 아무것도 하지 않고 끝난다.
 
-`!repair`는 목표 `(on lamp2)`를 직접 만들지 않는다. 그래도 계획에 들어간다. 해결기는 action을 "목표를 직접 만드는 action"으로 좁히지 않고, 선언된 action 전부에서 길을 찾기 때문이다.
+`!repair`는 목표 `(on lamp2)`를 직접 만들지 않는다. 그래도 계획에 들어간다. 고전 탐색은 action을 "목표를 직접 만드는 action"으로 좁히지 않고, 선언된 action 전부에서 길을 찾기 때문이다.
 
 ## 3. action과 operator
 
@@ -131,10 +131,10 @@ var result = hybrid.FindPlans(lib.GetProblem("two-lamps"));
 - **"goal task는 어떤 행동으로 목표를 이루나?"** — **action으로 선언한 행동만** 쓴다. `.lisp`의 `:action`, C# 빌더의 `.Action(...)`이다. `:operator`와 `.Operator(...)`로 정의한 operator는 method가 부를 때만 쓰이고, goal task가 길을 찾을 때는 쓰이지 않는다.
   - action은 operators 표에 operator와 나란히 들어가는 primitive task 정의다. method는 action을 operator와 똑같이 `(!drive t1 h1 r1)`처럼 부른다. `Shop3Library`에서는 action과 operator가 다르지 않다.
   - domain에 action이 하나도 없으면 goal task는 goal method로만 풀린다. goal method가 실패하면 계획이 없다.
-- **"왜 head에 모든 변수를 적어야 하나?"** — 해결기가 "이 행동을 하면 state가 어떻게 바뀌나?"를 **이름만 보고** 알아야 하기 때문이다.
+- **"왜 head에 모든 변수를 적어야 하나?"** — 고전 탐색이 "이 행동을 하면 state가 어떻게 바뀌나?"를 **이름만 보고** 알아야 하기 때문이다.
   - 예: operator `(!drive ?t ?to)`는 precondition `(at ?t ?from)`으로 트럭이 지금 어디 있는지를 state에서 찾아 `?from`을 채운다. 같은 `(!drive t1 r2)`라도 트럭이 `h1`에 있으면 `(at t1 h1)`을 지우고, `r1`에 있으면 `(at t1 r1)`을 지운다. 이름이 결과를 정하지 못한다.
   - action `(!drive ?t ?from ?to)`는 `?from`까지 이름에 있다. `(!drive t1 h1 r2)`가 무엇을 지우고 더하는지는 이름만으로 정해진다. 함수로 비유하면 전역 변수를 읽어 결과가 달라지는 함수가 아니라, 인자만으로 결과가 정해지는 순수 함수다.
-  - 그래서 해결기는 action마다 "가능한 이름 전부"(grounding, 5장)를 미리 만들어 두고 그 위에서 길을 찾는다. 찾은 계획을 Planner가 그대로 적용하면 같은 state에 닿는다.
+  - 그래서 고전 탐색은 action마다 "가능한 이름 전부"(grounding, 5장)를 미리 만들어 두고 그 위에서 길을 찾는다. 찾은 계획을 Planner가 그대로 적용하면 같은 state에 닿는다.
 
 ### 예제: type과 action으로 쓴 배달 domain
 
@@ -199,9 +199,9 @@ action은 정의할 때 다음을 검사한다. 어기면 `.lisp`는 `DomainPars
 - **R1 "이름이 완전한 주소인가?"** precondition, effect, `:cost` 식의 변수는 모두 parameter(head의 변수)다. `exists`나 `forall`이 묶는 변수만 예외다.
 - **R2 "parameter마다 값을 찾을 곳이 있나?"** 각 parameter는 precondition 최상위 `and`의 양의 atom에 나온다. type atom도 센다. `(not (at ?v ?l))`만으로는 `?l`의 값을 찾을 수 없다.
 - **R3a "고정된 사실로만 판단하나?"** `eval`, `call`, `assign`, `assign*`, `:external`, `setof`, `bagof`, `sort-by`, `:first`, `:random`, `%cut%`, `enforce`, 변수 predicate, precondition의 비교 atom `=`, `<`, `>`, `<=`, `>=`, precondition의 `imply`, atom 하나가 아닌 식을 감싼 `not`, effect의 `when`과 `assign`을 쓰지 않는다. numeric fluent 갱신(`increase` 등), `either` type, type 없는 `forall` 변수, effect 안의 겹친 `forall`도 받지 않는다.
-  - 고전 해결기는 atom 하나의 부정만 다룬다. `(imply a b)`는 `(or (not a) b)`로, `(not (and a b))`는 `(or (not a) (not b))`로 바꿔 쓴다.
+  - 고전 탐색은 atom 하나의 부정만 다룬다. `(imply a b)`는 `(or (not a) b)`로, `(not (and a b))`는 `(or (not a) (not b))`로 바꿔 쓴다.
   - 비교 atom은 "두 값이 다른가?"를 묻는 것처럼 보이지만, SHOP3 precondition에서는 뜻이 없는 보통 fact 조회다. 그대로 두면 `(not (= ?from ?to))`는 늘 참이 된다. 원본 SHOP3의 `pddl-domain`은 equality axiom으로 뜻을 주지만, C#은 조용히 다른 계획을 내지 않도록 거부한다. 대신 problem에 정적 사실 `(different a b)`를 다른 쌍마다 적고 precondition에 `(different ?from ?to)`를 쓴다.
-- **head:** 이름은 `!!`로 시작하지 않는다(`!!`는 해결기가 쓰지 않는 internal operator 표시다). parameter는 head에 한 번씩만 적는다.
+- **head:** 이름은 `!!`로 시작하지 않는다(`!!`는 고전 탐색이 쓰지 않는 internal operator 표시다). parameter는 head에 한 번씩만 적는다.
 
 예: `?from`을 head에 적지 않은 `!drive`.
 
@@ -228,7 +228,7 @@ action (!DRIVE ?TRUCK ?TO): ?FROM is not a parameter; every variable must be a p
 
 - **type atom을 더한다.** parameter가 precondition의 어떤 atom에도 나오지 않으면 R2에 걸린다. `.lisp`에서는 `?r - room`처럼 type을 붙이고, 빌더에서는 `Fact("room", r)`을 `pre:`에 더한다. type은 grounding의 후보도 줄인다. 연결된 장소 쌍마다 `!drive`를 하나씩만 만들고, 소포를 장소 자리에 넣은 조합은 만들지 않는다.
 - **`eval` 조건은 fact로 바꾼다.** `(eval (< ?a ?b))`, `(call + ?n 1)` 같은 계산은 R3a에 걸린다. 계산 결과를 problem의 fact로 둔다. 예: `(less 1 2) (less 2 3) …`, `(next 1 2) (next 2 3) …`. 이런 fact는 어떤 action도 바꾸지 않으므로 type처럼 정적 사실(5장)이 된다.
-- **고르는 변수는 head에 둔다.** operator가 precondition에서 골라 쓰던 변수(어느 트럭, 어느 출발지)는 action에서는 parameter다. 해결기가 그 값마다 다른 action을 만들어 고른다. 위의 `?from`이 그 예다. method가 action을 부를 때도 그 값을 넘겨야 한다. method의 precondition으로 먼저 찾는다. 예: `((at ?t ?from)) ((!drive ?t ?from ?to))`.
+- **고르는 변수는 head에 둔다.** operator가 precondition에서 골라 쓰던 변수(어느 트럭, 어느 출발지)는 action에서는 parameter다. 고전 탐색이 그 값마다 다른 action을 만들어 고른다. 위의 `?from`이 그 예다. method가 action을 부를 때도 그 값을 넘겨야 한다. method의 precondition으로 먼저 찾는다. 예: `((at ?t ?from)) ((!drive ?t ?from ?to))`.
 - **goal task에 쓰지 않는 행동은 operator로 둬도 된다.** method만 부르는 행동, 계산이 필요한 행동은 그대로 `:operator`다. 다만 operator의 효과도 "이 사실이 바뀌나?"(정적 판정, 5장)에는 들어간다.
 
 ## 4. 처리 규칙
@@ -236,21 +236,24 @@ action (!DRIVE ?TRUCK ?TO): ?FROM is not a parameter; every variable must be a p
 플래너는 task list에서 `(:goal g)`를 만나면 다음 규칙으로 후보를 만든다. 각 후보는 backtrack 지점이다. 뒤의 task가 실패하면 다음 후보로 돌아간다. 책과 슬라이드가 세부를 명시하지 않은 부분은 GDP와 GTPyhop의 동작을 따른 이 프로젝트의 결정이다([ADR-023](adr/ADR-023-action-schema-goal-tasks.md)).
 
 1. **이미 참이면 끝 — "할 일이 남았나?"** 현재 state가 `g`를 만족하면 goal task를 지우고 다음 task로 간다. `g`에 variable이 있으면(`(:goal (on ?x))`) 만족하는 binding마다 후보 하나다. 뒤의 task가 다른 `?x`를 필요로 하면 그 binding으로 backtrack한다. label은 `GOAL-HOLDS`다.
-2. **목표를 다시 건다 — "방법을 썼는데 아직 아니면?"** goal method나 해결기의 계획을 적용한 뒤에는 같은 `(:goal g)`가 다시 task list에 들어간다. 그래서 goal task는 **`g`가 참이 될 때까지 남는다.** goal method가 목표를 일부만 이뤄도 그 뒤를 해결기가 채운다.
-3. **후보 순서 — "무엇부터 해 보나?"** goal method instance가 먼저다(도메인에 정의한 순서). 그다음이 고전 해결기가 action으로 찾은 계획들이다(label `GOAL-PLAN`, 5장). 해결기는 계획을 한꺼번에 다 만들지 않고, 플래너가 다음 후보를 요청할 때마다 하나씩 찾는다.
-4. **action이 없으면 — "지도에 길이 하나도 없으면?"** domain에 action이 없으면 규칙 3의 해결기는 후보를 내지 않는다. goal task는 goal method로만 풀린다. operator로 대신 길을 찾지 않는다.
-5. **`and` 목표는 나누지 않는다 — "여러 조건을 한꺼번에 원하면?"** `(:goal (and a b))`는 `and` 전체가 한 단위다. goal method는 head가 `g` 전체와 unify될 때만 쓰이고, 해결기도 `g` 전체를 목표로 찾는다. 이유와 설계 방법은 [8장](#8-목표-간섭과-goal-task-설계)에 있다.
+2. **목표를 다시 건다 — "방법을 썼는데 아직 아니면?"** goal method나 고전 탐색의 계획을 적용한 뒤에는 같은 `(:goal g)`가 다시 task list에 들어간다. 그래서 goal task는 **`g`가 참이 될 때까지 남는다.** goal method가 목표를 일부만 이뤄도 그 뒤를 고전 탐색이 채운다.
+3. **후보 순서 — "무엇부터 해 보나?"** goal method instance가 먼저다(도메인에 정의한 순서). 그다음이 고전 탐색이 action으로 찾은 계획들이다(label `GOAL-PLAN`, 5장). 고전 탐색은 계획을 한꺼번에 다 만들지 않고, 플래너가 다음 후보를 요청할 때마다 하나씩 찾는다.
+4. **action이 없으면 — "지도에 길이 하나도 없으면?"** domain에 action이 없으면 규칙 3의 고전 탐색은 후보를 내지 않는다. goal task는 goal method로만 풀린다. operator로 대신 길을 찾지 않는다.
+5. **`and` 목표는 나누지 않는다 — "여러 조건을 한꺼번에 원하면?"** `(:goal (and a b))`는 `and` 전체가 한 단위다. goal method는 head가 `g` 전체와 unify될 때만 쓰이고, 고전 탐색도 `g` 전체를 목표로 찾는다. 이유와 설계 방법은 [8장](#8-목표-간섭과-goal-task-설계)에 있다.
 
 다음 두 장치가 탐색을 끝낸다.
 
 - **고리 검사:** goal task 하나를 쫓는 동안(pursuit) 이미 지난 state에 다시 들어오면 그 goal task는 후보를 내지 않는다(실패). 켰다 껐다를 반복하는 계획은 나오지 않는다.
-- **단계 상한:** goal task 하나를 위한 정제(goal method 적용 하나, 해결기 계획의 action 하나)가 `MaxStepsPerGoal`개가 되면 더 이상 후보를 내지 않는다. 해결기의 계획도 남은 단계보다 길지 않다.
+- **단계 상한:** goal task 하나를 위한 정제(goal method 적용 하나, 고전 탐색 계획의 action 하나)가 `MaxStepsPerGoal`개가 되면 더 이상 후보를 내지 않는다. 고전 탐색의 계획도 남은 단계보다 길지 않다.
 
 goal method는 head가 `(:goal <패턴>)`인 보통 SHOP3 method다. precondition, 여러 branch, `:ordered`/`:unordered` subtasks, subtasks 안의 다른 goal task를 모두 쓸 수 있다. goal task도 problem뿐 아니라 method의 subtasks에 쓸 수 있다.
 
-## 5. 고전 해결기
+## 5. 고전 탐색
 
-goal method로 풀리지 않으면, goal task는 **고전 해결기**가 푼다([ADR-023](adr/ADR-023-action-schema-goal-tasks.md)). 해결기는 "지금 state에서 목표까지 가는 action 열은?"에 답한다. 고전 계획(classical planning)의 빠른 방법 두 가지를 goal task 안에서 쓴다. 하나는 정적 사실(type)로 grounding의 크기를 줄이는 것이고, 다른 하나는 GBFS로 탐색하는 것이다.
+goal method로 풀리지 않으면, goal task는 **고전 탐색(classical search)**이 푼다([ADR-023](adr/ADR-023-action-schema-goal-tasks.md)). 고전 탐색은 "지금 state에서 목표까지 가는 action 열은?"에 답한다.
+
+고전 탐색은 action만으로 하는 forward state-space search다(GBFS + h_FF). 바깥 HTN 탐색도 state를 앞으로 진행시키지만, task를 method로 분해하며 나아간다. 고전 탐색에는 task가 없다. 지금 state에 적용할 수 있는 action 중 목표에 가까워 보이는 것을 고르며 나아간다. 코드에서는 `ClassicalGoalSearch`(`src/Shop3.Hybrid/Classical/`)다.
+ 고전 계획(classical planning)의 빠른 방법 두 가지를 goal task 안에서 쓴다. 하나는 정적 사실(type)로 grounding의 크기를 줄이는 것이고, 다른 하나는 GBFS로 탐색하는 것이다.
 
 ### 쉽게 말하면
 
@@ -269,39 +272,39 @@ goal method로 풀리지 않으면, goal task는 **고전 해결기**가 푼다(
 
 ### 후보와 plan tree
 
-해결기가 계획 `a1 … an`을 찾으면 후보 하나를 낸다. `(:ordered a1 … an (:goal g))`이고 plan tree의 label은 `GOAL-PLAN`이다(6장). 끝에 다시 건 goal task는 보통 이미 참이라 바로 끝나며, 그때 `g`의 variable binding을 내보낸다.
+고전 탐색이 계획 `a1 … an`을 찾으면 후보 하나를 낸다. `(:ordered a1 … an (:goal g))`이고 plan tree의 label은 `GOAL-PLAN`이다(6장). 끝에 다시 건 goal task는 보통 이미 참이라 바로 끝나며, 그때 `g`의 variable binding을 내보낸다.
 
-- **다음 계획:** 뒤의 task가 실패해서 플래너가 이 goal task로 backtrack하면, 해결기는 멈춘 곳에서 탐색을 이어서 다음 계획을 낸다. 서로 다른 목표 state마다 계획이 하나씩 나온다. 목록을 다 쓰면 후보가 끝난다. 이것은 "남은 단계 안에서는 action으로 목표에 닿을 수 없다"는 증명이다.
-- **길이 상한:** 해결기 계획의 길이는 `MaxStepsPerGoal`에서 이 goal task를 쫓느라 이미 쓴 단계를 뺀 값 이하다.
-- **다시 건 goal이 거짓이면:** `:unordered` 안의 형제 task가 해결기의 계획 뒤에 `g`를 다시 깰 수 있다. 그러면 그 goal task는 보통처럼 계속 쫓는다. goal method를 먼저 시도하고, 그다음 남은 단계로 해결기를 부른다.
+- **다음 계획:** 뒤의 task가 실패해서 플래너가 이 goal task로 backtrack하면, 고전 탐색은 멈춘 곳에서 탐색을 이어서 다음 계획을 낸다. 서로 다른 목표 state마다 계획이 하나씩 나온다. 목록을 다 쓰면 후보가 끝난다. 이것은 "남은 단계 안에서는 action으로 목표에 닿을 수 없다"는 증명이다.
+- **길이 상한:** 고전 탐색 계획의 길이는 `MaxStepsPerGoal`에서 이 goal task를 쫓느라 이미 쓴 단계를 뺀 값 이하다.
+- **다시 건 goal이 거짓이면:** `:unordered` 안의 형제 task가 고전 탐색의 계획 뒤에 `g`를 다시 깰 수 있다. 그러면 그 goal task는 보통처럼 계속 쫓는다. goal method를 먼저 시도하고, 그다음 남은 단계로 고전 탐색을 부른다.
 
-### 해결기가 풀 수 없을 때: 예외
+### 고전 탐색이 풀 수 없을 때: 예외
 
-해결기가 다룰 수 없는 goal이나 action을 만나면 `FindPlans`는 `ShopPlanningException`을 던진다. 메시지는 `goal task (:goal …) cannot be planned: …`처럼 goal과 이유를 담는다. 조용히 다른 방법으로 넘어가지 않는다.
+고전 탐색이 다룰 수 없는 goal이나 action을 만나면 `FindPlans`는 `ShopPlanningException`을 던진다. 메시지는 `goal task (:goal …) cannot be planned: …`처럼 goal과 이유를 담는다. 조용히 다른 방법으로 넘어가지 않는다.
 
 - **목표 `g`를 grounding할 수 없다.** `g`에 `eval`, `call`, `setof` 같은 R3a의 형식(3장)이나 동적 axiom이 있다. 대신 goal method로 풀거나, 계산을 fact로 바꾼다.
 - **크기 상한을 넘었다.** ground action 200,000개, 동적 ground atom 100,000개, `g`를 펼친 연언 1,000개. 대신 type을 더 좁히거나 goal method로 문제를 나눈다.
 - **action을 compile할 수 없다.**
   - action precondition이 동적 axiom을 쓴다(axiom이 바뀌는 fact로 증명된다).
   - effect `forall`의 범위 조건이 정적 사실이 아니다.
-  - 그 밖에 해결기가 받지 못하는 형식이다. 예: `(exists (?b) (not (broken ?b)))`처럼 양의 atom이 정하지 않는 변수를 `not` 안에서만 쓴다.
+  - 그 밖에 고전 탐색이 받지 못하는 형식이다. 예: `(exists (?b) (not (broken ?b)))`처럼 양의 atom이 정하지 않는 변수를 `not` 안에서만 쓴다.
 
 예외가 나는 **시점**은 다음과 같다.
 
 - action을 compile할 수 있는지는 `FindPlans`를 시작할 때가 아니라 **처음 만나는 goal task**에서 검사한다. 그 goal이 이미 참이어도 검사한다. goal task에 한 번도 닿지 않으면 검사하지 않으므로 예외도 없다.
-- domain에 action이 없으면 해결기를 부르지 않으므로, grounding할 수 없는 `g`도 예외가 아니라 "계획 없음"이다.
-- 예외는 해결기를 실제로 부를 때 난다. 그래서 탐색 순서에 따라 나지 않을 수 있다. 예: `Which.First`에서 goal method가 먼저 성공하면 계획이 나오고, 같은 goal에서 해결기가 던졌을 예외는 나지 않는다.
+- domain에 action이 없으면 고전 탐색을 부르지 않으므로, grounding할 수 없는 `g`도 예외가 아니라 "계획 없음"이다.
+- 예외는 고전 탐색을 실제로 부를 때 난다. 그래서 탐색 순서에 따라 나지 않을 수 있다. 예: `Which.First`에서 goal method가 먼저 성공하면 계획이 나오고, 같은 goal에서 고전 탐색이 던졌을 예외는 나지 않는다.
 
 ### `OptimizeCost`와 `Which.All`
 
-- **해결기는 cost를 보지 않는다.** action 수만 센다. `OptimizeCost = true`여도 같다(사용자 결정). 바깥 branch-and-bound는 전체 계획의 cost로 그대로 동작하지만, 같은 목표 state로 가는 더 싼 길은 후보로 나오지 않으므로 결과가 최적이 아닐 수 있다.
+- **고전 탐색은 cost를 보지 않는다.** action 수만 센다. `OptimizeCost = true`여도 같다(사용자 결정). 바깥 branch-and-bound는 전체 계획의 cost로 그대로 동작하지만, 같은 목표 state로 가는 더 싼 길은 후보로 나오지 않으므로 결과가 최적이 아닐 수 있다.
   - 예: 같은 일을 하는 `!turn-on-expensive`(cost 5)가 `!turn-on-cheap`(cost 1)보다 먼저 정의되어 있으면, `(:goal (on lamp1))`의 계획은 `OptimizeCost = true`여도 `(!TURN-ON-EXPENSIVE LAMP1)`이다.
   - 가장 싼 방법이 필요하면 goal method로 방법을 정해 준다.
 - **`Which.All`도 목표 state마다 계획 하나다.** 예: 8장의 `both`는 계획이 1개다.
 
-### 해결기의 계획 중간에는 goal method가 없다
+### 고전 탐색의 계획 중간에는 goal method가 없다
 
-해결기의 계획 하나는 후보 하나다. 그래서 그 계획의 **중간에** goal method를 끼워 쓰지 않는다. goal method는 goal task를 처음 만날 때와, 다시 건 goal task가 아직 거짓일 때만 시도한다. method와 action이 번갈아 나와야 하는 계획이 필요하면, 그 순서를 goal method의 subtasks에 담는다.
+고전 탐색의 계획 하나는 후보 하나다. 그래서 그 계획의 **중간에** goal method를 끼워 쓰지 않는다. goal method는 goal task를 처음 만날 때와, 다시 건 goal task가 아직 거짓일 때만 시도한다. method와 action이 번갈아 나와야 하는 계획이 필요하면, 그 순서를 goal method의 subtasks에 담는다.
 
 ## 6. 계획 트리
 
@@ -329,7 +332,7 @@ string tree = SExprPrinter.Prin1(result.Trees![0]);
 | 노드의 label | 뜻 |
 |---|---|
 | goal method의 branch label (`SWITCH-ON`) | goal method로 정제했다. 자식은 method의 subtasks와 다시 건 goal task |
-| `GOAL-PLAN` | 고전 해결기가 찾은 계획 하나로 정제했다. 자식은 계획의 action들과 다시 건 goal task |
+| `GOAL-PLAN` | 고전 탐색이 찾은 계획 하나로 정제했다. 자식은 계획의 action들과 다시 건 goal task |
 | `NIL`, 자식 없음 | 이미 참이어서 끝났다(`GOAL-HOLDS`) |
 
 `GOAL-HOLDS` label은 트리에 남지 않는다. 빈 분해는 SHOP3의 내부 operator `!!inop`이 되고, 트리를 뽑을 때 `!!inop`이 빠지기 때문이다(Lisp 원본이 subtasks 없는 method를 다루는 방식과 같다). 그래서:
@@ -337,7 +340,7 @@ string tree = SExprPrinter.Prin1(result.Trees![0]);
 - method의 subtasks 안이나 다시 건 goal task처럼 부모가 있으면, label 없는 잎 `((:GOAL …) NIL NIL)`으로 보인다(위의 두 곳).
 - problem의 맨 위 task 목록에 있는 goal task가 처음부터 참이면 트리에서 **아예 빠진다.**
 
-plan tree는 Lisp 원본의 plan tree 규칙을 그대로 따른다(`src/Shop3/Planning/PlanTree.cs`, Lisp 원본 `shop3/planning-tree/tree-reductions.lisp`). 탐색 중 시도한 정제를 기록하고 backtrack해도 지우지 않으며, 노드의 label은 **첫 자식**을 기록한 정제에서 가져온다. 그래서 goal method가 subtasks 안에서 실패한 뒤 해결기가 같은 goal을 풀면, 실패한 goal method의 노드와 label이 남고 해결기의 action과 다시 건 goal task가 그 아래에 붙는다. `GOAL-PLAN` label은 보이지 않는다. 같은 동작을 Lisp 원본에서 확인하는 예가 `tests/fixtures/toy/tree-quirks.lisp`다. 예: goal method `via-relay`가 `(:goal (powered relay))`에서 실패하고 해결기가 `(!turn-on lamp1)`로 푼 경우(`ClassicalScenarioTests.GoalMethodInnerGoalUnreachable_PlanTree`).
+plan tree는 Lisp 원본의 plan tree 규칙을 그대로 따른다(`src/Shop3/Planning/PlanTree.cs`, Lisp 원본 `shop3/planning-tree/tree-reductions.lisp`). 탐색 중 시도한 정제를 기록하고 backtrack해도 지우지 않으며, 노드의 label은 **첫 자식**을 기록한 정제에서 가져온다. 그래서 goal method가 subtasks 안에서 실패한 뒤 고전 탐색이 같은 goal을 풀면, 실패한 goal method의 노드와 label이 남고 고전 탐색의 action과 다시 건 goal task가 그 아래에 붙는다. `GOAL-PLAN` label은 보이지 않는다. 같은 동작을 Lisp 원본에서 확인하는 예가 `tests/fixtures/toy/tree-quirks.lisp`다. 예: goal method `via-relay`가 `(:goal (powered relay))`에서 실패하고 고전 탐색이 `(!turn-on lamp1)`로 푼 경우(`ClassicalScenarioTests.GoalMethodInnerGoalUnreachable_PlanTree`).
 
 ```text
 (((:GOAL (ON LAMP1)) VIA-RELAY
@@ -362,10 +365,10 @@ var result = hybrid.FindPlans(
 
 | `HybridOptions` | 기본값 | 뜻 |
 |---|---|---|
-| `MaxStepsPerGoal` | `20` | goal task 하나를 쫓는 한 탐색 경로에서 하는 정제(goal method 적용 하나, 해결기 계획의 action 하나)의 상한. 해결기 계획의 길이 상한(이미 쓴 단계를 뺀 값)이기도 하다. 1보다 작으면 `ArgumentOutOfRangeException` |
+| `MaxStepsPerGoal` | `20` | goal task 하나를 쫓는 한 탐색 경로에서 하는 정제(goal method 적용 하나, 고전 탐색 계획의 action 하나)의 상한. 고전 탐색 계획의 길이 상한(이미 쓴 단계를 뺀 값)이기도 하다. 1보다 작으면 `ArgumentOutOfRangeException` |
 
 - 옵션은 이것 하나다. goal task가 쓸 행동은 옵션이 아니라 domain에서 `:action`/`.Action`으로 고른다(3장).
-- `TimeLimit`과 취소 토큰은 해결기 안에서도 확인한다(grounding 중, GBFS가 state를 펼칠 때마다). 시간이 다 되면 `PlanResult.TimedOut`이 참이고, 취소되면 `OperationCanceledException`이 난다.
+- `TimeLimit`과 취소 토큰은 고전 탐색 안에서도 확인한다(grounding 중, GBFS가 state를 펼칠 때마다). 시간이 다 되면 `PlanResult.TimedOut`이 참이고, 취소되면 `OperationCanceledException`이 난다.
 - `HybridShop3Library`는 `Shop3Library`처럼 준비 후 여러 스레드에서 동시에 `FindPlans`를 불러도 된다. 호출마다 내부 상태를 새로 만든다([ADR-007](adr/ADR-007-library-thread-safety.md)).
 
 ## 8. 목표 간섭과 goal task 설계
@@ -395,7 +398,7 @@ both:         (!PAINT-WALL) (!LAY-CARPET)
 
 - `carpet-first`: 계획은 나오지만 마지막 상태에 카펫이 없다. goal task는 **그 task 차례에** 목표가 참인지만 본다. 이미 이룬 목표를 지켜 주지 않는다(protection 없음).
 - `paint-first`: 간섭을 아는 사람이 순서를 정해 나눠 썼다. 짧고 맞다.
-- `both`: `and` 전체를 한 목표로 두면 두 조건이 모두 참이 될 때까지 goal task가 남으므로 결과는 맞다. 고전 해결기는 delete까지 반영한 state를 비교하므로 여기서는 짧은 계획을 찾았다. 다만 최단을 보장하지는 않는다(5장).
+- `both`: `and` 전체를 한 목표로 두면 두 조건이 모두 참이 될 때까지 goal task가 남으므로 결과는 맞다. 고전 탐색은 delete까지 반영한 state를 비교하므로 여기서는 짧은 계획을 찾았다. 다만 최단을 보장하지는 않는다(5장).
 
 간섭을 아는 것은 도메인 지식이다. 그래서 goal task는 사용자가 설계한다.
 
@@ -432,13 +435,13 @@ var problem = new ProblemBuilder("both", "room")
     .Build();
 ```
 
-이 method를 더하면 `both`는 해결기를 부르지 않고 method가 정한 순서로 풀린다(goal method가 먼저, 규칙 3). 계획은 다음과 같다. 해결기도 같은 계획을 찾지만, 이제 plan tree의 label이 `GOAL-PLAN`이 아니라 `PAINT-THEN-CARPET`이다.
+이 method를 더하면 `both`는 고전 탐색을 부르지 않고 method가 정한 순서로 풀린다(goal method가 먼저, 규칙 3). 계획은 다음과 같다. 고전 탐색도 같은 계획을 찾지만, 이제 plan tree의 label이 `GOAL-PLAN`이 아니라 `PAINT-THEN-CARPET`이다.
 
 ```text
 both:         (!PAINT-WALL) (!LAY-CARPET)
 ```
 
-- goal method의 head는 목표 식과 **적힌 그대로** unify된다. `(:goal (and (painted) (carpeted)))`처럼 `and` 안의 순서가 다르면 위 method는 쓰이지 않는다(그때는 해결기가 풀고, plan tree의 label이 `GOAL-PLAN`이다).
+- goal method의 head는 목표 식과 **적힌 그대로** unify된다. `(:goal (and (painted) (carpeted)))`처럼 `and` 안의 순서가 다르면 위 method는 쓰이지 않는다(그때는 고전 탐색이 풀고, plan tree의 label이 `GOAL-PLAN`이다).
 - 원자 하나짜리 goal method `(:goal (on ?l))`는 `(:goal (and (on lamp1) (on lamp2)))`에 쓰이지 않는다. `and` 목표에는 `and` 목표용 goal method를 따로 쓰거나, goal task를 나눠 쓴다.
 
 ## 9. APL과 HybridShop3의 용어
@@ -448,19 +451,19 @@ both:         (!PAINT-WALL) (!LAY-CARPET)
 | task 세 종류: primitive, compound, goal task `goal(g)`. `g`는 고전 계획의 goal formula (3쪽) | goal task는 `(:goal g)`, task 이름은 키워드 `:GOAL`. `g`는 SHOP3 precondition과 같은 logical expression(`and`, `not`, `forall`, axiom 등) |
 | action | `:action`/`.Action`으로 선언한 action의 ground instance. 예: `(!repair lamp2)` |
 | method (head, task, pre, subtasks). goal task에도 method를 쓴다 (7쪽) | **goal method**: head가 `(:goal <패턴>)`인 SHOP3 method. 예: `(:method (:goal (on ?l)) ...)` |
-| goal task의 정제: "apply method instance or action" (10쪽), 모든 후보를 시도하면 "apply all method instances and actions" (11쪽) | 후보 = goal method instance들 + 해결기가 action으로 찾은 계획들(`GOAL-PLAN`). 각 후보가 backtrack 지점 |
+| goal task의 정제: "apply method instance or action" (10쪽), 모든 후보를 시도하면 "apply all method instances and actions" (11쪽) | 후보 = goal method instance들 + 고전 탐색이 action으로 찾은 계획들(`GOAL-PLAN`). 각 후보가 backtrack 지점 |
 | 정제한 뒤에도 목표가 남는다 (9쪽 그림) | 다시 건 goal task(규칙 2) |
 | refinement tree (9쪽) | plan tree. label은 goal method의 branch label, `GOAL-PLAN`, `GOAL-HOLDS`(트리에는 안 보임, 6장) |
-| 대부분 깊이 우선. 휴리스틱을 쓸 수 있지만 3장 휴리스틱은 수정이 필요 (11쪽) | task 분해는 SHOP3의 깊이 우선 탐색 그대로. goal task 안의 action 열은 APL 3장의 GBFS와 h_FF(고전 해결기, 5장)로 찾는다 |
+| 대부분 깊이 우선. 휴리스틱을 쓸 수 있지만 3장 휴리스틱은 수정이 필요 (11쪽) | task 분해는 SHOP3의 깊이 우선 탐색 그대로. goal task 안의 action 열은 APL 3장의 GBFS와 h_FF(고전 탐색, 5장)로 찾는다 |
 | totally-ordered goal task는 down-then-forward(GDP, GoDeL) (12쪽) | SHOP3의 forward 분해에 그대로 들어맞는다 |
 | GTPyhop의 multigoal과 `m_split_multigoal` | `and` 목표는 나누지 않는다(규칙 5, 8장) |
 
 ## 10. 한계와 주의
 
 - **goal task는 action만 쓴다.** operator로만 정의한 행동은 goal task가 길을 찾을 때 쓰이지 않는다. action이 없는 domain에서 goal method가 실패하면 계획이 없다. 기존 operator를 goal task에 쓰려면 3장의 규칙에 맞춰 `:action`/`.Action`으로 다시 쓴다.
-- **최단 계획을 보장하지 않는다.** 해결기의 GBFS는 목표에 가까워 보이는 state부터 펼칠 뿐 최단을 증명하지 않는다. 최단 계획이 필요한 곳은 goal method로 방법을 정해 준다. landmark는 없다.
-- **state가 아주 많으면 오래 걸릴 수 있다.** 해결기는 같은 state를 한 번만 펼치므로 경로 수가 아니라 state 수만큼 걸린다. delete 때문에만 막히는 목표(delete를 무시하면 닿지만 실제로는 닿지 않는 목표)는 `MaxStepsPerGoal` 안의 state를 다 봐야 "계획 없음"이 나온다. 그래서 서비스에서는 항상 `PlanOptions.TimeLimit`을 정한다.
-- **해결기가 다룰 수 없는 goal이나 action은 예외다**(5장). 검사는 처음 goal task에서, 해결기를 부를 때 한다. 해결기를 한 번도 부르지 않은 실행은 문제를 드러내지 않으므로, domain을 바꾸면 해결기를 부르는 problem으로 시험한다.
+- **최단 계획을 보장하지 않는다.** 고전 탐색의 GBFS는 목표에 가까워 보이는 state부터 펼칠 뿐 최단을 증명하지 않는다. 최단 계획이 필요한 곳은 goal method로 방법을 정해 준다. landmark는 없다.
+- **state가 아주 많으면 오래 걸릴 수 있다.** 고전 탐색은 같은 state를 한 번만 펼치므로 경로 수가 아니라 state 수만큼 걸린다. delete 때문에만 막히는 목표(delete를 무시하면 닿지만 실제로는 닿지 않는 목표)는 `MaxStepsPerGoal` 안의 state를 다 봐야 "계획 없음"이 나온다. 그래서 서비스에서는 항상 `PlanOptions.TimeLimit`을 정한다.
+- **고전 탐색이 다룰 수 없는 goal이나 action은 예외다**(5장). 검사는 처음 goal task에서, 고전 탐색을 부를 때 한다. 고전 탐색을 한 번도 부르지 않은 실행은 문제를 드러내지 않으므로, domain을 바꾸면 고전 탐색을 부르는 problem으로 시험한다.
 - **Lisp 원본과 비교하지 않는다.** goal task는 Lisp 원본에 없는 기능이다. hybrid 결과의 기대값은 손으로 따진 값과 목표 만족 검사로 정한다(ADR-001의 비교 대상이 아니다. ADR-001이 요구하는 대로 이 차이는 [ADR-023](adr/ADR-023-action-schema-goal-tasks.md)에 기록했다). goal task가 없는 problem은 두 라이브러리 모두 계속 Lisp 원본과 같다. `:action`과 `:types`를 쓴 domain도 goal task가 없으면 Lisp 원본과 같은 계획을 낸다.
 - **`:action`이 Lisp 원본과 다른 점**([ADR-023](adr/ADR-023-action-schema-goal-tasks.md)):
   - 원본은 type을 `enforce`로 검사해서, 잘못된 type의 인자로 action을 부르면 오류를 낸다. C#은 type이 보통 atom이라 그 action을 적용할 수 없을 뿐이다(backtrack).
@@ -469,8 +472,8 @@ both:         (!PAINT-WALL) (!LAY-CARPET)
   - 원본은 선언하지 않은 supertype을 거부한다. C#은 받는다.
   - 원본은 `!LOAD`처럼 Common Lisp에 이미 있는 이름의 action을 정의하지 못한다(SBCL 패키지 잠금). C#은 된다.
   - numeric fluent 갱신, `either`, type 없는 `forall` 변수, 겹친 effect `forall`은 원본은 받지만 C#은 정의 오류다.
-- **`Which.Random`에서도 goal task의 후보는 섞지 않는다.** 보통 method와 그 precondition의 binding은 Lisp 원본처럼 섞지만, goal task의 후보(`GOAL-HOLDS` binding, goal method, 해결기의 계획)는 항상 위 규칙의 순서대로 시도한다.
-- **"정의 순서"는 action과 method를 소스(`.lisp` 텍스트나 빌더 호출)에 적은 순서다.** 해결기는 같은 h 값이면 먼저 정의한 action부터 시도한다.
+- **`Which.Random`에서도 goal task의 후보는 섞지 않는다.** 보통 method와 그 precondition의 binding은 Lisp 원본처럼 섞지만, goal task의 후보(`GOAL-HOLDS` binding, goal method, 고전 탐색의 계획)는 항상 위 규칙의 순서대로 시도한다.
+- **"정의 순서"는 action과 method를 소스(`.lisp` 텍스트나 빌더 호출)에 적은 순서다.** 고전 탐색은 같은 h 값이면 먼저 정의한 action부터 시도한다.
 - **고리 검사와 `MaxStepsPerGoal`은 goal task 하나를 쫓는 동안(pursuit)에 적용된다.** 다시 건 goal task는 처음 goal task의 pursuit를 이어받는다. 그 밖의 `(:goal g)`는 `g`가 같아도 새 pursuit를 시작한다. 예: problem에 같은 goal task가 두 번 있거나, 뒤의 task가 목표를 깨서 사용자가 다시 건 경우.
   - goal method의 subtasks가 같은 `g`의 goal task로 재귀하면 그 task도 새 pursuit다. 그래서 이런 재귀는 보통 SHOP3 method의 재귀처럼 `DepthCutoff`나 `TimeLimit`으로만 막힌다.
 - **`:unordered` 안에서 pursuit가 바뀌어 붙을 수 있다.** pursuit는 다시 건 goal task 객체를 참조로 알아본다. `:unordered` task list 안에 다시 건 goal task와 같은 모양의 새 goal task가 나란히 있으면, 플래너가 둘 중 어느 것을 먼저 꺼내느냐에 따라 pursuit가 다른 쪽에 이어질 수 있다. 계획이 목표를 만족한다는 점은 같고, 고리 검사와 상한이 어느 task에 적용되는지만 달라진다.
@@ -479,7 +482,7 @@ both:         (!PAINT-WALL) (!LAY-CARPET)
 
 ## 관련 문서
 
-- [ADR-023](adr/ADR-023-action-schema-goal-tasks.md) — 이 기능의 제약: `HybridShop3Library`만 goal task를 푼다, action과 고전 해결기, 예외, Lisp 원본과의 차이 (이전 결정: [ADR-022](adr/ADR-022-hybrid-classical-goal-search.md), [ADR-019](adr/ADR-019-hybrid-search-guidance.md), [ADR-018](adr/ADR-018-goal-tasks-only-in-hybrid.md), [ADR-017](adr/ADR-017-hybrid-goal-tasks.md))
+- [ADR-023](adr/ADR-023-action-schema-goal-tasks.md) — 이 기능의 제약: `HybridShop3Library`만 goal task를 푼다, action과 고전 탐색, 예외, Lisp 원본과의 차이 (이전 결정: [ADR-022](adr/ADR-022-hybrid-classical-goal-search.md), [ADR-019](adr/ADR-019-hybrid-search-guidance.md), [ADR-018](adr/ADR-018-goal-tasks-only-in-hybrid.md), [ADR-017](adr/ADR-017-hybrid-goal-tasks.md))
 - [ADR-021](adr/ADR-021-goal-task-definition.md) — goal task의 정의
 - [getting-started.md](getting-started.md) — Shop3 C# 버전의 기본 사용법
 - 설계: [docs/superpowers/specs/2026-12-08-hybrid-shop3-design.md](superpowers/specs/2026-12-08-hybrid-shop3-design.md), 고전 탐색: [docs/superpowers/specs/2026-12-10-hybrid-classical-goal-search-design.md](superpowers/specs/2026-12-10-hybrid-classical-goal-search-design.md), action: [docs/superpowers/specs/2026-12-11-action-schema-design.md](superpowers/specs/2026-12-11-action-schema-design.md)

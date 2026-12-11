@@ -248,7 +248,7 @@ internal static class PddlAction
         if (head is not Cons { Car: Symbol { IsKeyword: false } name } hc)
             throw new RuleViolation($"the head {P(head)} must be (name ?param ...)");
         if (name.Name.StartsWith("!!", StringComparison.Ordinal))
-            throw new RuleViolation($"an action name must not start with !! ({P(name)}): !! marks an internal operator, which the goal-task solver never uses");
+            throw new RuleViolation($"an action name must not start with !! ({P(name)}): !! marks an internal operator, which classical search never uses");
         var parameters = new HashSet<Symbol>();
         foreach (var p in Lisp.Iterate(hc.Cdr))
         {
@@ -320,12 +320,12 @@ internal static class PddlAction
                 + "Use a static fact instead, e.g. (different ?a ?b) listed in the problem for each pair that differs");
         if (ReferenceEquals(s, Imply))
             throw new RuleViolation(
-                $"IMPLY is not allowed in an action precondition: the classical solver cannot plan with it. "
+                $"IMPLY is not allowed in an action precondition: classical search cannot plan with it. "
                 + $"Write (imply a b) as (or (not a) b), with each NOT around a single atom: {P(expr)}");
         if (ReferenceEquals(s, Not)
             && (Lisp.Length(c) != 2 || ((Cons)c.Cdr).Car is not Cons { Car: Symbol { IsKeyword: false } a } || IsConnective(a)))
             throw new RuleViolation(
-                $"NOT in an action precondition may only wrap a single atom, as the classical solver negates only atoms; "
+                $"NOT in an action precondition may only wrap a single atom, as classical search negates only atoms; "
                 + $"move the NOT inward (e.g. (not (and a b)) as (or (not a) (not b))): {P(expr)}");
         if (ReferenceEquals(s, And) || ReferenceEquals(s, Or) || ReferenceEquals(s, Not))
         {

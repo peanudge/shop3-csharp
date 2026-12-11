@@ -7,7 +7,7 @@ using Shop3.Syntax;
 namespace Shop3.Hybrid.Classical;
 
 /// <summary>
-/// Which plans of ground actions reach a goal from this state? The goal reducer's entry to the classical solver
+/// Which plans of ground actions reach a goal from this state? The goal reducer's entry to classical search
 /// (spec 2026-12-11 §4.4). It plans with the domain's declared actions only (<see cref="OperatorKind.Action"/>). It
 /// compiles them once, grounds them once, and keeps that grounding while the states it is asked about stay inside its
 /// closure; a state with a dynamic atom outside it is grounded again. What it cannot handle throws

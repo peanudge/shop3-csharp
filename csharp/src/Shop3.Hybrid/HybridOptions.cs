@@ -4,7 +4,7 @@ namespace Shop3.Hybrid;
 /// Options of <see cref="HybridShop3Library.FindPlans"/>, how goal tasks <c>(:goal g)</c> are pursued. There is no on/off
 /// switch: <see cref="HybridShop3Library"/> always plans goal tasks, and <c>Shop3Library</c> never does (ADR-018).
 /// <para>
-/// A goal task is planned by its goal methods first, then by a classical solver over the domain's declared actions
+/// A goal task is planned by its goal methods first, then by classical search over the domain's declared actions
 /// (<c>:action</c>, builder <c>.Action</c>): it grounds them, and greedy best-first search on h_FF finds plans to the
 /// goal; each plan is one candidate, the next plan comes when the planner backtracks into the goal task. Plain
 /// operators are never used, and a domain without actions gets no plan from the solver. A goal or action the solver

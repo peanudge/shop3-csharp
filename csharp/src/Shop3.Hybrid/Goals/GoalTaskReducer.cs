@@ -40,7 +40,7 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
     /// <summary>The goal tasks among <see cref="rePosted"/> that a <c>GOAL-PLAN</c> candidate posted again.</summary>
     readonly HashSet<object> planRePosts = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>The classical solver, set up from the planner's domain on the first goal task (<see cref="Prepare"/>).</summary>
+    /// <summary>Classical search, set up from the planner's domain on the first goal task (<see cref="Prepare"/>).</summary>
     ClassicalGoalSearch? classical;
 
     /// <summary>
@@ -49,10 +49,10 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
     /// </summary>
     internal int FalsePlanRePosts { get; private set; }
 
-    /// <summary>The classical solver's size limits; lowered only by tests.</summary>
+    /// <summary>Classical search's size limits; lowered only by tests.</summary>
     internal ClassicalLimits Limits { get; init; } = ClassicalLimits.Default;
 
-    /// <summary>The classical solver, once the first goal task set it up. Tests only.</summary>
+    /// <summary>Classical search, once the first goal task set it up. Tests only.</summary>
     internal ClassicalGoalSearch? Solver => classical;
 
     public bool Claims(Symbol taskName) => ReferenceEquals(taskName, GoalKw);
@@ -109,7 +109,7 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
                 }
             }
 
-            // Rule 3 (spec 2026-12-11 §4.4): the classical solver's plans over the declared actions, within the
+            // Rule 3 (spec 2026-12-11 §4.4): classical search's plans over the declared actions, within the
             // pursuit's remaining steps. Out of plans, there is no other candidate.
             if (!classical!.HasActions) yield break;
             var plans = classical.Plans(context.Prover, context.State, goal, options.MaxStepsPerGoal - steps,
@@ -160,7 +160,7 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
     }
 
     /// <summary>
-    /// On the first goal task: sets up the classical solver with the planner's domain, its compiled actions and its
+    /// On the first goal task: sets up classical search with the planner's domain, its compiled actions and its
     /// grounding cache. Throws <see cref="ShopPlanningException"/>, naming <paramref name="goal"/>, for an action the
     /// solver cannot compile, even when the goal already holds.
     /// </summary>

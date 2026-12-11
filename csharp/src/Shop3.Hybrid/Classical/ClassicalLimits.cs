@@ -1,7 +1,7 @@
 namespace Shop3.Hybrid.Classical;
 
 /// <summary>
-/// How big may the classical solver's search space get? Beyond these limits a goal task throws (spec 2026-12-11 §4.4).
+/// How big may the search space of classical search get? Beyond these limits a goal task throws (spec 2026-12-11 §4.4).
 /// Immutable: <see cref="Default"/> is the production value; tests lower it through <c>GoalTaskReducer.Limits</c>.
 /// </summary>
 internal sealed record ClassicalLimits

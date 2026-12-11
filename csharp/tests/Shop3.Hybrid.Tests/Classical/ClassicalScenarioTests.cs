@@ -9,7 +9,7 @@ using Shop3.Unification;
 namespace Shop3.Hybrid.Tests.Classical;
 
 /// <summary>
-/// The classical solver against an oracle over every hybrid scenario of the test suite: does each plan end in a state
+/// Classical search against an oracle over every hybrid scenario of the test suite: does each plan end in a state
 /// where the goals hold, is a plan found exactly when one is expected, and does no goal posted again after a
 /// <c>GOAL-PLAN</c> turn out false? Also goals that fail inside methods, <c>:unordered</c> siblings, and concurrent
 /// calls.
