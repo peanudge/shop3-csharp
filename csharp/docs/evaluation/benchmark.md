@@ -75,23 +75,24 @@ python3 scripts/bench/gen-lab.py --positions 16384 --empty 32 --moves 8 --out je
 
 ## HybridShop3 goal task: action으로 푸는 고전 탐색
 
-"목표만 주면, 고전 계획처럼 type으로 action을 줄이고 GBFS로 빠르게 찾나?"를 잰 것이다. 예제는 `samples/GettingStarted/Examples/HybridClassicalExample.cs`이고, `dotnet run -c Release --project samples/GettingStarted`로 다시 잴 수 있다 (2026-12-11, ADR-023 적용 후).
+"목표만 주면, 고전 계획처럼 type으로 action을 줄이고 GBFS로 빠르게 찾나?"를 잰 것이다. 예제는 `samples/GettingStarted/Examples/HybridClassicalExample.cs`이고, `dotnet run -c Release --project samples/GettingStarted`로 다시 잴 수 있다 (2026-12-11, ADR-026 빌더 type으로 예제를 다시 쓴 뒤).
 
 - 기기: Mac14,10 (Apple M2 Pro, 12코어), RAM 32 GB, macOS (Darwin 25.4), .NET SDK 10.0.404 (Release 빌드)
-- 세계: 로봇 하나가 소포 N개를 방에서 방으로 옮긴다(한 번에 하나). 방 R개, 복도 R/2개가 한 줄로 이어진다. goal task 하나 `(:goal (and (at p1 roomR) …))`. goal method는 없다. `!move`, `!pick`, `!drop`은 `.Action(...)`으로 선언한 action이다. 정적 type 사실 `(robot ?r)`, `(room ?x)`, `(hallway ?x)`, `(package ?p)`, `(connected ?a ?b)`와 정적 axiom `(place ?x)`.
+- 세계: 로봇 하나가 소포 N개를 방에서 방으로 옮긴다(한 번에 하나). 방 R개, 복도 R/2개가 한 줄로 이어진다. goal task 하나 `(:goal (and (at p1 roomR) …))`. goal method는 없다. `!move`, `!pick`, `!drop`은 `.Action(...)`으로 선언한 action이고, head 변수에 type이 붙어 있다(ADR-026). type 계층은 `TypeHierarchy`(place 아래 room·hallway, robot, package)를 `.Types(...)`로 등록한다. 정적 사실은 `ProblemBuilder.Objects(...)`가 넣는 type 사실과 `(connected ?a ?b)`, 정적 axiom은 계층에서 나온 `(place ?x)`다.
 - 옵션: `MaxStepsPerGoal = 100`, 실행마다 `TimeLimit = 5 s`, `:which :first`. 깊이 우선 경로는 없어졌으므로(ADR-023) 비교 열이 없다.
-- 시간: 프로세스 안 `FindPlans` 한 번의 wall time(Stopwatch). 기동은 빼고 JIT는 넣었다. `dotnet run` 3회, 아래는 가운데 값. 3회 값: (2, 4) 19/18/18 ms, (4, 8) 6/6/5 ms, (6, 12) 27/26/25 ms.
+- 시간: 프로세스 안 `FindPlans` 한 번의 wall time(Stopwatch). 기동은 빼고 JIT는 넣었다. `dotnet run` 3회, 아래는 가운데 값. 3회 값: (2, 4) 17/17/17 ms, (4, 8) 8/8/8 ms, (6, 12) 30/30/30 ms.
 
 | (소포, 방) | 단계 | 시간 (ms) |
 |---|---|---|
-| (2, 4) | 14 | 18 |
-| (4, 8) | 36 | 6 |
-| (6, 12) | 88 | 26 |
+| (2, 4) | 14 | 17 |
+| (4, 8) | 40 | 8 |
+| (6, 12) | 84 | 30 |
 
-- 단계 수는 810d7a9 측정(아래 기록)과 같다. operator를 action으로 바꿔도 고전 탐색이 찾는 계획의 길이는 바뀌지 않았다.
-- 시간은 (4, 8) 5 → 6 ms, (6, 12) 20 → 26 ms로 조금 늘었다. 두 측정은 다른 날 다른 코드에서 쟀고, 이 차이가 무엇 때문인지(코드 변화인지 실행 간 흔들림인지)는 따로 확인하지 않았다.
-- (2, 4)의 18 ms는 대부분 첫 실행의 JIT 시간일 것으로 본다((4, 8)이 6 ms인 것과 비교한 추정이며, JIT 시간을 따로 재지는 않았다).
-- **계획은 가장 짧지 않다.** GBFS는 목표에 가까워 보이는 state부터 펼칠 뿐 길이를 최소화하지 않는다. (6, 12)의 88단계에는 소포를 중간 방에 내려놓았다가 다시 드는 우회가 들어 있다. 계획 길이가 `MaxStepsPerGoal`(100)을 넘으면 고전 탐색은 그 계획을 내지 못한다.
+- ADR-023 적용 직후(예제가 type 사실을 `pre:`에 직접 적고 계층을 `.Axiom`으로 적던 때)의 값은 14/36/88단계, 18/6/26 ms였다. 그 단계 수는 810d7a9 측정(아래 기록)과 같았다.
+- 빌더 type으로 다시 쓴 뒤 (4, 8)은 36 → 40단계, (6, 12)는 88 → 84단계가 되었다. ground action 수는 같다((2, 4)에서 `!move` 10, `!pick` 8, `!drop` 8, `HybridClassicalExampleTests`가 고정한다). type atom이 precondition 맨 앞으로 옮겨지고 초기 사실의 순서도 바뀌어, GBFS가 h_FF 값이 같은 state 중 먼저 펼치는 것이 달라졌기 때문으로 본다(원인은 따로 확인하지 않았다).
+- 시간 차이((4, 8) 6 → 8 ms, (6, 12) 26 → 30 ms)는 계획 길이와 펼친 state가 달라진 것과 섞여 있어 type 문법의 비용으로 읽지 않는다. 엔진은 바뀌지 않았다.
+- (2, 4)의 17 ms는 대부분 첫 실행의 JIT 시간일 것으로 본다((4, 8)이 6 ms인 것과 비교한 추정이며, JIT 시간을 따로 재지는 않았다).
+- **계획은 가장 짧지 않다.** GBFS는 목표에 가까워 보이는 state부터 펼칠 뿐 길이를 최소화하지 않는다. (6, 12)의 84단계에는 소포를 중간 방(p1은 room3과 room9, p4는 room3)에 내려놓았다가 다시 드는 우회가 들어 있다. 계획 길이가 `MaxStepsPerGoal`(100)을 넘으면 고전 탐색은 그 계획을 내지 못한다.
 - GBFS가 펼친 state 수(`GbfsSearch.Expansions`)는 `internal`이라 공개 API로 읽을 수 없어 기록하지 않았다. `PlanResult.Expansions`는 바깥 HTN 탐색의 수라서 이것과 다르다.
 
 ### 기록: 810d7a9 시점 측정 (Classical vs DepthFirst)
