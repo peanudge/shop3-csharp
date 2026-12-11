@@ -153,3 +153,4 @@ projection은 14~46개 action이었고, h_FF 1회는 0.04~0.3 ms였다. 기존 h
 - 긴 계획의 안내 문제(배달 (16,32))는 그대로 남는다. 대신 goal method로 목표를 나누거나, 별도 ADR로 탐색 기법을 정한다.
 - `ClassicalGoalSearch.Groundings` 같은 grounding 전제의 내부 카운터와 그것을 쓰는 테스트가 바뀐다.
 - `docs/hybrid.md` 5장의 "grounding" 설명과 크기 상한 설명을 고쳐야 한다.
+- 운영 범위: 3초 안에 끝나는 문제 크기를 hybrid.md 5장 '3초 운영 범위'에 정의한다 (2026-12-11 결정: 더 큰 규모로 키우는 일은 목표가 아니다).
