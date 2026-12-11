@@ -31,7 +31,8 @@ internal static class TypeAtoms
             if (ReferenceEquals(head, RandomK))
             {
                 var goal = Lisp.Iterate(c.Cdr).Single();
-                var conjuncts = goal is Cons { Car: var g } gc && ReferenceEquals(g, AndS) ? gc.Cdr : Lisp.List(goal);
+                var conjuncts = Lisp.IsNil(goal) ? Symbol.Nil
+                    : goal is Cons { Car: var g } gc && ReferenceEquals(g, AndS) ? gc.Cdr : Lisp.List(goal);
                 return Lisp.List(RandomK, new Cons(AndS, Append(atoms, conjuncts)));
             }
         }
@@ -75,7 +76,7 @@ internal static class TypeAtoms
 
     /// <summary>
     /// The <c>(:types ...)</c> item for <paramref name="types"/>: subtypes as <c>name - parent</c> in creation order,
-    /// then the root types (directly under <c>object</c>) by name. NIL when the hierarchy is empty.
+    /// then the root types (directly under <c>object</c>), names only, also in creation order. NIL when the hierarchy is empty.
     /// </summary>
     public static object TypesItem(TypeHierarchy types)
     {

@@ -6,6 +6,10 @@ namespace Shop3.Building;
 /// One PDDL-style type hierarchy for the builder (ADR-026). Every type is made here, so registering the hierarchy
 /// with <see cref="DomainBuilder.Types"/> registers all of them: none can be left out. Types stay readable after they
 /// become atoms (<see cref="Types"/>, <see cref="SubtypesOf"/>), for tools built on top of the builder.
+/// <para>A hierarchy only grows: types can be added at any time and are never removed or changed. A domain or problem
+/// reads it when it is built (<see cref="DomainBuilder.Build"/> writes the <c>(:types ...)</c> item from the types
+/// made so far), so make every type before building. It is not thread-safe: make the types on one thread, or before
+/// sharing it; reading it from several threads once no more types are added is safe.</para>
 /// </summary>
 public sealed class TypeHierarchy
 {

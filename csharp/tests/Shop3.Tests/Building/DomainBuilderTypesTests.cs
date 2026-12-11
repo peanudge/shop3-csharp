@@ -255,4 +255,27 @@ public class DomainBuilderTypesTests
         Assert.Contains("?B", e.Message);
         Assert.Contains("BOX", e.Message);
     }
+
+    [Fact] public void RejectedAction_LeavesNoTypeRecord()
+    {
+        // A caller that catches the rejection and goes on must not see Build() fail on the item it never added.
+        var b = new DomainBuilder("d");
+        Assert.Throws<ArgumentException>(() => b.Action(
+            head: Task("!bad", Var("x", robotT)),
+            add: [Fact("at", Var("x"), Var("free"))]));
+        var built = b.Operator(head: Task("!ok")).Build();
+        Assert.Single(built.Operators, o => o.Key.Name == "!OK");
+    }
+
+    [Fact] public void PickRandomAlways_TypedHead_NoNilConjunct()
+    {
+        var r = Var("r", robotT);
+        var built = new DomainBuilder("d")
+            .Types(types)
+            .Operator(
+                head: Task("!any", r),
+                pre: PickRandom(Always))
+            .Build();
+        Assert.Equal("(:RANDOM (AND (ROBOT ?R)))", Pre(built, "!ANY"));
+    }
 }

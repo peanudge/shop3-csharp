@@ -23,6 +23,7 @@ public class TypedPlanningTests
     {
         var types = new TypeHierarchy();
         var packageT = types.Type("package");
+        var boxT = types.Type("box");
         var p = Var("p", packageT);
         var x = Var("x");
         var domain = new DomainBuilder("d")
@@ -40,7 +41,7 @@ public class TypedPlanningTests
             .Build();
         var problem = new ProblemBuilder("p", "d")
             .Types(types)
-            .Objects(("p1", packageT))
+            .Objects(("p1", packageT), ("box9", boxT))  // box9 is an object of another type
             .Tasks(Task("deliver", obj))
             .Build();
 

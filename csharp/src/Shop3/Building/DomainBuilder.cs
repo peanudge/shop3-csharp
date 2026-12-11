@@ -68,11 +68,14 @@ public sealed class DomainBuilder
         return this;
     }
 
-    /// <summary>Records the typed head variables for <see cref="Build"/> and puts their type atoms first in <paramref name="goalList"/>.</summary>
-    object WithHeadTypes(object goalList, TaskExpr head, string kind)
+    /// <summary>
+    /// Adds <paramref name="item"/> and records its typed head variables for <see cref="Build"/>'s check. Only items
+    /// actually added are recorded: a call rejected before this point leaves nothing behind.
+    /// </summary>
+    void AddItem(object item, TaskExpr head, string kind)
     {
+        items.Add(item);
         foreach (var (v, t) in head.ParamTypes) typeUses.Add((v, t, $"{kind} {SExprPrinter.Prin1(head.Sexpr)}"));
-        return TypeAtoms.Prepend(goalList, head.ParamTypes);
     }
 
     /// <summary>
@@ -105,12 +108,12 @@ public sealed class DomainBuilder
         var item = new List<object>
         {
             OperatorK, head.Sexpr,
-            WithHeadTypes(pre is { } p ? Dsl.GoalList(p) : Symbol.Nil, head, "operator"),
+            TypeAtoms.Prepend(pre is { } p ? Dsl.GoalList(p) : Symbol.Nil, head.ParamTypes),
             delete?.Sexpr ?? Symbol.Nil,
             add?.Sexpr ?? Symbol.Nil,
         };
         if (cost is { } c) item.Add(Dsl.Req(c.Sexpr, "cost"));
-        items.Add(Lisp.List([.. item]));
+        AddItem(Lisp.List([.. item]), head, "operator");
         return this;
     }
 
@@ -124,7 +127,7 @@ public sealed class DomainBuilder
     {
         if (Dsl.Req(head.Sexpr, "action head") is not Cons { Car: Symbol { IsPrimitive: true } })
             throw new ArgumentException($"action head {SExprPrinter.Prin1(head.Sexpr)} must be a primitive task (Task(\"!name\", ...))", nameof(head));
-        object preList = WithHeadTypes(pre is { } p ? Dsl.GoalList(p) : Symbol.Nil, head, "action");
+        object preList = TypeAtoms.Prepend(pre is { } p ? Dsl.GoalList(p) : Symbol.Nil, head.ParamTypes);
         object delList = delete?.Sexpr ?? Symbol.Nil, addList = add?.Sexpr ?? Symbol.Nil;
         try
         {
@@ -136,7 +139,7 @@ public sealed class DomainBuilder
         }
         var item = new List<object> { ActionK, head.Sexpr, preList, delList, addList };
         if (cost is { } c) item.Add(Dsl.Req(c.Sexpr, "cost"));
-        items.Add(Lisp.List([.. item]));
+        AddItem(Lisp.List([.. item]), head, "action");
         return this;
     }
 
@@ -172,7 +175,6 @@ public sealed class DomainBuilder
         var item = new List<object> { MethodK };
         if (id is not null) item.Add(id);
         item.Add(head.Sexpr);
-        WithHeadTypes(Symbol.Nil, head, "method");
         foreach (var b in branches)
         {
             ArgumentNullException.ThrowIfNull(b, nameof(branches));
@@ -180,7 +182,7 @@ public sealed class DomainBuilder
             item.Add(TypeAtoms.Prepend(b.Precondition, head.ParamTypes));
             item.Add(b.TaskNet);
         }
-        items.Add(Lisp.List([.. item]));
+        AddItem(Lisp.List([.. item]), head, "method");
         return this;
     }
 
