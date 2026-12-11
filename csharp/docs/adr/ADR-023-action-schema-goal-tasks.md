@@ -72,7 +72,7 @@ action을 정의할 때 아래를 검사한다. 어기면 parser는 `DomainParse
 
 다음은 `ShopPlanningException`(`Shop3Exception`)을 던진다. 메시지에 goal과 이유를 넣는다. 조용히 다른 경로로 넘어가지 않는다.
 
-- `g`를 grounding할 수 없다. `g`에 R3a의 형식이나 동적 axiom이 있다.
+- `g`를 grounding할 수 없다. `g`에 R3a의 형식이나 동적 axiom이 있다. (→ ADR-027: grounding하지 않으므로 "`g`를 compile할 수 없다". 조건과 메시지는 같다.)
 - → ADR-027이 대체. grounding이 `ClassicalLimits`를 넘는다: ground action 200,000개, 동적 ground atom 100,000개, `g`를 펼친 연언 1,000개.
 - **R3b:** action precondition이 쓰는 axiom이 정적이 아니다(동적 axiom). 또는 effect `forall`의 bounds가 정적 사실이 아니다.
 - **R4:** 그 밖에 고전 탐색이 action을 compile하지 못한다. 예: `(exists (?b) (not (broken ?b)))`처럼 양의 atom이 정하지 않는 변수를 `not` 안에서만 쓴다.
@@ -123,7 +123,7 @@ ADR-021(goal task의 정의)의 Constraint는 그대로 유효하다. 다만 ADR
 - **pursuit:** 다시 건 goal task는 처음 goal task의 pursuit를 이어받는다. pursuit는 지나간 state를 기억하고, 이미 지난 state에 들어오면 후보를 내지 않는다.
 - **`:unordered` 이어 가기:** `GOAL-PLAN` 뒤에 다시 건 goal이 거짓이면(형제 task가 `g`를 깬 경우) 실패로 보지 않고 pursuit를 이어 간다. goal method를 먼저, 그다음 남은 단계로 고전 탐색을 다시 부른다. 형제 task가 없는데 거짓이면 고전 탐색과 Planner가 어긋난 것이며, 테스트가 내부 카운터로 그런 경우가 없음을 확인한다.
 - → ADR-027이 대체. **취소와 시간:** `TimeLimit`과 취소는 grounding 중과 GBFS 펼침마다 `checkLimits()`로 확인한다.
-- **상태:** 한 `FindPlans` 호출에 reducer와 고전 탐색, grounding 캐시를 하나씩 만든다. 정적 가변 상태를 두지 않는다(ADR-007). `Shop3.Hybrid.Classical`의 형식은 모두 `internal`이다.
+- **상태:** 한 `FindPlans` 호출에 reducer와 고전 탐색, grounding 캐시를 하나씩 만든다(→ ADR-027: grounding 캐시는 없다. projection은 `Plans` 호출마다 만든다). 정적 가변 상태를 두지 않는다(ADR-007). `Shop3.Hybrid.Classical`의 형식은 모두 `internal`이다.
 
 ### Lisp 원본과의 차이 (ADR-001)
 

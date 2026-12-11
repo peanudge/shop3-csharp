@@ -173,6 +173,28 @@ python3 scripts/bench/gen-lab.py --positions 16384 --empty 32 --moves 8 --out je
 - 시도했다가 되돌린 것: conjunction을 동적 앞부분과 정적 뒷부분으로 나눠 뒷부분의 답을 재사용했다. 배달은 빨라지지 않았고 랙 실험실은 느려졌다(랙 8랙 노드당 successor 약 4 ms → 8 ms). 비용이 정적 atom이 아니라 동적 atom의 조인에 있었다.
 - 남은 비용은 플래너의 theorem prover와 `OperatorApplication.Apply`다. `Apply`로 다음 state를 만드는 것은 ADR-027 Constraint다. prover 대신 고전 탐색 전용 조인을 쓰려면 prover와 같은 satisfier 순서를 내는 새 증명 코드가 필요하다. 이는 작업용 state 비용 조정(구현자 재량)을 넘는 설계 변경이라 여기서 멈췄다. `MaxReachabilityAtoms` 기본값은 바꾸지 않았다(배달의 도달 검사는 2.7 ms다).
 
+**변수 목표 (최종 리뷰 I1, 2026-12-11)**
+
+"t1을 rack N의 아무 slot에"를 `(and (tube-in t1 ?s) (slot-of ?s rackN))`로 쓰면, 고치기 전에는 ground 목표보다 수십 배 느렸다.
+
+- 원인 1: projection이 목표의 literal을 하나씩 따로 봤다. t1은 rack7에 있으므로 `(tube-in t1 r7s1)`이 참이라, 목표가 이미 참인 것처럼 하위 목표를 하나도 만들지 않았다. 그래서 목표 대안이 0개이고 h가 모든 노드에서 "모름"이었다. 탐색이 안내 없이 돌았다.
+- 원인 2: 도달 검사의 지름길(다음 층이 목표에 닿는지 미리 보기)이 ground 목표에만 쓰였다. 그래서 목표 층의 전체 조인(들고 있는 tube 전부 × 빈 slot 전부, 약 18,000 atom)을 다 했다.
+- 고친 것(커밋 `fix(hybrid): seed goal projection jointly; lookahead for statically bound goals`):
+  - projection은 변수가 있는 목표 연언을 join 순서로 함께 증명한다. 정적 `(slot-of ?s rack8)`이 `?s`를 rack8의 96 slot으로 묶고, 그 96개의 `(tube-in t1 r8sK)`가 하위 목표이자 목표 대안이 된다.
+  - 도달 검사의 지름길은 정적 literal을 시작 state에서 묶은 뒤 동적 literal이 ground가 되는 목표에도 쓴다(묶음마다 같은 정확한 확인). 지름길은 "가능"만 앞당기므로 "불가능" 판정은 그대로다.
+- 측정: 위와 같은 기기, Release, 같은 프로세스에서 한 번 데운 뒤 3회의 가운데 값. `MaxStepsPerGoal = 400`. 측정 코드는 임시 테스트로 돌리고 지웠다.
+
+| 경우 | 전 | 후 | projection (전 → 후) | 도달 검사 (전 → 후) | 펼친 노드 (전 → 후) | 계획 길이 |
+|---|---|---|---|---|---|---|
+| ground `(tube-in t1 r8s96)`, 8랙 / 96 tube | 95 ms | 94 ms | 1.5 → 1.5 ms | 17 → 17 ms | 12 → 12 | 6 |
+| 변수, 4랙 / 48 tube, rack4 | 697 ms | **42 ms** | 0.2 → 5.9 ms | 262 → 11 ms | 158 → 8 | 6 |
+| 변수, 8랙 / 96 tube, rack8 | 2,431 ms | **45 ms** | 5.8 → 5.3 ms | 1,056 → 10 ms | 207 → 12 | 6 |
+| 변수, 16랙 / 192 tube, rack16 | 6,118 ms | **108 ms** | 0.7 → 6.9 ms | 2,372 → 22 ms | 207 → 20 | 6 |
+
+- ground 목표는 그대로다(그 경로는 바꾸지 않았다).
+- 남은 비용: 정적 literal이 묶지 않는 변수(예: `(tube-in ?t ?s)`의 `?t`)가 있는 목표는 여전히 projection이 pattern 하위 목표를 쓰고, 도달 검사의 지름길도 쓰지 못한다. 이런 목표는 재지 않았다. ground 목표나 goal method로 나누는 것을 권한다(`docs/hybrid.md` 5장).
+- 도달 검사의 예산은 atom 수만 센다. 조인 시간은 세지 않는다. 그래서 예산 안에서도 큰 조인이 수 초 걸릴 수 있다(위 "전"의 도달 검사). 그 동안에도 `TimeLimit`은 층마다 action마다 확인한다.
+
 이슈 #21 코멘트의 2·3번(계획 길이 상한 분리, 결과 구분, 공개 API, 진행 상황, 상태 수 한도, 취소)은 이 측정의 범위 밖이다. 후속 ADR-028(계획 길이 상한과 결과 구분)과 ADR-029(공개 탐색 API, 진행 상황, 상태 수 한도, 취소)로 다룬다.
 
 ### 기록: 810d7a9 시점 측정 (Classical vs DepthFirst)

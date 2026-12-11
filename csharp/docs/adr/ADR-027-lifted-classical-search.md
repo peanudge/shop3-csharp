@@ -71,6 +71,7 @@ projection은 14~46개 action이었고, h_FF 1회는 0.04~0.3 ms였다. 기존 h
 
 - `Plans`를 부를 때마다 그때 state(시작 state)에서 목표 projection을 한 번 만든다. 목표 projection은 h_FF만을 위한 작은 ground action 집합이다.
   - `g`를 DNF로 바꾸고, 각 연언의 양의 ground 동적 atom 중 시작 state에서 거짓인 것을 하위 목표로 둔다.
+  - 변수가 있는 연언은 양의 literal을 join 순서로 **함께** 시작 state에서 증명한다(아래 action 연언과 같은 규칙). 그래서 정적 literal이 변수를 묶는다. 예: `(and (tube-in t1 ?s) (slot-of ?s rack8))`의 `?s`는 rack8의 slot들이 된다. 모든 동적 atom이 참인 묶음이 있을 때만 그 연언을 "이미 참"으로 본다. 아니면 묶음마다 거짓인 ground 동적 atom을 하위 목표로 둔다. literal 하나씩 따로 보면 `(tube-in t1 r7s1)`이 참이라 목표가 이미 참으로 보이고, h가 모든 노드에서 "모름"이 된다(2026-12-11 최종 리뷰 I1).
   - 하위 목표 atom마다, 그것을 add effect(평범한 atom인 것만)로 만드는 action과 그 action의 DNF 연언을 찾는다. 연언의 양의 literal을 join 순서로 하나씩 시작 state에서 증명해서 변수를 묶는다. 시작 state에 맞는 사실이 없는 동적 literal은 묶지 않고 하위 목표로 남긴다. 정적 literal은 반드시 맞아야 한다.
   - 이렇게 만든 ground action의 동적 precondition 중 시작 state에서 거짓인 것은 다시 하위 목표가 된다. 새 하위 목표가 없을 때까지 반복한다.
   - projection 안에서 그것을 만드는 action이 없는 atom은 거짓이면 action 하나 값으로 친다("낙관적 잎").
@@ -102,7 +103,7 @@ projection은 14~46개 action이었고, h_FF 1회는 0.04~0.3 ms였다. 기존 h
 ### 취소와 시간
 
 - `TimeLimit`과 취소는 펼침마다 `checkLimits()`로 확인한다.
-- projection을 만들 때와 relaxed 도달 검사에서는 action 하나를 처리할 때마다 확인한다.
+- 목표 projection을 만들 때는 하위 목표 하나를 꺼낼 때마다, relaxed 도달 검사에서는 층마다 action 하나를 처리할 때마다 확인한다. (처음 문장은 projection도 "action마다"였다. 2026-12-11 최종 리뷰에서 코드의 동작에 맞췄다. 하위 목표 하나가 만드는 일은 그 atom의 achiever를 묶는 것뿐이라 짧다.)
 
 ### 그대로 유지하는 것
 
@@ -128,16 +129,20 @@ projection은 14~46개 action이었고, h_FF 1회는 0.04~0.3 ms였다. 기존 h
 
 ## Code references
 
-- `src/Shop3.Hybrid/Classical/ClassicalGoalSearch.cs` — 진입점. grounding 캐시(`grounding`, `heuristic`, `Groundings`)를 projection과 lifted 탐색으로 바꾼다.
-- `src/Shop3.Hybrid/Classical/GbfsSearch.cs:67-70` — 노드마다 ground action 전체를 훑는 곳. lifted successor로 바꾼다.
-- `src/Shop3.Hybrid/Classical/Grounder.cs` — `Closure`·`Actions`를 탐색에서 쓰지 않게 된다. `Compile`(R3b, R4 검사와 DNF)은 계속 쓴다.
-- `src/Shop3.Hybrid/Classical/RelaxedPlanHeuristic.cs` — projection 위에서 그대로 쓴다.
-- `src/Shop3.Hybrid/Classical/SolverState.cs`, `GoalTest.cs` — 탐색 state와 목표 판정이 바뀐다.
-- `src/Shop3.Hybrid/Classical/ClassicalLimits.cs` — 상한 셋을 위 규칙대로 바꾼다.
+- `src/Shop3.Hybrid/Classical/ClassicalGoalSearch.cs:52-80` — 진입점 `Plans`. 목표가 이미 참인지 보고, projection과 목표 판정을 만들고, 도달 검사 뒤 lifted GBFS를 돌린다. `:120-131`의 `Guard`가 `ClassicalSolverException`을 goal을 담은 `ShopPlanningException`으로 바꾼다. `:137-152`가 탐색 state를 projection의 atom id로 옮겨 h_FF를 잰다.
+- `src/Shop3.Hybrid/Classical/LiftedSuccessors.cs:88-154` — lifted successor. `Load`가 작업용 state 하나를 재사용하고(정적 atom은 한 번, 동적 atom은 id 순서로), `Expand`가 action마다 DNF 연언을 join 순서로 증명해 `OperatorApplication.Apply`(`:138`)로 다음 state를 만든다. `:157-162`가 동적 atom 상한을 확인한다.
+- `src/Shop3.Hybrid/Classical/LiftedGbfs.cs` — GBFS 규칙((h, 넣은 순서), 더 얕은 깊이로 다시 열기, 목표 state는 펼치지 않음, 깊이 상한). h가 없으면 `Unknown`(`:16`, 큰 유한값)으로 넣고 버리지 않는다. 펼침마다 `checkLimits`(`:75`).
+- `src/Shop3.Hybrid/Classical/SearchState.cs` — 탐색 state(정렬된 동적 atom id).
+- `src/Shop3.Hybrid/Classical/JoinOrder.cs:13` — 연언의 양의 literal 순서: 동적 atom, 정적 관계, 정적 단항(type) 순.
+- `src/Shop3.Hybrid/Classical/GoalProjection.cs` — 목표 projection. `Seed`(`:119-166`)가 목표 연언에서 하위 목표를 만든다(변수가 있으면 함께 증명). `Run`(`:80-105`)이 하위 목표마다 `checkLimits`를 부른다(`:91`). `Join`(`:199`)이 achiever를 시작 state에서 묶는다. 잎 action과 projection 상한은 `AddLeaves`·`Add`.
+- `src/Shop3.Hybrid/Classical/RelaxedReachability.cs` — 도달 검사. `Check`(`:52-102`)가 층마다 action마다 `checkLimits`(`:74`)를 부르고, 예산을 넘으면 `Unknown`. `Lookahead`(`:159`)가 다음 층이 목표에 닿는지 미리 본다(ground 목표, 그리고 정적 literal을 묶으면 동적 literal이 ground가 되는 목표).
+- `src/Shop3.Hybrid/Classical/ClassicalLimits.cs` — 상한 셋(projection action, 동적 atom, 목표 연언)과 도달 검사 예산.
+- `src/Shop3.Hybrid/Classical/Grounder.cs:29` — `Compile`(R3b, R4 검사와 DNF). 미리 grounding하는 코드는 없다.
+- `src/Shop3.Hybrid/Classical/RelaxedPlanHeuristic.cs`, `GoalTest.cs` — projection 위의 h_FF와 목표 판정.
 - `src/Shop3/Planning/OperatorApplication.cs` — successor의 effect를 계산하는 유일한 곳.
-- `tests/Shop3.Hybrid.Tests/Classical/ClassicalIntegrationTests.cs` — `Groundings` 카운터를 assert하는 테스트 4개를 새 구조의 카운터로 바꾼다.
-- `tests/Shop3.Hybrid.Tests/GoalActionTests.cs` — `GoalInsideMethod`, `GoalWithStaticAxiomAndForall`의 기대 계획 순서를 목표 만족과 길이로 바꾼다.
-- `docs/evaluation/benchmark.md` — 합성 랙 실험실과 배달 예제의 측정을 기록하고, 받아들이는 기준으로 쓴다.
+- `tests/Shop3.Hybrid.Tests/Classical/ClassicalIntegrationTests.cs` — 새 구조의 카운터(`Projections`, `UnreachableVerdicts`, `LastReachability`)와 랙 실험실 8랙 끝까지 테스트(ground 목표, 변수 목표).
+- `tests/Shop3.Hybrid.Tests/GoalActionTests.cs:107`, `:181` — `GoalInsideMethod`, `GoalWithStaticAxiomAndForall`은 계획 순서 대신 목표 만족과 길이를 확인한다.
+- `docs/evaluation/benchmark.md` — 합성 랙 실험실과 배달 예제의 측정, 받아들이는 기준의 판정.
 
 ## Consequences
 

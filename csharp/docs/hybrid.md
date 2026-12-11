@@ -314,7 +314,10 @@ goal method로 풀리지 않으면, goal task는 **고전 탐색(classical searc
   - 깊이 우선과 다른 점: 깊이 우선은 막히면 바로 직전 갈림길로 되돌아간다. GBFS는 되돌아가지 않고, 지금까지 본 갈림길 전부 중 가장 유망한 곳으로 건너뛴다. 같은 state는 한 번만 펼친다(더 짧은 경로로 닿으면 다시 펼친다).
 - **h_FF** — "delete를 무시하면 목표까지 action이 몇 개 필요한가?" GBFS가 "가까워 보이는" 정도를 이 수로 잰다. 비유하면 "길이 막혀도 상관없다고 치면 몇 걸음인가"이다. 목표 projection 위에서 계산하고, 순서만 정한다. h로 state를 버리지 않는다.
 - **도달 검사** — "delete를 무시해도 목표에 닿지 못하나?" 탐색 전에 한 번, 지금 state에서 delete를 무시하고 action을 층마다 적용해 본다. 고정점까지 가도 목표가 증명되지 않으면 실제로도 닿지 않으므로 바로 "계획 없음"이다. 예: 어떤 action도 `(on missing)`을 만들지 않으면 `(:goal (on missing))`은 탐색 없이 끝난다.
+  - 검사는 다음 층이 목표에 닿는지 먼저 싸게 확인하고, 닿으면 그 층의 전체 조인을 하지 않는다.
   - 검사에는 새 atom 20,000개의 예산(`MaxReachabilityAtoms`)이 있다. 예산을 넘는 큰 domain에서는 검사를 그만두고 그대로 탐색한다. 예외가 아니다. 그때 닿을 수 없는 목표는 깊이 상한이나 시간 제한까지 탐색한 뒤 "계획 없음"이 된다.
+
+- **목표에 변수가 있을 때** — `(:goal (and (tube-in t1 ?s) (slot-of ?s rack8)))`("t1을 rack8의 아무 slot에")처럼 변수를 정적 literal이 묶으면 ground 목표만큼 빠르다(랙 8랙 약 45 ms). projection은 목표의 literal을 함께 증명해 `?s`를 rack8의 slot들로 묶고, 도달 검사도 그 묶음마다 지름길을 쓴다. 정적 literal이 묶지 않는 변수(예: `(tube-in ?t ?s)`의 `?t`)는 h 안내와 도달 검사의 지름길이 약해져 느려질 수 있다. 그때는 ground 목표를 쓰거나 goal method로 나눈다(`docs/evaluation/benchmark.md`).
 
 ### 후보와 plan tree
 
@@ -414,7 +417,7 @@ var result = hybrid.FindPlans(
 | `MaxStepsPerGoal` | `20` | goal task 하나를 쫓는 한 탐색 경로에서 하는 정제(goal method 적용 하나, 고전 탐색 계획의 action 하나)의 상한. 고전 탐색 계획의 길이 상한(이미 쓴 단계를 뺀 값)이기도 하다. 1보다 작으면 `ArgumentOutOfRangeException` |
 
 - 옵션은 이것 하나다. goal task가 쓸 행동은 옵션이 아니라 domain에서 `:action`/`.Action`으로 고른다(3장).
-- `TimeLimit`과 취소 토큰은 고전 탐색 안에서도 확인한다(목표 projection과 도달 검사에서 action마다, GBFS가 state를 펼칠 때마다). 시간이 다 되면 `PlanResult.TimedOut`이 참이고, 취소되면 `OperationCanceledException`이 난다.
+- `TimeLimit`과 취소 토큰은 고전 탐색 안에서도 확인한다(목표 projection에서 하위 목표마다, 도달 검사에서 층마다 action마다, GBFS가 state를 펼칠 때마다). 시간이 다 되면 `PlanResult.TimedOut`이 참이고, 취소되면 `OperationCanceledException`이 난다.
 - `HybridShop3Library`는 `Shop3Library`처럼 준비 후 여러 스레드에서 동시에 `FindPlans`를 불러도 된다. 호출마다 내부 상태를 새로 만든다([ADR-007](adr/ADR-007-library-thread-safety.md)).
 
 ## 8. 목표 간섭과 goal task 설계
