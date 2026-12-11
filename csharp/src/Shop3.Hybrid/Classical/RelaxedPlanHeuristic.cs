@@ -4,8 +4,9 @@ namespace Shop3.Hybrid.Classical;
 /// How many actions does the goal still need if nothing is ever deleted? The h_FF estimate over ground actions: grow
 /// the set of reachable atoms layer by layer, then walk back from the cheapest goal conjunction through the first
 /// action that achieved each atom, counting distinct actions. Negative preconditions and negative goal literals are
-/// ignored, which only makes the estimate more optimistic. No state is kept between calls; the instance is safe to
-/// share.
+/// ignored, which only makes the estimate more optimistic. When no goal conjunction is reachable with the grounding's
+/// actions, the estimate is made again with its <see cref="Grounding.Fallback"/> leaves added (ADR-035), so h is null
+/// only when even they do not reach the goal. No state is kept between calls; the instance is safe to share.
 /// </summary>
 internal sealed class RelaxedPlanHeuristic
 {
@@ -16,9 +17,13 @@ internal sealed class RelaxedPlanHeuristic
     readonly int[] consumers;
     readonly int[] preCount;
     readonly int[] noPreActions;
+    readonly RelaxedPlanHeuristic? fallback;
 
     public RelaxedPlanHeuristic(Grounding grounding)
     {
+        if (grounding.Fallback is { Count: > 0 } leaves)
+            fallback = new RelaxedPlanHeuristic(grounding with { Actions = [.. grounding.Actions, .. leaves], Fallback = null });
+
         actions = [.. grounding.Actions];
         atomCount = grounding.Atoms.Count;
 
@@ -41,10 +46,27 @@ internal sealed class RelaxedPlanHeuristic
 
     /// <summary>
     /// The number of distinct actions in the relaxed plan to the best conjunction of <paramref name="goal"/>, or null
-    /// when no conjunction is relaxed-reachable. The best conjunction is the first one whose positive atoms are all
-    /// reached in the fewest layers.
+    /// when no conjunction is relaxed-reachable, even with the fallback leaves. The best conjunction is the first one
+    /// whose positive atoms are all reached in the fewest layers. A fallback leaf counts as one action.
     /// </summary>
-    public int? Evaluate(SolverState s, GoalTest goal)
+    public int? Evaluate(SolverState s, GoalTest goal) => Evaluate(s, goal, null);
+
+    /// <summary>
+    /// <see cref="Evaluate(SolverState, GoalTest)"/>, also filling <paramref name="firstLayer"/>, when given, with the
+    /// atoms the relaxed plan needs at its first layer: the goal atoms and the preconditions of its actions that are
+    /// reached by one action from <paramref name="s"/>. An applicable action that adds one of them is a helpful action
+    /// (Hoffmann and Nebel's FF; ADR-036). Empty when h is null or 0.
+    /// </summary>
+    public int? Evaluate(SolverState s, GoalTest goal, List<int>? firstLayer)
+    {
+        firstLayer?.Clear();
+        var h = Relaxed(s, goal, firstLayer);
+        if (h is not null || fallback is null) return h;
+        firstLayer?.Clear();
+        return fallback.Relaxed(s, goal, firstLayer);
+    }
+
+    int? Relaxed(SolverState s, GoalTest goal, List<int>? firstLayer)
     {
         var layer = new int[atomCount];
         var achiever = new int[atomCount];
@@ -96,6 +118,7 @@ internal sealed class RelaxedPlanHeuristic
             int atom = stack.Pop();
             if (seenAtom[atom]) continue;
             seenAtom[atom] = true;
+            if (layer[atom] == 1) firstLayer?.Add(atom);
             int act = achiever[atom];
             if (act < 0 || seenAction[act]) continue;
             seenAction[act] = true;

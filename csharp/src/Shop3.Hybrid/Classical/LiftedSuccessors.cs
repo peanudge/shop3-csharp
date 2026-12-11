@@ -138,9 +138,9 @@ internal sealed class LiftedSuccessors
     /// backtracking), so every satisfier is found before the first action is applied, and <paramref name="working"/>
     /// must not be reused for another order-sensitive call: get each node's working state afresh.
     /// </summary>
-    public IReadOnlyList<(object Head, SearchState Next)> Expand(SearchState s, MixedState working)
+    public IReadOnlyList<Successor> Expand(SearchState s, MixedState working)
     {
-        var result = new List<(object Head, SearchState Next)>();
+        var result = new List<Successor>();
         var seen = new HashSet<object>(LispEqualComparer.Instance);
         var presentDeletes = new List<object>();
         var absentAdds = new List<object>();
@@ -189,7 +189,7 @@ internal sealed class LiftedSuccessors
                 {
                     working.RetractTo(tag);
                 }
-                result.Add((head, s.With(deleted, added)));
+                result.Add(new Successor(head, s.With(deleted, added), [.. added]));
             }
         return result;
     }
@@ -204,4 +204,13 @@ internal sealed class LiftedSuccessors
 
     bool IsDynamic(object atom) =>
         atom is Cons { Car: Symbol p } && !ReferenceEquals(p, Protection) && !statics.IsStatic(p);
+}
+
+/// <summary>
+/// One child of <see cref="LiftedSuccessors.Expand"/>: the ground action head, the state it leads to, and the ids of the
+/// dynamic atoms it made true (false before, true after), in the order the action adds them.
+/// </summary>
+internal readonly record struct Successor(object Head, SearchState Next, IReadOnlyList<int> Added)
+{
+    public void Deconstruct(out object head, out SearchState next) => (head, next) = (Head, Next);
 }

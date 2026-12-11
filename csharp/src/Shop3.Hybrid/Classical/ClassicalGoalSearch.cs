@@ -78,7 +78,7 @@ internal sealed class ClassicalGoalSearch
 
         var successors = new LiftedSuccessors(domain, actions, statics, prover, state, stats);
         var heuristic = new ProjectedHeuristic(successors.Atoms, projection, test);
-        var search = new LiftedGbfs(successors, heuristic.Evaluate, working => IsGoal(prover, goal, working));
+        var search = new LiftedGbfs(successors, heuristic.Evaluate, working => IsGoal(prover, goal, working), heuristic.Helpful);
         return Search(goal, search, successors, maxDepth, checkLimits);
     }
 
@@ -95,7 +95,7 @@ internal sealed class ClassicalGoalSearch
             checkLimits();
             successors.CheckAtomLimit(limits);
         }).GetEnumerator();
-        int expansions = 0;
+        int expansions = 0, preferredExpansions = 0;
         long successorTicks = 0, heuristicTicks = 0;
         while (true)
         {
@@ -107,6 +107,8 @@ internal sealed class ClassicalGoalSearch
             finally
             {
                 Stats.Expansions += search.Expansions - expansions;
+                Stats.PreferredExpansions += search.PreferredExpansions - preferredExpansions;
+                preferredExpansions = search.PreferredExpansions;
                 Stats.SuccessorTicks += search.SuccessorTicks - successorTicks;
                 Stats.HeuristicTicks += search.HeuristicTicks - heuristicTicks;
                 (expansions, successorTicks, heuristicTicks) = (search.Expansions, search.SuccessorTicks, search.HeuristicTicks);
@@ -142,15 +144,56 @@ internal sealed class ClassicalGoalSearch
         readonly RelaxedPlanHeuristic ff = new(projection);
         readonly List<int> map = []; // search atom id -> projection atom id, or -1
         readonly List<int> ids = [];
+        readonly List<int> needed = [];
+        // The first-layer atoms of each evaluated state not yet expanded, kept from its h so that Helpful need not
+        // run h_FF again. Taken out when the state is expanded.
+        readonly Dictionary<SearchState, int[]> firstLayer = [];
 
         public int? Evaluate(SearchState s)
         {
-            for (int id = map.Count; id < searchAtoms.Count; id++)
-                map.Add(projection.Atoms.TryGet(searchAtoms.Atom(id), out var pid) ? pid : -1);
+            var h = ff.Evaluate(Project(s), test, needed);
+            firstLayer[s] = needed.Count > 0 ? [.. needed] : [];
+            return h;
+        }
+
+        /// <summary>
+        /// Which children of <paramref name="parent"/> are reached by a helpful action (ADR-036): one that makes true
+        /// an atom the parent's relaxed plan needs at its first layer. The children come from the domain's actions, not
+        /// the projection's, so an action the projection lacks (putting a blocker down) is helpful when it adds what a
+        /// fallback leaf stood for. Null when the relaxed plan needs nothing at its first layer.
+        /// </summary>
+        public Func<IReadOnlyList<int>, bool>? Helpful(SearchState parent)
+        {
+            // A state reopened at a smaller depth was taken out at its first expansion: evaluate it again.
+            if (!firstLayer.Remove(parent, out var atoms))
+            {
+                ff.Evaluate(Project(parent), test, needed);
+                atoms = [.. needed];
+            }
+            if (atoms.Length == 0) return null;
+            var set = new HashSet<int>(atoms);
+            return added =>
+            {
+                Extend();
+                foreach (var id in added)
+                    if (map[id] >= 0 && set.Contains(map[id])) return true;
+                return false;
+            };
+        }
+
+        SolverState Project(SearchState s)
+        {
+            Extend();
             ids.Clear();
             foreach (var id in s.Ids)
                 if (map[id] >= 0) ids.Add(map[id]);
-            return ff.Evaluate(SolverState.FromIds(ids, projection.Atoms.Count), test);
+            return SolverState.FromIds(ids, projection.Atoms.Count);
+        }
+
+        void Extend()
+        {
+            for (int id = map.Count; id < searchAtoms.Count; id++)
+                map.Add(projection.Atoms.TryGet(searchAtoms.Atom(id), out var pid) ? pid : -1);
         }
     }
 }
@@ -169,6 +212,8 @@ internal sealed class ClassicalSearchStats
     /// <summary>Checks that proved the goal unreachable, so no search ran.</summary>
     public int UnreachableVerdicts { get; internal set; }
     public int Expansions { get; internal set; }
+    /// <summary>Of <see cref="Expansions"/>, those taken from the preferred open list (ADR-036).</summary>
+    public int PreferredExpansions { get; internal set; }
     public long SuccessorTicks { get; internal set; }
     public long HeuristicTicks { get; internal set; }
 }

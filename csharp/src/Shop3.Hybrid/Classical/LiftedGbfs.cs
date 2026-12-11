@@ -4,14 +4,22 @@ using Shop3.State;
 namespace Shop3.Hybrid.Classical;
 
 /// <summary>
-/// Which plans reach the goal, best-looking first? Greedy best-first search on h over one open list ordered by
-/// (h, insertion order), the rules of ADR-023 over <see cref="SearchState"/>s and <see cref="LiftedSuccessors"/>.
-/// <see cref="Plans"/> is lazy: each request for the next plan resumes the same search. One plan per distinct goal
-/// state; operator cost is ignored. A state reached again by a strictly shorter path is reopened, so the depth bound
-/// never hides a plan that a shorter route would have allowed. A heuristic value of null (unknown) never prunes: the
-/// node is kept as if h were very large.
+/// Which plans reach the goal, best-looking first? Greedy best-first search on h, the rules of ADR-023 over
+/// <see cref="SearchState"/>s and <see cref="LiftedSuccessors"/>. <see cref="Plans"/> is lazy: each request for the
+/// next plan resumes the same search. One plan per distinct goal state; operator cost is ignored. A state reached again
+/// by a strictly shorter path is reopened, so the depth bound never hides a plan that a shorter route would have
+/// allowed. A heuristic value of null (unknown) never prunes: the node is kept as if h were very large.
+/// <para>
+/// Two open lists, both ordered by (h, insertion order) (ADR-036): every child goes into the first; a child reached by
+/// a preferred action also goes into the second: <paramref name="preferred"/> is asked once per expansion with the
+/// expanded state, and the predicate it returns once per child with the ids of the atoms the child's action made true. The search takes from the two in turn, the first list first, and from whichever is not empty when one
+/// is. Every child is in the first list, so the second only changes the order, never what is found. Without
+/// <paramref name="preferred"/>, or when it prefers nothing, the second list stays empty and the order is plain GBFS.
+/// A state is expanded once per depth it is reached at, whichever list it comes from.
+/// </para>
 /// </summary>
-internal sealed class LiftedGbfs(LiftedSuccessors successors, Func<SearchState, int?> heuristic, Func<MixedState, bool> isGoal)
+internal sealed class LiftedGbfs(LiftedSuccessors successors, Func<SearchState, int?> heuristic, Func<MixedState, bool> isGoal,
+    Func<SearchState, Func<IReadOnlyList<int>, bool>?>? preferred = null)
 {
     const int Unknown = int.MaxValue / 2;
 
@@ -19,12 +27,17 @@ internal sealed class LiftedGbfs(LiftedSuccessors successors, Func<SearchState, 
     {
         public readonly int H = h;
         public int Depth = depth;
+        /// <summary>The depth this state was last expanded at; int.MaxValue before its first expansion.</summary>
+        public int ExpandedAt = int.MaxValue;
         public Node? Parent = parent;
         public object? Head = head;
     }
 
     /// <summary>States expanded so far (goal states yielded are not expanded).</summary>
     public int Expansions { get; private set; }
+
+    /// <summary>Of <see cref="Expansions"/>, those taken from the preferred list.</summary>
+    public int PreferredExpansions { get; private set; }
 
     /// <summary>Stopwatch ticks spent materializing and expanding states.</summary>
     public long SuccessorTicks { get; private set; }
@@ -50,16 +63,21 @@ internal sealed class LiftedGbfs(LiftedSuccessors successors, Func<SearchState, 
         var nodes = new Dictionary<SearchState, Node>();
         var yielded = new HashSet<SearchState>();
         var open = new PriorityQueue<(SearchState State, int Depth), (int H, long Seq)>();
+        var preferredOpen = new PriorityQueue<(SearchState State, int Depth), (int H, long Seq)>();
         long seq = 0;
+        bool preferredTurn = false;
 
         nodes[start] = new Node(0, Evaluate(start), null, null);
         open.Enqueue((start, 0), (nodes[start].H, seq++));
 
-        while (open.TryDequeue(out var entry, out _))
+        while (open.Count + preferredOpen.Count > 0)
         {
-            var (state, depth) = entry;
+            bool fromPreferred = preferredOpen.Count > 0 && (preferredTurn || open.Count == 0);
+            var (state, depth) = fromPreferred ? preferredOpen.Dequeue() : open.Dequeue();
+            preferredTurn = !preferredTurn;
             var node = nodes[state];
             if (depth > node.Depth) continue; // superseded by a shorter path
+            if (node.ExpandedAt <= depth) continue; // already expanded from the other list
 
             long t = Stopwatch.GetTimestamp();
             var working = successors.Load(state);
@@ -74,30 +92,47 @@ internal sealed class LiftedGbfs(LiftedSuccessors successors, Func<SearchState, 
 
             checkLimits();
             Expansions++;
+            if (fromPreferred) PreferredExpansions++;
+            node.ExpandedAt = depth;
 
             t = Stopwatch.GetTimestamp();
             var next = successors.Expand(state, working);
             SuccessorTicks += Stopwatch.GetTimestamp() - t;
 
+            t = Stopwatch.GetTimestamp();
+            var isPreferred = preferred?.Invoke(state);
+            HeuristicTicks += Stopwatch.GetTimestamp() - t;
+
             int nextDepth = depth + 1;
-            foreach (var (head, child) in next)
+            foreach (var (head, child, added) in next)
             {
+                int h;
                 if (nodes.TryGetValue(child, out var known))
                 {
                     if (nextDepth >= known.Depth) continue;
                     known.Depth = nextDepth;
                     known.Parent = node;
                     known.Head = head;
-                    open.Enqueue((child, nextDepth), (known.H, seq++));
+                    h = known.H;
                 }
                 else
                 {
-                    int h = Evaluate(child);
+                    h = Evaluate(child);
                     nodes[child] = new Node(nextDepth, h, node, head);
-                    open.Enqueue((child, nextDepth), (h, seq++));
                 }
+                open.Enqueue((child, nextDepth), (h, seq++));
+                if (isPreferred is not null && Preferred(isPreferred, added))
+                    preferredOpen.Enqueue((child, nextDepth), (h, seq++));
             }
         }
+    }
+
+    bool Preferred(Func<IReadOnlyList<int>, bool> isPreferred, IReadOnlyList<int> added)
+    {
+        long t = Stopwatch.GetTimestamp();
+        var result = isPreferred(added);
+        HeuristicTicks += Stopwatch.GetTimestamp() - t;
+        return result;
     }
 
     static IReadOnlyList<object> PathTo(Node node)

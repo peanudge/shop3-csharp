@@ -67,3 +67,5 @@
 | [ADR-032](ADR-032-state-is-a-set-of-atoms.md) | 세계 상태는 사실(ground atom)의 집합이고, effect는 지울 목록과 더할 목록이다 (표현력과 HTN을 위해) | APPROVED |
 | [ADR-033](ADR-033-indexed-join-for-successors.md) | lifted successor의 양의 literal은 prover 대신 인자 색인 join으로 찾는다 | APPROVED |
 | [ADR-034](ADR-034-indexed-join-for-reachability.md) | 도달 검사의 층 join도 prover 대신 인자 색인 join으로 한다 | APPROVED |
+| [ADR-035](ADR-035-fallback-leaves-for-null-h.md) | projection 위의 h가 null이면 시작 state에서 참이던 atom에 대체 잎을 더해 다시 잰다 | APPROVED |
+| [ADR-036](ADR-036-helpful-actions-dual-queue.md) | 고전 탐색은 helpful action으로 만든 자식을 두 번째 open list에도 넣고, 두 list에서 번갈아 꺼낸다 | APPROVED |

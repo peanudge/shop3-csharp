@@ -35,7 +35,8 @@ public class LiftedGbfsTests
     sealed record Setup(LiftedGbfs Search, LiftedSuccessors Successors);
 
     /// <summary>A search whose h_FF comes from the goal projection, or a custom heuristic over search states.</summary>
-    static Setup Make(string domain, string state, string goal, Func<SearchState, int?>? custom = null)
+    static Setup Make(string domain, string state, string goal, Func<SearchState, int?>? custom = null,
+        Func<LiftedSuccessors, Func<SearchState, Func<IReadOnlyList<int>, bool>?>>? preferred = null)
     {
         var s = GrounderTests.Load(domain);
         var m = GrounderTests.State(state);
@@ -53,7 +54,7 @@ public class LiftedGbfsTests
             return ff.Evaluate(SolverState.FromIds(ids, projection.Atoms.Count), test);
         }
         bool IsGoal(MixedState working) => s.Prover.FindSatisfiers(g, working, Bindings.Empty, true).Count > 0;
-        return new Setup(new LiftedGbfs(successors, custom ?? Heuristic, IsGoal), successors);
+        return new Setup(new LiftedGbfs(successors, custom ?? Heuristic, IsGoal, preferred?.Invoke(successors)), successors);
     }
 
     static string Show(IReadOnlyList<object> plan) => string.Join(" ", plan.Select(h => SExprPrinter.Prin1(h)));
@@ -198,5 +199,53 @@ public class LiftedGbfsTests
         var t = Make(Roads, "((robot r1) (at r1 a) (connected a b))", "(at r1 b)");
         Assert.Throws<OperationCanceledException>(() =>
             t.Search.Plans(5, () => throw new OperationCanceledException()).ToList());
+    }
+
+    // A plateau: from a, six dead ends p1..p6 and x, which leads to the goal g. Every state has h 1, so plain GBFS takes
+    // them in insertion order and expands the dead ends before x.
+    const string Plateau = "((robot r1) (at r1 a) (connected a p1) (connected a p2) (connected a p3) (connected a p4) "
+        + "(connected a p5) (connected a p6) (connected a x) (connected x g))";
+
+    /// <summary>Prefers every child that puts r1 on one of <paramref name="places"/>.</summary>
+    static Func<LiftedSuccessors, Func<SearchState, Func<IReadOnlyList<int>, bool>?>> PreferAt(params string[] places) =>
+        successors => _ => added => added.Any(id =>
+            places.Any(p => SExprPrinter.Prin1(successors.Atoms.Atom(id)) == $"(AT R1 {p.ToUpperInvariant()})"));
+
+    [Fact]
+    public void PreferredChild_ExpandedBeforeTheTiedPlateau()
+    {
+        var plain = Make(Roads, Plateau, "(at r1 g)", _ => 1);
+        var dual = Make(Roads, Plateau, "(at r1 g)", _ => 1, PreferAt("x", "g"));
+
+        Assert.Equal("(!DRIVE R1 A X) (!DRIVE R1 X G)", Show(plain.Search.Plans(5, () => { }).First()));
+        Assert.Equal("(!DRIVE R1 A X) (!DRIVE R1 X G)", Show(dual.Search.Plans(5, () => { }).First()));
+        // Plain: a, then all seven children of a (h ties, insertion order), and only then g. Dual: a, then x from the
+        // preferred list; the open list's next entry is x again, already expanded, so g comes from the preferred list.
+        Assert.Equal(8, plain.Search.Expansions);
+        Assert.Equal(2, dual.Search.Expansions);
+        Assert.Equal(1, dual.Search.PreferredExpansions);
+    }
+
+    [Fact]
+    public void PreferringEverything_SameOrderAsPlainGbfs_NoStateExpandedTwice()
+    {
+        // Both lists hold the same entries in the same order; an entry taken from one is skipped when the other
+        // offers it again.
+        var plain = Make(Roads, Plateau, "(at r1 g)", _ => 1);
+        var all = Make(Roads, Plateau, "(at r1 g)", _ => 1, _ => _ => _ => true);
+
+        Assert.Equal(AllPlans(plain, 5), AllPlans(all, 5));
+        Assert.Equal(plain.Search.Expansions, all.Search.Expansions);
+    }
+
+    [Fact]
+    public void PreferringNothing_IsPlainGbfs()
+    {
+        var plain = Make(Roads, Plateau, "(at r1 g)", _ => 1);
+        var none = Make(Roads, Plateau, "(at r1 g)", _ => 1, _ => _ => null);
+
+        Assert.Equal(AllPlans(plain, 5), AllPlans(none, 5));
+        Assert.Equal(plain.Search.Expansions, none.Search.Expansions);
+        Assert.Equal(0, none.Search.PreferredExpansions);
     }
 }
