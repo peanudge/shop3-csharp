@@ -1,10 +1,6 @@
 using Shop3.Building;
-using Shop3.Evaluation;
-using Shop3.Hybrid.Classical;
 using Shop3.Model;
 using Shop3.Planning;
-using Shop3.Proving;
-using Shop3.State;
 using Shop3.Syntax;
 using static Shop3.Building.Dsl;
 using static Shop3.Hybrid.Building.HybridDsl;
@@ -180,28 +176,6 @@ public class TypedLabGoalTests
         Assert.Equal("((ARM ?ARM) (LOCATION ?FROM) (LOCATION ?TO) (ARM-AT ?ARM ?FROM) (ADJACENT ?FROM ?TO))", Pre("!MOVE-ARM"));
         Assert.Equal("((PLATE ?PLATE) (WASHER ?WASHER) (PLATE-AT ?PLATE ?WASHER))", Pre("!WASH"));
         Assert.Equal("((PLATE ?PLATE) (READER ?READER) (PLATE-AT ?PLATE ?READER) (WASHED ?PLATE))", Pre("!READ"));
-    }
-
-    [Fact]
-    public void Types_NarrowGrounding_ToTheRightInstruments()
-    {
-        // plate1 can reach every location, so without types !wash and !read would ground at all four.
-        var t = new LabTypes();
-        var domain = BuildDomain(t);
-        var lib = new Shop3Library();
-        lib.AddDomain(domain);
-        var statics = StaticAnalysis.Of(domain);
-        var prover = new TheoremProver(domain, new Evaluator(lib.Functions));
-        var state = new MixedState([.. Measure(t, t.Reader).State]);
-
-        var g = Grounder.Ground(Grounder.Compile(domain, statics), statics, prover, state, ClassicalLimits.Default, () => { });
-        List<string> Grounded(string op) =>
-            [.. g.Actions.Select(a => SExprPrinter.Prin1(a.Head)).Where(h => h.StartsWith("(" + op + " ", StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
-
-        Assert.Equal(["(!WASH PLATE1 WASHER1)"], Grounded("!WASH"));
-        Assert.Equal(["(!READ PLATE1 READER1)"], Grounded("!READ"));
-        Assert.Equal(6, Grounded("!MOVE-ARM").Count); // three adjacent pairs, both ways
-        Assert.Equal(4, Grounded("!PICK").Count);     // one plate × four locations (incubator and storage included: both are locations)
     }
 
     [Fact]

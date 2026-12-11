@@ -61,3 +61,5 @@
 | [ADR-024](ADR-024-classical-search-term.md) | goal task 안의 탐색은 "고전 탐색(classical search)"이라고 부른다 | APPROVED |
 | [ADR-025](ADR-025-htn-engine-performance-settled.md) | HTN 엔진의 성능은 지금 수준으로 확정한다. 성능만을 위해 고치지 않는다 | APPROVED |
 | [ADR-026](ADR-026-builder-types.md) | 빌더에서 type 계층을 선언하고 변수에 type을 붙인다 | APPROVED |
+| [ADR-027](ADR-027-lifted-classical-search.md) | 고전 탐색은 grounding하지 않는다. successor는 lifted로, h_FF는 목표 projection 위에서 | APPROVED |
+| [ADR-028](ADR-028-max-steps-per-goal-default.md) | `MaxStepsPerGoal`의 기본값은 100이다 | APPROVED |

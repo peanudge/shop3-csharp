@@ -134,7 +134,7 @@ var result = hybrid.FindPlans(lib.GetProblem("two-lamps"));
 - **"왜 head에 모든 변수를 적어야 하나?"** — 고전 탐색이 "이 행동을 하면 state가 어떻게 바뀌나?"를 **이름만 보고** 알아야 하기 때문이다.
   - 예: operator `(!drive ?t ?to)`는 precondition `(at ?t ?from)`으로 트럭이 지금 어디 있는지를 state에서 찾아 `?from`을 채운다. 같은 `(!drive t1 r2)`라도 트럭이 `h1`에 있으면 `(at t1 h1)`을 지우고, `r1`에 있으면 `(at t1 r1)`을 지운다. 이름이 결과를 정하지 못한다.
   - action `(!drive ?t ?from ?to)`는 `?from`까지 이름에 있다. `(!drive t1 h1 r2)`가 무엇을 지우고 더하는지는 이름만으로 정해진다. 함수로 비유하면 전역 변수를 읽어 결과가 달라지는 함수가 아니라, 인자만으로 결과가 정해지는 순수 함수다.
-  - 그래서 고전 탐색은 action마다 "가능한 이름 전부"(grounding, 5장)를 미리 만들어 두고 그 위에서 길을 찾는다. 찾은 계획을 Planner가 그대로 적용하면 같은 state에 닿는다.
+  - 그래서 고전 탐색은 state마다 적용할 수 있는 이름(ground head)을 만들고 그 이름으로 다음 state를 정한다(5장). 찾은 계획을 Planner가 그대로 적용하면 같은 state에 닿는다.
 
 ### 예제: type과 action으로 쓴 배달 domain
 
@@ -267,7 +267,7 @@ action (!DRIVE ?TRUCK ?TO): ?FROM is not a parameter; every variable must be a p
 
 ### action 작성 팁
 
-- **type atom을 더한다.** parameter가 precondition의 어떤 atom에도 나오지 않으면 R2에 걸린다. `.lisp`에서는 `?r - room`처럼 type을 붙이고, 빌더에서는 `Var("r", room)`처럼 변수에 type을 붙인다. type은 grounding의 후보도 줄인다. 연결된 장소 쌍마다 `!drive`를 하나씩만 만들고, 소포를 장소 자리에 넣은 조합은 만들지 않는다.
+- **type atom을 더한다.** parameter가 precondition의 어떤 atom에도 나오지 않으면 R2에 걸린다. `.lisp`에서는 `?r - room`처럼 type을 붙이고, 빌더에서는 `Var("r", room)`처럼 변수에 type을 붙인다. type은 고전 탐색의 후보도 줄인다. 연결된 장소로만 `!drive`를 만들고, 소포를 장소 자리에 넣은 조합은 만들지 않는다.
 - **`eval` 조건은 fact로 바꾼다.** `(eval (< ?a ?b))`, `(call + ?n 1)` 같은 계산은 R3a에 걸린다. 계산 결과를 problem의 fact로 둔다. 예: `(less 1 2) (less 2 3) …`, `(next 1 2) (next 2 3) …`. 이런 fact는 어떤 action도 바꾸지 않으므로 type처럼 정적 사실(5장)이 된다.
 - **고르는 변수는 head에 둔다.** operator가 precondition에서 골라 쓰던 변수(어느 트럭, 어느 출발지)는 action에서는 parameter다. 고전 탐색이 그 값마다 다른 action을 만들어 고른다. 위의 `?from`이 그 예다. method가 action을 부를 때도 그 값을 넘겨야 한다. method의 precondition으로 먼저 찾는다. 예: `((at ?t ?from)) ((!drive ?t ?from ?to))`.
 - **goal task에 쓰지 않는 행동은 operator로 둬도 된다.** method만 부르는 행동, 계산이 필요한 행동은 그대로 `:operator`다. 다만 operator의 효과도 "이 사실이 바뀌나?"(정적 판정, 5장)에는 들어간다.
@@ -291,25 +291,33 @@ goal method는 head가 `(:goal <패턴>)`인 보통 SHOP3 method다. preconditio
 
 ## 5. 고전 탐색
 
-goal method로 풀리지 않으면, goal task는 **고전 탐색(classical search)**이 푼다([ADR-023](adr/ADR-023-action-schema-goal-tasks.md)). 고전 탐색은 "지금 state에서 목표까지 가는 action 열은?"에 답한다.
+goal method로 풀리지 않으면, goal task는 **고전 탐색(classical search)**이 푼다([ADR-023](adr/ADR-023-action-schema-goal-tasks.md), [ADR-027](adr/ADR-027-lifted-classical-search.md)). 고전 탐색은 "지금 state에서 목표까지 가는 action 열은?"에 답한다.
 
 고전 탐색은 action만으로 하는 forward state-space search다(GBFS + h_FF). 바깥 HTN 탐색도 state를 앞으로 진행시키지만, task를 method로 분해하며 나아간다. 고전 탐색에는 task가 없다. 지금 state에 적용할 수 있는 action 중 목표에 가까워 보이는 것을 고르며 나아간다. 코드에서는 `ClassicalGoalSearch`(`src/Shop3.Hybrid/Classical/`)다.
- 고전 계획(classical planning)의 빠른 방법 두 가지를 goal task 안에서 쓴다. 하나는 정적 사실(type)로 grounding의 크기를 줄이는 것이고, 다른 하나는 GBFS로 탐색하는 것이다.
+ action을 미리 grounding하지 않는다. 노드를 펼칠 때마다 그 state에서 적용할 수 있는 action만 만든다(lifted successor). 목표까지의 거리(h_FF)는 목표에 관련된 작은 action 집합(목표 projection) 위에서 잰다. 그래서 객체가 많고 목표가 작은 domain에서도 미리 만드는 action이 객체 수의 곱으로 커지지 않는다.
 
 ### 쉽게 말하면
 
 - **정적 predicate** — "이 사실은 계획하는 동안 절대 바뀌지 않나?"
   - 어떤 operator나 action의 delete list나 add list에도 나오지 않는 predicate다. 예: 배달 domain의 `(room r1)`, `(connected h1 r1)`. 트럭은 움직여도 방과 복도의 연결은 바뀌지 않는다. 반면 `(at t1 h1)`은 `!drive`가 바꾸므로 동적이다.
   - type atom(`(truck t1)`)과 `:types`의 axiom(`(vehicle ?x)`)도 정적이다. 정적 fact만으로 증명하는 axiom은 정적 axiom이다.
-  - 단, `(:operator (!!assert ?g) () () ?g)`처럼 effect 자리가 변수인 operator가 하나라도 있으면 어떤 사실이든 바뀔 수 있다. 그러면 정적 predicate는 하나도 없다. type으로 grounding을 줄이지 못하므로 grounding이 커지고, 정적 bounds가 필요한 `forall`은 쓸 수 없다.
-- **grounding** — "action의 variable에 실제 값을 넣은 action을 미리 다 만들어 두면 몇 개인가?"
-  - 예: `(!drive ?v ?from ?to)`의 precondition에 `(connected ?from ?to)`가 있으면, 연결된 장소 쌍마다 `(!drive t1 h1 r1)` 같은 action을 하나씩만 만든다. 연결되지 않은 쌍은 처음부터 만들지 않는다. 정적 사실이 type처럼 후보를 걸러 준다.
-  - 비유하면 함수를 가능한 인자마다 미리 호출해 표로 만들어 두는 것이다. 탐색 중에는 매번 precondition을 증명하지 않고 표에서 꺼내 쓴다.
-  - 만드는 방법: 지금 state에서 delete를 무시하고 닿을 수 있는 사실을 모두 구한 뒤, 그 사실들로 precondition을 만족하는 instance를 만든다.
+  - 단, `(:operator (!!assert ?g) () () ?g)`처럼 effect 자리가 변수인 operator가 하나라도 있으면 어떤 사실이든 바뀔 수 있다. 그러면 정적 predicate는 하나도 없다. type이 후보를 거르지 못하므로 탐색이 느려지고, 정적 bounds가 필요한 `forall`은 쓸 수 없다.
+- **lifted successor** — "이 state에서 지금 적용할 수 있는 action은?"
+  - 노드를 펼칠 때 action마다 precondition을 그 state에서 증명해서 variable에 값을 넣는다. 예: 트럭 `t1`이 `h1`에 있으면 `(!drive ?v ?from ?to)`의 `(at ?v ?from)`이 `?v = t1`, `?from = h1`을 정하고, `(connected h1 ?to)`가 갈 수 있는 곳만 남긴다.
+  - precondition은 DNF 연언마다 **join 순서**로 증명한다. 바뀌는 사실(동적 atom)을 먼저 맞춰 variable을 묶고, 정적 관계와 type atom은 묶인 값으로 확인만 한다.
+  - 다음 state는 Planner와 같은 `OperatorApplication.Apply`로 만든다. 그래서 고전 탐색이 찾은 계획을 Planner가 적용하면 언제나 같은 state에 닿는다.
+  - 예전 방식(grounding)은 가능한 action을 미리 다 만들었다. 비유하면 함수를 가능한 인자마다 미리 호출해 표로 만들어 두는 것이다. 객체가 많으면 그 표가 수십만 줄이 되어 계획하지 못했다(`docs/evaluation/benchmark.md`의 랙 실험실).
+- **목표 projection** — "목표를 이루는 데 관련된 action은?"
+  - `Plans`를 부를 때마다 한 번, 목표의 거짓인 atom에서 거꾸로 그것을 만드는 action을 찾아 작은 ground action 집합을 만든다. h_FF만 이 집합을 쓴다. 탐색 자체는 lifted successor로 하므로, projection에 없는 action도 계획에 쓸 수 있다.
 - **GBFS**(greedy best-first search) — "지금까지 본 state 중 목표에 가장 가까워 보이는 것은?"
   - 그 state를 펼쳐 다음 state들을 목록에 넣고, 다시 목록 전체에서 가장 가까워 보이는 state를 고른다.
   - 깊이 우선과 다른 점: 깊이 우선은 막히면 바로 직전 갈림길로 되돌아간다. GBFS는 되돌아가지 않고, 지금까지 본 갈림길 전부 중 가장 유망한 곳으로 건너뛴다. 같은 state는 한 번만 펼친다(더 짧은 경로로 닿으면 다시 펼친다).
-- **h_FF** — "delete를 무시하면 목표까지 action이 몇 개 필요한가?" GBFS가 "가까워 보이는" 정도를 이 수로 잰다. 비유하면 "길이 막혀도 상관없다고 치면 몇 걸음인가"이다. delete를 무시해도 닿지 않으면 실제로도 닿지 않으므로, 그 state는 더 보지 않는다. 예: 어떤 action도 `(on missing)`을 만들지 않으면 `(:goal (on missing))`은 바로 "계획 없음"으로 끝난다.
+- **h_FF** — "delete를 무시하면 목표까지 action이 몇 개 필요한가?" GBFS가 "가까워 보이는" 정도를 이 수로 잰다. 비유하면 "길이 막혀도 상관없다고 치면 몇 걸음인가"이다. 목표 projection 위에서 계산하고, 순서만 정한다. h로 state를 버리지 않는다.
+- **도달 검사** — "delete를 무시해도 목표에 닿지 못하나?" 탐색 전에 한 번, 지금 state에서 delete를 무시하고 action을 층마다 적용해 본다. 고정점까지 가도 목표가 증명되지 않으면 실제로도 닿지 않으므로 바로 "계획 없음"이다. 예: 어떤 action도 `(on missing)`을 만들지 않으면 `(:goal (on missing))`은 탐색 없이 끝난다.
+  - 검사는 다음 층이 목표에 닿는지 먼저 싸게 확인하고, 닿으면 그 층의 전체 조인을 하지 않는다.
+  - 검사에는 새 atom 20,000개의 예산(`MaxReachabilityAtoms`)이 있다. 예산을 넘는 큰 domain에서는 검사를 그만두고 그대로 탐색한다. 예외가 아니다. 그때 닿을 수 없는 목표는 깊이 상한이나 시간 제한까지 탐색한 뒤 "계획 없음"이 된다.
+
+- **목표에 변수가 있을 때** — `(:goal (and (tube-in t1 ?s) (slot-of ?s rack8)))`("t1을 rack8의 아무 slot에")처럼 변수를 정적 literal이 묶으면 ground 목표만큼 빠르다(랙 8랙 약 45 ms). projection은 목표의 literal을 함께 증명해 `?s`를 rack8의 slot들로 묶고, 도달 검사도 그 묶음마다 지름길을 쓴다. 정적 literal이 묶지 않는 변수(예: `(tube-in ?t ?s)`의 `?t`)는 h 안내와 도달 검사의 지름길이 약해져 느려질 수 있다. 그때는 ground 목표를 쓰거나 goal method로 나눈다(`docs/evaluation/benchmark.md`).
 
 ### 후보와 plan tree
 
@@ -323,8 +331,8 @@ goal method로 풀리지 않으면, goal task는 **고전 탐색(classical searc
 
 고전 탐색이 다룰 수 없는 goal이나 action을 만나면 `FindPlans`는 `ShopPlanningException`을 던진다. 메시지는 `goal task (:goal …) cannot be planned: …`처럼 goal과 이유를 담는다. 조용히 다른 방법으로 넘어가지 않는다.
 
-- **목표 `g`를 grounding할 수 없다.** `g`에 `eval`, `call`, `setof` 같은 R3a의 형식(3장)이나 동적 axiom이 있다. 대신 goal method로 풀거나, 계산을 fact로 바꾼다.
-- **크기 상한을 넘었다.** ground action 200,000개, 동적 ground atom 100,000개, `g`를 펼친 연언 1,000개. 대신 type을 더 좁히거나 goal method로 문제를 나눈다.
+- **목표 `g`를 compile할 수 없다.** `g`에 `eval`, `call`, `setof` 같은 R3a의 형식(3장)이나 동적 axiom이 있다. 대신 goal method로 풀거나, 계산을 fact로 바꾼다.
+- **크기 상한을 넘었다.** 목표 projection의 ground action 200,000개, 탐색 하나가 만난 서로 다른 동적 atom 100,000개, `g`를 펼친 연언 1,000개. 미리 만드는 ground action이 없으므로 그 수의 상한은 없다. 도달 검사의 예산은 상한이 아니다(위). 대신 type을 더 좁히거나 goal method로 문제를 나눈다.
 - **action을 compile할 수 없다.**
   - action precondition이 동적 axiom을 쓴다(axiom이 바뀌는 fact로 증명된다).
   - effect `forall`의 범위 조건이 정적 사실이 아니다.
@@ -333,7 +341,7 @@ goal method로 풀리지 않으면, goal task는 **고전 탐색(classical searc
 예외가 나는 **시점**은 다음과 같다.
 
 - action을 compile할 수 있는지는 `FindPlans`를 시작할 때가 아니라 **처음 만나는 goal task**에서 검사한다. 그 goal이 이미 참이어도 검사한다. goal task에 한 번도 닿지 않으면 검사하지 않으므로 예외도 없다.
-- domain에 action이 없으면 고전 탐색을 부르지 않으므로, grounding할 수 없는 `g`도 예외가 아니라 "계획 없음"이다.
+- domain에 action이 없으면 고전 탐색을 부르지 않으므로, compile할 수 없는 `g`도 예외가 아니라 "계획 없음"이다.
 - 예외는 고전 탐색을 실제로 부를 때 난다. 그래서 탐색 순서에 따라 나지 않을 수 있다. 예: `Which.First`에서 goal method가 먼저 성공하면 계획이 나오고, 같은 goal에서 고전 탐색이 던졌을 예외는 나지 않는다.
 
 ### `OptimizeCost`와 `Which.All`
@@ -346,6 +354,37 @@ goal method로 풀리지 않으면, goal task는 **고전 탐색(classical searc
 ### 고전 탐색의 계획 중간에는 goal method가 없다
 
 고전 탐색의 계획 하나는 후보 하나다. 그래서 그 계획의 **중간에** goal method를 끼워 쓰지 않는다. goal method는 goal task를 처음 만날 때와, 다시 건 goal task가 아직 거짓일 때만 시도한다. method와 action이 번갈아 나와야 하는 계획이 필요하면, 그 순서를 goal method의 subtasks에 담는다.
+
+### 3초 운영 범위
+
+고전 탐색을 더 큰 규모로 키우는 일은 목표가 아니다(2026-12-11 결정). 대신 어느 크기까지 3초 안에 끝나는지를 아래처럼 정한다.
+
+시간 ≈ 펼친 노드 수 × 노드당 비용이다. 노드당 비용은 바뀌는 사실(동적 atom) 수에 거의 비례한다(랙 2개 약 1 ms, 8개 약 4 ms, 16개 약 12 ms, 32개 약 40 ms). 펼친 노드 수는 안내(h_FF)가 잘 맞으면 계획 길이 + 랙 수 정도이고, 안내가 약하면 goal 크기에 따라 폭발한다.
+
+| 경우 | 3초 안에 끝나는 범위 | 시간 |
+|---|---|---|
+| 랙 실험실, goal 하나 | 랙 ≤ 16개(시험관 720개), goal ≤ 32개(계획 68단계) | 최악 1.1초 |
+| 랙 32개(시험관 1,488개) | goal ≤ 8개(계획 20단계) | 2.1초. goal 16개는 2.9초로 경계 |
+| 배달처럼 대상이 독립적이고 안내가 약한 domain | goal 하나에 소포 ≤ 8개 | (8,16) 92 ms, (16,32)는 시간 초과 |
+| 같은 domain을 소포 1개씩 goal task로 쪼갬 | 소포 16개까지 | (16,32) 2.0초 |
+| 변수가 든 goal ("랙 N의 아무 칸에") | 랙 16개까지 | 108 ms |
+
+측정 환경: Apple M2 Pro, .NET 10, Release, 웜업 뒤 중앙값. 랙 실험실은 시험관 수 = 96·(랙 수 − 1)/2이고 계획 길이는 4 + 2×(goal tube 수)다. 자세한 표는 `docs/evaluation/benchmark.md`의 "lifted 고전 탐색 (ADR-027)"에 있다.
+
+**조건: `MaxStepsPerGoal`(기본 100)은 계획 길이 이상이어야 한다.** 기본값 100은 위에서 잰 범위의 계획(최대 68단계)을 모두 덮는다(ADR-028).
+
+- 상한보다 긴 계획이 필요하면 탐색이 빨리 실패하지 않는다. 상한 깊이 안의 공간을 다 훑으려다 시간 제한까지 간다. 랙 실험실에서 goal tube가 16개 이상이면 30초 시간 초과이고, 배달은 "계획 없음"까지 2.5~26초 걸린다.
+- 상한에 걸리지 않으면 상한을 올려도 비용이 없다. 랙 8개·goal tube 8개에서 상한 20과 42가 모두 120 ms다.
+- 상한을 줄이는 것은 해결책이 아니다. 풀리는 goal이 줄고, 실패가 빨라진다는 보장도 없다.
+- 상한과 탐색 깊이의 분리, 결과 구분은 후속 ADR-029에서 다룬다.
+
+**goal 쪼개기:** 상한을 피하는 데는 통하지만 범위를 넓히지는 않는다.
+
+- 랙 실험실은 쪼개도 시간이 비슷하다(−15%~+40%). 한 개씩 쪼개면 조각마다 projection과 도달 검사를 다시 해서 준비 비용이 든다.
+- 배달은 한 개씩 쪼개면 효과가 크지만, 두 개씩 쪼개면 크게 나빠질 수 있다((8,16) 92 ms → 17초).
+- 앞 조각의 결과를 지키는 장치가 없다. 뒤 조각의 계획이 앞 조각이 이룬 것을 되돌릴 수 있다.
+
+**변수가 든 goal의 한도:** 정적 조건으로 묶이는 칸이 1,000개를 넘으면 goal 대안 한도(`ClassicalLimits.MaxGoalConjunctions`, 1,000)에 걸려 `ShopPlanningException`이 난다.
 
 ## 6. 계획 트리
 
@@ -401,15 +440,15 @@ plan tree는 Lisp 원본의 plan tree 규칙을 그대로 따른다(`src/Shop3/P
 var result = hybrid.FindPlans(
     problem,
     options: new PlanOptions { Which = Which.First, TimeLimit = TimeSpan.FromSeconds(5) },
-    hybrid: new HybridOptions { MaxStepsPerGoal = 20 });
+    hybrid: new HybridOptions { MaxStepsPerGoal = 100 });
 ```
 
 | `HybridOptions` | 기본값 | 뜻 |
 |---|---|---|
-| `MaxStepsPerGoal` | `20` | goal task 하나를 쫓는 한 탐색 경로에서 하는 정제(goal method 적용 하나, 고전 탐색 계획의 action 하나)의 상한. 고전 탐색 계획의 길이 상한(이미 쓴 단계를 뺀 값)이기도 하다. 1보다 작으면 `ArgumentOutOfRangeException` |
+| `MaxStepsPerGoal` | `100` | goal task 하나를 쫓는 한 탐색 경로에서 하는 정제(goal method 적용 하나, 고전 탐색 계획의 action 하나)의 상한. 고전 탐색 계획의 길이 상한(이미 쓴 단계를 뺀 값)이기도 하다. 1보다 작으면 `ArgumentOutOfRangeException` |
 
 - 옵션은 이것 하나다. goal task가 쓸 행동은 옵션이 아니라 domain에서 `:action`/`.Action`으로 고른다(3장).
-- `TimeLimit`과 취소 토큰은 고전 탐색 안에서도 확인한다(grounding 중, GBFS가 state를 펼칠 때마다). 시간이 다 되면 `PlanResult.TimedOut`이 참이고, 취소되면 `OperationCanceledException`이 난다.
+- `TimeLimit`과 취소 토큰은 고전 탐색 안에서도 확인한다(목표 projection에서 하위 목표마다, 도달 검사에서 층마다 action마다, GBFS가 state를 펼칠 때마다). 시간이 다 되면 `PlanResult.TimedOut`이 참이고, 취소되면 `OperationCanceledException`이 난다.
 - `HybridShop3Library`는 `Shop3Library`처럼 준비 후 여러 스레드에서 동시에 `FindPlans`를 불러도 된다. 호출마다 내부 상태를 새로 만든다([ADR-007](adr/ADR-007-library-thread-safety.md)).
 
 ## 8. 목표 간섭과 goal task 설계

@@ -22,7 +22,7 @@ internal sealed class SolverState : IEquatable<SolverState>
 
     /// <summary>
     /// The dynamic atoms of <paramref name="state"/> as ids. Null when one has no id in <paramref name="g"/>: the state
-    /// left the grounded closure, and the caller must ground again.
+    /// holds an atom the grounding does not know.
     /// </summary>
     public static SolverState? From(MixedState state, Grounding g, StaticAnalysis statics)
     {
@@ -33,6 +33,14 @@ internal sealed class SolverState : IEquatable<SolverState>
             if (!g.Atoms.TryGet(atom, out var id)) return null;
             words[id >> 6] |= 1UL << (id & 63);
         }
+        return new SolverState(words);
+    }
+
+    /// <summary>The state holding exactly <paramref name="ids"/>, each below <paramref name="atomCount"/>.</summary>
+    internal static SolverState FromIds(IEnumerable<int> ids, int atomCount)
+    {
+        var words = new ulong[WordCount(atomCount)];
+        foreach (var id in ids) words[id >> 6] |= 1UL << (id & 63);
         return new SolverState(words);
     }
 

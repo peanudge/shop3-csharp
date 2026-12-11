@@ -7,13 +7,11 @@ using Shop3.Unification;
 namespace Shop3.Hybrid.Classical;
 
 /// <summary>
-/// Which ground actions can ever happen from this state? Grounds the domain's declared actions
-/// (<see cref="OperatorKind.Action"/>, spec 2026-12-11 §4.4) the way Fast Downward does (design spec 2026-12-10, 4.2):
-/// a delete-relaxed fixpoint from the state decides which atoms are reachable, and each action's satisfiers in that
-/// fixpoint are its ground actions. Plain operators are never grounded, though their effects still make predicates
-/// dynamic (<see cref="StaticAnalysis"/>). Static predicates act as types: they are checked once here and never appear
-/// in a ground action. Each ground action's effect on dynamic atoms is what <c>OperatorApplication</c> does for the
-/// same satisfier: deletes, then adds.
+/// How does classical search read the domain's actions? <see cref="Compile"/> checks and compiles the declared actions
+/// (<see cref="OperatorKind.Action"/>, spec 2026-12-11 §4.4) once, renamed with their precondition as a DNF; plain
+/// operators are never compiled, though their effects still make predicates dynamic (<see cref="StaticAnalysis"/>).
+/// <see cref="Satisfiers"/> and <see cref="Literals"/> are the proving helpers the lifted search, the goal projection
+/// and the goal test share. Nothing is grounded ahead (ADR-027).
 /// </summary>
 internal static class Grounder
 {
@@ -22,21 +20,6 @@ internal static class Grounder
 
     /// <summary>An action renamed once: head, precondition DNF and effects share its variables.</summary>
     internal sealed record LiftedOperator(int Order, object Head, IReadOnlyList<LiftedConjunction> Dnf, object Delete, object Add);
-
-    /// <summary>
-    /// The ground actions of <paramref name="actions"/> (from <see cref="Compile"/>) reachable from
-    /// <paramref name="state"/>, which is only read. Throws <see cref="ClassicalSolverException"/> when a head or an
-    /// effect is left non-ground or a limit of <paramref name="limits"/> is exceeded.
-    /// <paramref name="checkLimits"/> is called once per action in every pass.
-    /// </summary>
-    public static Grounding Ground(IReadOnlyList<LiftedOperator> actions, StaticAnalysis statics, TheoremProver prover,
-        MixedState state, ClassicalLimits limits, Action checkLimits)
-    {
-        var atoms = new AtomTable();
-        var closure = Closure(actions, statics, prover, state, atoms, limits, checkLimits);
-        var ground = Actions(actions, statics, prover, closure, atoms, limits, checkLimits);
-        return new Grounding(atoms, ground, closure);
-    }
 
     /// <summary>
     /// The domain's actions, compiled once: a verdict on the domain, true of every state. Throws
@@ -130,121 +113,8 @@ internal static class Grounder
     internal static IReadOnlyList<Bindings> Satisfiers(TheoremProver prover, IReadOnlyList<object> positives, MixedState closure) =>
         Satisfiers(prover, positives.Count == 0 ? Symbol.Nil : Lisp.List([And, .. positives]), closure);
 
-    /// <summary>
-    /// The delete relaxation: from the state, add every add effect of every operator whose positive literals hold,
-    /// ignoring deletes and negative literals, until nothing new is added.
-    /// </summary>
-    static MixedState Closure(IReadOnlyList<LiftedOperator> operators, StaticAnalysis statics, TheoremProver prover,
-        MixedState state, AtomTable atoms, ClassicalLimits limits, Action checkLimits)
-    {
-        var closure = new MixedState(state.Atoms());
-        foreach (var atom in state.Atoms())
-            if (IsDynamic(atom, statics)) atoms.GetOrAdd(atom);
-        CheckAtomLimit(atoms, limits);
-
-        for (bool changed = true; changed;)
-        {
-            changed = false;
-            foreach (var op in operators)
-            {
-                checkLimits();
-                foreach (var conjunction in op.Dnf)
-                    foreach (var b in Satisfiers(prover, conjunction.Positive, closure))
-                    {
-                        GroundHead(op, b);
-                        foreach (var atom in Effects(op.Add, b, prover, closure))
-                        {
-                            if (closure.Contains(atom)) continue;
-                            closure.Add(atom);
-                            atoms.GetOrAdd(atom);
-                            CheckAtomLimit(atoms, limits);
-                            changed = true;
-                        }
-                    }
-            }
-        }
-        return closure;
-    }
-
-    static void CheckAtomLimit(AtomTable atoms, ClassicalLimits limits)
-    {
-        if (atoms.Count > limits.MaxDynamicAtoms)
-            throw new ClassicalSolverException(
-                $"the grounding has more than {limits.MaxDynamicAtoms} reachable dynamic atoms (ClassicalLimits)");
-    }
-
-    /// <summary>
-    /// The ground atoms of an effect list under <paramref name="b"/>, expanded as <c>OperatorApplication</c> does: FAIL
-    /// and protection entries are skipped, and a FORALL effect contributes its body once per satisfier of its
-    /// condition. The condition is static, so its satisfiers in the closure are those in any reachable state.
-    /// </summary>
-    static List<object> Effects(object effects, Bindings b, TheoremProver prover, MixedState closure)
-    {
-        var result = new List<object>();
-        foreach (var e in Lisp.Iterate(effects))
-        {
-            if (IsSkipped(e)) continue;
-            if (e is Cons { Car: var f } && ReferenceEquals(f, Forall))
-            {
-                var parts = Lisp.Iterate(e).ToList();
-                var body = Unifier.Substitute(parts[3], b);
-                foreach (var m in Satisfiers(prover, Unifier.Substitute(parts[2], b), closure))
-                    foreach (var atom in Lisp.Iterate(Unifier.Substitute(body, m)))
-                        result.Add(Ground(atom));
-            }
-            else result.Add(Ground(Unifier.Substitute(e, b)));
-        }
-        return result;
-    }
-
-    /// <summary>
-    /// The action's head under <paramref name="b"/>. R2 makes every parameter occur in a positive precondition atom,
-    /// so a satisfier always binds the head; a non-ground head is a solver bug, reported instead of dropped.
-    /// </summary>
-    static object GroundHead(LiftedOperator op, Bindings b)
-    {
-        var head = Unifier.Substitute(op.Head, b);
-        return Unifier.IsGround(head) ? head
-            : throw new ClassicalSolverException(
-                $"the action head {SExprPrinter.Prin1(op.Head)} stays non-ground after grounding: {SExprPrinter.Prin1(head)}");
-    }
-
     static object Ground(object atom) => Unifier.IsGround(atom) ? atom
         : throw new ClassicalSolverException($"the literal {SExprPrinter.Prin1(atom)} stays non-ground after grounding");
-
-    static List<GroundAction> Actions(IReadOnlyList<LiftedOperator> operators, StaticAnalysis statics, TheoremProver prover,
-        MixedState closure, AtomTable atoms, ClassicalLimits limits, Action checkLimits)
-    {
-        var result = new List<GroundAction>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var op in operators)
-        {
-            checkLimits();
-            foreach (var conjunction in op.Dnf)
-                foreach (var b in Satisfiers(prover, conjunction.Positive, closure))
-                {
-                    var head = GroundHead(op, b);
-                    var pre = new SortedSet<int>();
-                    var neg = new SortedSet<int>();
-                    if (!Literals(conjunction, x => Unifier.Substitute(x, b), proven: true, pre, neg, statics, prover, closure, atoms)) continue;
-
-                    // A deleted atom outside the closure is never in a reachable state: deleting it changes nothing.
-                    var del = new SortedSet<int>();
-                    foreach (var atom in Effects(op.Delete, b, prover, closure))
-                        if (atoms.TryGet(atom, out var id)) del.Add(id);
-                    var add = new SortedSet<int>(Effects(op.Add, b, prover, closure).Select(atoms.GetOrAdd));
-
-                    var key = $"{SExprPrinter.Prin1(head)}|{string.Join(",", pre)}|{string.Join(",", neg)}"
-                        + $"|{string.Join(",", del)}|{string.Join(",", add)}";
-                    if (!seen.Add(key)) continue;
-                    result.Add(new GroundAction(head, op.Order, [.. pre], [.. neg], [.. del], [.. add]));
-                    if (result.Count > limits.MaxGroundActions)
-                        throw new ClassicalSolverException(
-                            $"the grounding has more than {limits.MaxGroundActions} ground actions (ClassicalLimits)");
-                }
-        }
-        return result;
-    }
 
     /// <summary>
     /// Collects the dynamic literals of a conjunction (FORALLs expanded over their static bounds) as ids. False when

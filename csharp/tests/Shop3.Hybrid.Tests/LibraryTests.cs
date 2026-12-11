@@ -67,7 +67,7 @@ public class LibraryTests
         Assert.Equal(expected, Dump(hybrid.FindPlans(problem, options)));
     }
 
-    [Fact] public void Options_Defaults() => Assert.Equal(20, new HybridOptions().MaxStepsPerGoal);
+    [Fact] public void Options_Defaults() => Assert.Equal(100, new HybridOptions().MaxStepsPerGoal);
 
     [Fact] public void HybridOptions_OnlyMaxStepsPerGoal()
     {

@@ -10,7 +10,7 @@ public class GoalTestTests
     static (GoalTest, SolverState, Grounding) Make(string goal)
     {
         var s = GrounderTests.Load(GrounderTests.Delivery);
-        var g = GrounderTests.GroundOk(s, GrounderTests.State(GrounderTests.DeliveryState));
+        var g = SmallGrounding.Delivery(s, GrounderTests.State(GrounderTests.DeliveryState));
         var t = GoalTest.Create(SExprReader.ReadOne(goal), g, s.Statics, s.Prover);
         return (t, SolverState.From(GrounderTests.State(GrounderTests.DeliveryState), g, s.Statics)!, g);
     }

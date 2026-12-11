@@ -1,7 +1,13 @@
 using System.Diagnostics;
+using Shop3.Building;
+using Shop3.Evaluation;
+using Shop3.Hybrid.Classical;
 using Shop3.Hybrid.Goals;
 using Shop3.Planning;
+using Shop3.Proving;
+using Shop3.State;
 using Shop3.Syntax;
+using Shop3.Unification;
 
 namespace Shop3.Hybrid.Tests.Classical;
 
@@ -11,11 +17,12 @@ namespace Shop3.Hybrid.Tests.Classical;
 /// </summary>
 public class ClassicalIntegrationTests
 {
-    static (PlanResult R, GoalTaskReducer Reducer) Run(string text, HybridOptions hybrid, PlanOptions? options = null)
+    static (PlanResult R, GoalTaskReducer Reducer) Run(string text, HybridOptions hybrid, PlanOptions? options = null,
+        ClassicalLimits? limits = null)
     {
         var lib = new Shop3Library();
         lib.LoadText(text);
-        var reducer = new GoalTaskReducer(hybrid);
+        var reducer = new GoalTaskReducer(hybrid) { Limits = limits ?? ClassicalLimits.Default };
         var r = lib.FindPlans(lib.LastProblem!, (options ?? new PlanOptions()) with { TaskReducer = reducer });
         return (r, reducer);
     }
@@ -53,7 +60,7 @@ public class ClassicalIntegrationTests
             """, Classical, new PlanOptions { PlanTree = true });
         Assert.Equal(3, Steps(r).Length);
         Assert.Contains("GOAL-PLAN", SExprPrinter.Prin1(Assert.Single(r.Trees!)));
-        Assert.Equal(1, reducer.Solver!.Groundings);
+        Assert.Equal(1, reducer.Solver!.Stats.Projections);
     }
 
     [Fact] public void Classical_GoalAlreadyHolds_NoSolverRun()
@@ -76,7 +83,7 @@ public class ClassicalIntegrationTests
         var tree = SExprPrinter.Prin1(Assert.Single(r.Trees!));
         Assert.Contains("((:GOAL (ON LAMP1)) NIL NIL)", tree);
         Assert.DoesNotContain("GOAL-PLAN", tree);
-        Assert.Equal(0, reducer.Solver!.Groundings);
+        Assert.Equal(0, reducer.Solver!.Stats.Projections);
     }
 
     [Fact] public void Classical_GoalVariableBindingFlowsToNextTask()
@@ -110,8 +117,101 @@ public class ClassicalIntegrationTests
         sw.Stop();
         Assert.Empty(r.Plans);
         Assert.False(r.TimedOut);
-        Assert.Equal(1, reducer.Solver!.Groundings);
+        Assert.Equal(1, reducer.Solver!.Stats.Projections);
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1), $"elapsed {sw.Elapsed}");
+    }
+
+    [Fact] public void UnreachableGoal_VerdictCounted()
+    {
+        // Classical_UnreachableGoal_NoPlanFast, counted: the relaxed reachability check proves the goal unreachable.
+        var (r, reducer) = Run(Lights + """
+            (defproblem p light
+              ((lamp lamp1) (off lamp1))
+              ((:goal (on missing))))
+            """, Classical);
+        Assert.Empty(r.Plans);
+        Assert.Equal(1, reducer.Solver!.Stats.UnreachableVerdicts);
+        Assert.Equal(Reachability.Unreachable, reducer.Solver!.Stats.LastReachability);
+    }
+
+    [Fact] public void ReachabilityUnknown_UnreachableGoal_NoPlanNoException()
+    {
+        // With no budget the check gives up ("unknown"), so the search runs and exhausts its open list: still no plan.
+        var (r, reducer) = Run(Lights + """
+            (defproblem p light
+              ((lamp l1) (off l1) (lamp l2) (off l2))
+              ((:goal (on l3))))
+            """, Classical, limits: ClassicalLimits.Default with { MaxReachabilityAtoms = 0 });
+        Assert.Empty(r.Plans);
+        Assert.False(r.TimedOut);
+        Assert.Equal(Reachability.Unknown, reducer.Solver!.Stats.LastReachability);
+        Assert.Equal(0, reducer.Solver!.Stats.UnreachableVerdicts);
+        Assert.True(reducer.Solver!.Stats.Expansions > 0);
+    }
+
+    [Fact] public void GoalAtStart_SkipsReachability()
+    {
+        // The reducer's GOAL-HOLDS check never lets a true goal reach the solver, so the solver is asked directly:
+        // one empty plan, and neither a projection nor a reachability check (whose zero budget would answer "unknown").
+        var lib = new Shop3Library();
+        lib.LoadText(Lights);
+        var domain = lib.LastDomain!;
+        var goal = SExprReader.ReadOne("(on l1)");
+        var search = new ClassicalGoalSearch(domain, ClassicalLimits.Default with { MaxReachabilityAtoms = 0 }, goal);
+        var prover = new TheoremProver(domain, new Evaluator(lib.Functions));
+        var state = new MixedState([.. Lisp.Iterate(SExprReader.ReadOne("((lamp l1) (on l1))"))]);
+        var plans = search.Plans(prover, state, goal, 10, () => { }).ToList();
+        Assert.Empty(Assert.Single(plans));
+        Assert.Null(search.Stats.LastReachability);
+        Assert.Equal(0, search.Stats.Projections);
+    }
+
+    [Fact] public void RackLab_EightRacks_PlansWithinTenSeconds()
+    {
+        var lib = new Shop3Library();
+        var domain = RackLab.BuildDomain();
+        lib.AddDomain(domain);
+        var problem = RackLab.BuildProblem(8, 96, 2);
+        var r = new HybridShop3Library(lib).FindPlans(problem,
+            options: new PlanOptions { TimeLimit = TimeSpan.FromSeconds(10) },
+            hybrid: new HybridOptions { MaxStepsPerGoal = 400 });
+        Assert.False(r.TimedOut);
+        Assert.NotEmpty(r.Plans);
+        var steps = r.Plans[0].Steps;
+
+        // Independent check: the plain planner, given the plan's steps as tasks, applies every one of them, and its
+        // final state meets the goal.
+        var replay = new ProblemBuilder("replay", problem.DomainName)
+            .Tasks([.. steps.Select(s => new TaskExpr(s.Action))])
+            .Build() with { State = problem.State };
+        var replayed = lib.FindPlans(replay, new PlanOptions { CollectState = true });
+        Assert.NotEmpty(replayed.Plans);
+        Assert.Equal(steps.Count, replayed.Plans[0].Steps.Count);
+        var prover = new TheoremProver(domain, new Evaluator(lib.Functions));
+        var final = new MixedState([.. replayed.FinalStates![0]]);
+        Assert.NotEmpty(prover.FindSatisfiers(RackLab.Goal(8, 2), final, Bindings.Empty, justOne: true));
+    }
+
+    [Fact] public void RackLab_EightRacks_VariableGoal_PlansWithinTwoSeconds()
+    {
+        // "t1 into any slot of rack8": the goal's variable is bound only by a static literal (ADR-027 final review I1).
+        var lib = new Shop3Library();
+        var domain = RackLab.BuildDomain();
+        lib.AddDomain(domain);
+        var goal = RackLab.AnySlotGoal(tube: 1, rack: 8);
+        var problem = RackLab.BuildProblem(8, 96, goal);
+        var clock = Stopwatch.StartNew();
+        var r = new HybridShop3Library(lib).FindPlans(problem,
+            options: new PlanOptions { TimeLimit = TimeSpan.FromSeconds(10), CollectState = true },
+            hybrid: new HybridOptions { MaxStepsPerGoal = 400 });
+        clock.Stop();
+
+        Assert.False(r.TimedOut);
+        Assert.NotEmpty(r.Plans);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"took {clock.Elapsed.TotalMilliseconds:F0} ms");
+        var prover = new TheoremProver(domain, new Evaluator(lib.Functions));
+        var final = new MixedState([.. r.FinalStates![0]]);
+        Assert.NotEmpty(prover.FindSatisfiers(goal.Sexpr, final, Bindings.Empty, justOne: true));
     }
 
     [Fact] public void Classical_OuterFailure_SecondPlanFromGenerator()
@@ -174,10 +274,10 @@ public class ClassicalIntegrationTests
         Assert.Equal("(!TURN-ON-CAREFULLY LAMP1)", Steps(r)[0]);
     }
 
-    [Fact] public void Classical_RegroundsWhenStateLeavesClosure()
+    [Fact] public void Classical_TwoGoalTasks_OneProjectionEach()
     {
-        // Only !turn-on is an action, so the closure grounded in the first method's state holds (x) but not (y): the
-        // second method's state leaves it, and the solver grounds again.
+        // The goal task is reached twice, after !make-x (whose branch then fails) and after !make-y: each call of the
+        // solver builds its own goal projection from its state.
         var (r, reducer) = Run("""
             (defdomain light
               ((:action turn-on
@@ -194,7 +294,7 @@ public class ClassicalIntegrationTests
               ((top)))
             """, Classical);
         Assert.Equal(["(!MAKE-Y)", "(!TURN-ON LAMP1)"], Steps(r));
-        Assert.Equal(2, reducer.Solver!.Groundings);
+        Assert.Equal(2, reducer.Solver!.Stats.Projections);
     }
 
     [Fact] public void Classical_TimeLimit_Honored()
@@ -208,9 +308,9 @@ public class ClassicalIntegrationTests
         Assert.True(r.TimedOut);
     }
 
-    // ADR-020: grounding (!pair ?a ?b) over 100 objects asks the prover for 10,000 bindings. With the old repeated
-    // shop-union that took seconds between limit checks (about 3 s here, 25 s with 200 objects); the linear union
-    // keeps it short, so the 200 ms TimeLimit is honoured well within 2 s.
+    // ADR-020: proving (!pair ?a ?b) over 100 objects asks the prover for 10,000 bindings (now in the relaxed
+    // reachability check, ADR-027). With the old repeated shop-union that took seconds between limit checks (about 3 s
+    // here, 25 s with 200 objects); the linear union keeps it short, so the 200 ms TimeLimit is honoured well within 2 s.
     [Fact] public void Classical_TimeLimit_HeavyGrounding_Responsive()
     {
         var objects = string.Join(" ", Enumerable.Range(0, 100).Select(i => $"(n o{i})"));
@@ -225,7 +325,7 @@ public class ClassicalIntegrationTests
             """, Classical, new PlanOptions { TimeLimit = TimeSpan.FromMilliseconds(200) });
         sw.Stop();
         Assert.Empty(r.Plans);
-        Assert.Equal(1, reducer.Solver!.Groundings);
+        Assert.Equal(1, reducer.Solver!.Stats.Projections);
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2), $"elapsed {sw.Elapsed}");
     }
 
