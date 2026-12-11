@@ -2,7 +2,7 @@
 
 - 날짜: 2026-12-12 (2026-12-12 사용자 승인)
 - 대체: [ADR-027](ADR-027-lifted-classical-search.md)의 "successor" 중 "연언의 양의 literal을 join 순서로 늘어놓은 식을 **증명한다**"는 부분(무엇으로 증명하는가), 그리고 [ADR-030](ADR-030-cost-based-join-order.md)의 "후보 순서" 중 successor의 satisfier 순서. 나머지 ADR-027과 ADR-030의 결정은 그대로 유효하다.
-- 일부 대체됨: [ADR-034](ADR-034-indexed-join-for-reachability.md)이 도달 검사의 층 join도 색인 join으로 한다.
+- 일부 대체됨: [ADR-034](ADR-034-indexed-join-for-reachability.md)가 도달 검사의 층 join도 색인 join으로 한다.
 - 관련: [ADR-025](ADR-025-htn-engine-performance-settled.md)(HTN 엔진의 성능은 고치지 않는다), [ADR-032](ADR-032-state-is-a-set-of-atoms.md)(상태는 atom의 집합이다. 색인은 고전 탐색 안의 사본이다), 근거 이슈 [#24](https://github.com/peanudge/shop3-csharp/issues/24)
 
 ## Context

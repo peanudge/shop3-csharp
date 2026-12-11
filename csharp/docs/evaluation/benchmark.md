@@ -324,7 +324,7 @@ achiever의 정적 나머지 join을 (연언, 증명한 literal, 묶인 값)으�
 - 계획 길이와 펼친 노드 수는 모든 경우 변경 전과 같았다.
 - 랙 실험실은 바뀌지 않는다. type이 axiom이라(ADR-026) 연언이 prover로 남기 때문이다. 원래 노드당 1~3 ms라 병목도 아니다.
 - **join만 비교하면** (실제 탐색 경로의 노드 12개, 임시 프로토타입): PickLab 20×30/400 78 → 2.1 ms(37배), PickLab 10×20/120 10.4 → 1.5 ms(7배), RackSlot 276 → 14 ms(20배). 펼침당 successor가 그만큼 줄지 않는 것은 남은 비용이 `OperatorApplication.Apply`이기 때문이다. ground head마다 precondition 전체를 다시 증명하고 effect를 적용한다(RackSlot은 successor 6,993개에 약 230 ms).
-- **남은 비용:** PickLab은 이제 도달 검사가 총 시간의 약 80%다. 도달 검사는 prover로 join한다. → ADR-034이 줄였다(아래).
+- **남은 비용:** PickLab은 이제 도달 검사가 총 시간의 약 80%다. 도달 검사는 prover로 join한다. → ADR-034가 줄였다(아래).
 - **덧붙여 발견한 것:** `PickLab 10×20/120`에서 w120을 z10n2로 옮기는 목표는 변경 전후 모두 도달 검사만 약 20 s 걸린 뒤 "계획 없음"이었다. 도달 불가능을 증명하는 데 closure를 끝까지 키우는 비용이다. 이 ADR과 무관하다. → ADR-034 뒤 약 1.1 s(아래).
 
 ### 색인 join 도달 검사 (ADR-034)

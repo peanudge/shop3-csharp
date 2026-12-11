@@ -64,5 +64,6 @@
 | [ADR-027](ADR-027-lifted-classical-search.md) | 고전 탐색은 grounding하지 않는다. successor는 lifted로, h_FF는 목표 projection 위에서 | APPROVED |
 | [ADR-028](ADR-028-max-steps-per-goal-default.md) | `MaxStepsPerGoal`의 기본값은 100이다 | APPROVED |
 | [ADR-030](ADR-030-cost-based-join-order.md) | 고전 탐색의 join 순서는 술어별 사실 수로 추정한 비용이 가장 작은 순서다 | APPROVED |
+| [ADR-032](ADR-032-state-is-a-set-of-atoms.md) | 세계 상태는 사실(ground atom)의 집합이고, effect는 지울 목록과 더할 목록이다 (표현력과 HTN을 위해) | APPROVED |
 | [ADR-033](ADR-033-indexed-join-for-successors.md) | lifted successor의 양의 literal은 prover 대신 인자 색인 join으로 찾는다 | APPROVED |
 | [ADR-034](ADR-034-indexed-join-for-reachability.md) | 도달 검사의 층 join도 prover 대신 인자 색인 join으로 한다 | APPROVED |

@@ -8,7 +8,7 @@
 
 (도달 검사는 탐색 전에 한 번, delete를 무시하고 action을 층마다 적용해 닿을 수 있는 atom을 모은다. 층마다 action의 precondition을 그때까지 모인 atom 전체(closure)에서 증명한다.)
 
-ADR-033 뒤에 PickLab 20×30/400에서 도달 검사가 총 시간의 약 80%가 되었다(Release, 703 ms 중 574 ms). 잰 결과, 도달 검사 시간의 약 97%가 층 join이었다. prover가 closure를 훑으며 satisfier 13,856개를 찾는 데 쓴 시간이다. effect 펼치기, 목표 확인, lookahead는 합쳐 수십 ms였다. closure는 층마다 커지기만 하므로 ADR-033와 같은 색인이 그대로 맞는다.
+ADR-033 뒤에 PickLab 20×30/400에서 도달 검사가 총 시간의 약 80%가 되었다(Release, 703 ms 중 574 ms). 잰 결과, 도달 검사 시간의 약 97%가 층 join이었다. prover가 closure를 훑으며 satisfier 13,856개를 찾는 데 쓴 시간이다. effect 펼치기, 목표 확인, lookahead는 합쳐 수십 ms였다. closure는 층마다 커지기만 하므로 ADR-033과 같은 색인이 그대로 맞는다.
 
 - **고려한 대안: 정적 색인을 `LiftedSuccessors`와 공유한다.** 색인을 만드는 시간은 PickLab 20×30/400에서 약 5 ms였다. API를 늘릴 만큼의 이득이 아니라 채택하지 않았다.
 - **고려한 대안: 사실 단위 semi-naive(새 atom이 하나라도 쓰인 바인딩만 찾기).** 층 수가 적은 도메인(PickLab은 3층)에서는 색인 join만으로 join이 20 ms대로 줄었다. 층이 많은 도달 불가능 증명에서 남은 비용을 보고 다시 검토한다.
@@ -16,7 +16,7 @@ ADR-033 뒤에 PickLab 20×30/400에서 도달 검사가 총 시간의 약 80%�
 ## Constraint
 
 - 도달 검사(`RelaxedReachability.Check`)는 층마다 action의 DNF 연언의 양의 literal의 satisfier를 `IndexedJoin`으로 찾는다. prover로 찾지 않는다.
-  - 연언을 컴파일할 수 없으면(ADR-033와 같은 조건: axiom 술어의 atom, 변수가 든 리스트 인자) 그 연언만 지금처럼 prover로 closure에서 증명한다.
+  - 연언을 컴파일할 수 없으면(ADR-033과 같은 조건: axiom 술어의 atom, 변수가 든 리스트 인자) 그 연언만 지금처럼 prover로 closure에서 증명한다.
   - 연언의 join 순서는 컴파일되는 연언이면 색인 비용(`JoinStats.Indexed`), 아니면 ADR-030의 scan 비용으로 고른다.
 - 색인은 `Check` 한 번마다 시작 state에서 만든다. 정적 술어의 사실과 동적 술어의 사실을 따로 색인한다(ADR-033의 `FactIndex` 두 개). 층이 끝나 closure에 atom을 더할 때 그 atom을 동적 색인에도 더한다. 층 도중에는 색인을 바꾸지 않는다.
 - 판정은 prover로 할 때와 같아야 한다. 예산이 있을 때도 같다.
