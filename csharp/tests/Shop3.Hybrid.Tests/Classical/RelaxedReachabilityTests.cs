@@ -29,11 +29,26 @@ public class RelaxedReachabilityTests
     const string LightsState = "((lamp l1) (lamp l2) (lamp l3) (off l1) (broken l2))";
 
     static Reachability Check(GrounderTests.Setup s, MixedState start, object goal, ClassicalLimits? limits = null,
-        Action? checkLimits = null)
+        Action? checkLimits = null, bool indexedJoin = true)
     {
         Assert.True(FormulaCompiler.TryToDnf(goal, s.Statics, out var dnf));
         return RelaxedReachability.Check(Grounder.Compile(s.Domain, s.Statics), s.Statics, s.Prover, start, dnf,
-            limits ?? ClassicalLimits.Default, checkLimits ?? (() => { }));
+            limits ?? ClassicalLimits.Default, checkLimits ?? (() => { }), indexedJoin: indexedJoin);
+    }
+
+    static GrounderTests.Setup Setup(Domain domain)
+    {
+        var lib = new Shop3Library();
+        lib.AddDomain(domain);
+        return new GrounderTests.Setup(domain, StaticAnalysis.Of(domain), new TheoremProver(domain, new Evaluator(lib.Functions)));
+    }
+
+    /// <summary>The verdict with the indexed join (ADR-032), asserted equal to the prover's at the same budget.</summary>
+    static Reachability CheckBoth(GrounderTests.Setup s, MixedState start, object goal, ClassicalLimits limits)
+    {
+        var indexed = Check(s, start, goal, limits);
+        Assert.Equal(Check(s, start, goal, limits, indexedJoin: false), indexed);
+        return indexed;
     }
 
     static Reachability Check(string domain, string state, string goal) =>
@@ -119,4 +134,31 @@ public class RelaxedReachabilityTests
         // The layer that places tubes would add thousands of atoms; the lookahead answers before it runs.
         Assert.Equal(Reachability.Reachable,
             CheckRack(4, 48, 2, ClassicalLimits.Default with { MaxReachabilityAtoms = 200 }));
+
+    [Theory]
+    // w1 is a tip rack on z1n2.
+    [InlineData(1, 1, 4, "Reachable")]   // to a tip nest of its own zone
+    [InlineData(1, 3, 2, "Reachable")]   // through the transfer nests, to the last zone
+    [InlineData(1, 2, 3, "Unreachable")] // a tip rack never fits a plate nest
+    public void PickLab_IndexedJoin_SameVerdictAsTheProver_AtEveryBudget(int labware, int zone, int nest, string expected)
+    {
+        var setup = Setup(PickLab.BuildDomain());
+        var problem = PickLab.BuildProblem(3, 5, 6, [(labware, PickLab.Nest(zone, nest))]);
+        var goal = SExprReader.ReadOne($"(location w{labware} {PickLab.Nest(zone, nest)})");
+
+        Assert.Equal(Enum.Parse<Reachability>(expected), CheckBoth(setup, new MixedState(problem.State), goal, ClassicalLimits.Default));
+        // A budget that runs out turns any verdict into Unknown at the same layer, whatever order the satisfiers come in.
+        foreach (var budget in new[] { 1, 5, 20, 50, 100, 200 })
+            CheckBoth(setup, new MixedState(problem.State), goal, ClassicalLimits.Default with { MaxReachabilityAtoms = budget });
+    }
+
+    [Fact]
+    public void RackLab_IndexedJoin_SameVerdictAsTheProver_AtEveryBudget()
+    {
+        // The rack lab's types are axioms: its conjunctions stay on the prover, beside those that compile.
+        var setup = Setup(RackLab.BuildDomain());
+        var start = new MixedState(RackLab.BuildProblem(4, 48, 2).State);
+        foreach (var budget in new[] { 10, 100, 200, 1_000, ClassicalLimits.Default.MaxReachabilityAtoms })
+            CheckBoth(setup, start, RackLab.Goal(4, 2), ClassicalLimits.Default with { MaxReachabilityAtoms = budget });
+    }
 }

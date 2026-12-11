@@ -324,8 +324,27 @@ achiever의 정적 나머지 join을 (연언, 증명한 literal, 묶인 값)으�
 - 계획 길이와 펼친 노드 수는 모든 경우 변경 전과 같았다.
 - 랙 실험실은 바뀌지 않는다. type이 axiom이라(ADR-026) 연언이 prover로 남기 때문이다. 원래 노드당 1~3 ms라 병목도 아니다.
 - **join만 비교하면** (실제 탐색 경로의 노드 12개, 임시 프로토타입): PickLab 20×30/400 78 → 2.1 ms(37배), PickLab 10×20/120 10.4 → 1.5 ms(7배), RackSlot 276 → 14 ms(20배). 펼침당 successor가 그만큼 줄지 않는 것은 남은 비용이 `OperatorApplication.Apply`이기 때문이다. ground head마다 precondition 전체를 다시 증명하고 effect를 적용한다(RackSlot은 successor 6,993개에 약 230 ms).
-- **남은 비용:** PickLab은 이제 도달 검사가 총 시간의 약 80%다. 도달 검사는 prover로 join한다.
-- **덧붙여 발견한 것:** `PickLab 10×20/120`에서 w120을 z10n2로 옮기는 목표는 변경 전후 모두 도달 검사만 약 20 s 걸린 뒤 "계획 없음"이었다. 도달 불가능을 증명하는 데 closure를 끝까지 키우는 비용이다. 이 ADR과 무관하다.
+- **남은 비용:** PickLab은 이제 도달 검사가 총 시간의 약 80%다. 도달 검사는 prover로 join한다. → ADR-033이 줄였다(아래).
+- **덧붙여 발견한 것:** `PickLab 10×20/120`에서 w120을 z10n2로 옮기는 목표는 변경 전후 모두 도달 검사만 약 20 s 걸린 뒤 "계획 없음"이었다. 도달 불가능을 증명하는 데 closure를 끝까지 키우는 비용이다. 이 ADR과 무관하다. → ADR-033 뒤 약 1.1 s(아래).
+
+### 색인 join 도달 검사 (ADR-033)
+
+"도달 검사의 층 join도 색인 join으로 하면 얼마나 주나?"를 잰 것이다(2026-12-12, 위와 같은 기기, Release, 웜업 뒤 3회 중 중앙값). ADR-032 적용 뒤(`11393f7`)의 코드에서 `RelaxedReachability.Check`의 `indexedJoin` 기본값만 바꿔 번갈아 두 번씩 돌렸다. 부하 평균은 3.3~4.6이었다. 측정 코드는 임시 테스트로 돌리고 지웠다. 회귀 시험은 `RelaxedReachabilityTests.*_IndexedJoin_SameVerdictAsTheProver_AtEveryBudget`(예산을 바꿔 가며 prover와 같은 판정)다.
+
+| 경우 | 변경 전 총 시간 | 변경 후 총 시간 | 도달 검사 (전 → 후) |
+|---|--:|--:|--:|
+| PickLab 20×30/400 load 1 | 704~713 ms | **154~157 ms** | 573~584 → **33~35 ms** |
+| PickLab 20×30/400 load 2 | 797~807 ms | **274~287 ms** | 560~567 → **36~37 ms** |
+| PickLab 10×20/120, w120 → z10n2 (도달 불가능) | 19.6~19.8 s | **1.1 s** | 19.6~19.8 s → **1.1 s** |
+| RackSlot 20×30 | 286~292 ms | 293~301 ms | 7~9 → 10~12 ms |
+| 랙 8 / 96 / 4 | 25~26 ms | 30 ms | 2~4 → 2 ms |
+| 랙 16 / 720 / 4 | 51~52 ms | 54~55 ms | 5 → 4~5 ms |
+| 랙 16 / 720 / 16 | 144~146 ms | 138~144 ms | 7~10 → 3~5 ms |
+
+- 계획 길이, 펼친 노드 수, 판정은 모든 경우 변경 전과 같았다.
+- PickLab 20×30/400 load 1의 도달 검사를 나눠 재면(Debug), 변경 전에는 약 2,000 ms 중 층 join이 약 1,990 ms였다. satisfier는 3층에서 13,856개로 전후가 같고, join은 약 23 ms로 줄었다. 색인을 만드는 데는 약 5 ms가 든다.
+- 랙 실험실과 RackSlot의 차이는 측정 잡음 범위다. 랙 실험실은 대부분의 연언이 axiom 때문에 prover로 남고, RackSlot은 원래 도달 검사가 짧다.
+- **남은 비용:** PickLab 20×30/400 load 1은 이제 projection 약 46 ms, 도달 검사 약 35 ms, 펼침당 successor 약 16 ms × 3이다. 도달 불가능 증명의 남은 1.1 s의 내역은 아직 재지 않았다.
 
 ### 기록: 810d7a9 시점 측정 (Classical vs DepthFirst)
 
