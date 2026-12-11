@@ -12,7 +12,9 @@ namespace Shop3.Hybrid.Classical;
 /// <c>r</c> (a check) or <c>r × (1 + n)</c> (a scan), where <c>n</c> is the predicate's fact count, and leaves
 /// <c>r × n × Π 1/d</c> bindings, the product over the argument positions fixed when <c>a</c> is proved (a constant or
 /// a bound variable) of one over the number of distinct values <c>d</c> at that position (<see cref="JoinStats"/>).
-/// The order minimises the summed cost over all orders (dynamic programming over the subsets of atoms proved).
+/// Lifted successors join against <see cref="IndexedJoin"/> instead, which reads only the facts with the value at the
+/// most selective fixed position: there a lookup costs <c>r × (1 + n / d)</c>, a scan only when no position is fixed
+/// (<see cref="JoinStats.Indexed"/>, ADR-032). The order minimises the summed cost over all orders (dynamic programming over the subsets of atoms proved).
 /// </para>
 /// <para>
 /// So two dynamic atoms that share no variable, such as <c>(location ?l ?from)</c> and <c>(occupied ?to false)</c>,
@@ -211,7 +213,7 @@ internal static class JoinOrder
 /// What <see cref="JoinOrder"/> estimates of one atom: its predicate's fact count and, per argument, whether it is a
 /// constant, the variable there, and the distinct values the facts have at that position.
 /// </summary>
-internal sealed record Estimate(double Count, object[] Arguments, double[] Distinct)
+internal sealed record Estimate(double Count, object[] Arguments, double[] Distinct, bool Indexed = false)
 {
     /// <summary>The cost per binding of proving the atom with <paramref name="bound"/> variables, and the bindings per binding it leaves.</summary>
     public (double Step, double Fanout) Prove(Symbol[] variables, HashSet<Symbol> bound)
@@ -219,10 +221,15 @@ internal sealed record Estimate(double Count, object[] Arguments, double[] Disti
         bool ground = true;
         foreach (var v in variables)
             if (!bound.Contains(v)) { ground = false; break; }
-        double fanout = Count;
+        double fanout = Count, read = Count;
         for (int p = 0; p < Arguments.Length; p++)
-            if (Fixed(Arguments[p], bound)) fanout /= Distinct[p];
-        return ground ? (1, Math.Min(1, fanout)) : (1 + Count, fanout);
+            if (Fixed(Arguments[p], bound))
+            {
+                fanout /= Distinct[p];
+                read = Math.Min(read, Count / Distinct[p]);
+            }
+        if (ground) return (1, Math.Min(1, fanout));
+        return (1 + (Indexed ? read : Count), fanout);
     }
 
     static bool Fixed(object argument, HashSet<Symbol> bound) => argument switch
@@ -244,8 +251,16 @@ internal sealed class JoinStats
     const double UnknownCount = 100, UnknownDistinct = 10;
 
     readonly Dictionary<Symbol, (int Count, int[] Distinct)>? table;
+    readonly bool indexed;
 
-    JoinStats(Dictionary<Symbol, (int, int[])>? table) => this.table = table;
+    JoinStats(Dictionary<Symbol, (int, int[])>? table, bool indexed = false)
+    {
+        this.table = table;
+        this.indexed = indexed;
+    }
+
+    /// <summary>The same fact counts, costed for <see cref="IndexedJoin"/>'s argument index instead of a scan (ADR-032).</summary>
+    public JoinStats Indexed() => new(table, indexed: true);
 
     /// <summary>Every predicate alike: then the order is checks, then atoms with more fixed arguments, then the rest.</summary>
     public static JoinStats Uniform { get; } = new(null);
@@ -275,13 +290,13 @@ internal sealed class JoinStats
         if (table is null || atom is not Cons { Car: Symbol p } || statics.IsAxiom(p))
         {
             Array.Fill(distinct, UnknownDistinct);
-            return new Estimate(UnknownCount, arguments, distinct);
+            return new Estimate(UnknownCount, arguments, distinct, indexed);
         }
         if (!table.TryGetValue(p, out var entry)) entry = (0, []);
         for (int i = 0; i < distinct.Length; i++)
             distinct[i] = Math.Max(1, i < entry.Distinct.Length ? entry.Distinct[i] : 1);
         // At least one fact: a dynamic predicate with none at the start gains some during the search, and an order
         // chosen as if it stayed empty would leave the rest of the conjunction unordered.
-        return new Estimate(Math.Max(1, entry.Count), arguments, distinct);
+        return new Estimate(Math.Max(1, entry.Count), arguments, distinct, indexed);
     }
 }

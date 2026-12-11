@@ -1,3 +1,5 @@
+using Shop3.Evaluation;
+using Shop3.Proving;
 using Shop3.Hybrid.Classical;
 using Shop3.Planning;
 using Shop3.State;
@@ -26,14 +28,14 @@ public class LiftedSuccessorsTests
     sealed record Run(GrounderTests.Setup Setup, LiftedSuccessors Successors, MixedState Start,
         IReadOnlyList<(object Head, SearchState Next)> Expanded);
 
-    static LiftedSuccessors Make(GrounderTests.Setup s, MixedState start) =>
-        new(s.Domain, Grounder.Compile(s.Domain, s.Statics), s.Statics, s.Prover, start);
+    static LiftedSuccessors Make(GrounderTests.Setup s, MixedState start, bool indexedJoin = true) =>
+        new(s.Domain, Grounder.Compile(s.Domain, s.Statics), s.Statics, s.Prover, start, indexedJoin: indexedJoin);
 
-    static Run Expand(string domain, string state)
+    static Run Expand(string domain, string state, bool indexedJoin = true)
     {
         var s = GrounderTests.Load(domain);
         var start = GrounderTests.State(state);
-        var successors = Make(s, start);
+        var successors = Make(s, start, indexedJoin);
         var working = successors.Materialize(successors.Start);
         return new Run(s, successors, start, successors.Expand(successors.Start, working));
     }
@@ -221,10 +223,10 @@ public class LiftedSuccessorsTests
     }
 
     [Fact]
-    public void Expand_HeadOrder_IsTheProversOrderForEachConjunction()
+    public void Expand_IndexedJoin_SameHeadsAsTheProver_InAFixedOrder()
     {
-        // Walking with the reused working state (Load), each node's heads come in exactly the prover's order for the
-        // action's join-ordered conjunctions, as proved on a freshly materialized state.
+        // ADR-032: the indexed join finds exactly the heads the prover finds, in its own order, and the same order
+        // again for the same node, whatever the working state went through.
         var s = GrounderTests.Load(GrounderTests.RichDelivery);
         var random = new Random(20261213);
         int compared = 0;
@@ -232,6 +234,65 @@ public class LiftedSuccessorsTests
         {
             var start = GrounderTests.RandomSmallState(random);
             var successors = Make(s, start);
+            var stats = JoinStats.Of(start);
+            var node = successors.Start;
+            for (int step = 0; step < 6; step++)
+            {
+                var expected = ProverOrder(s, successors.Materialize(node), stats);
+                var actual = successors.Expand(node, successors.Load(node)).Select(e => SExprPrinter.Prin1(e.Head)).ToList();
+                Assert.Equal(expected.Order(StringComparer.Ordinal), actual.Order(StringComparer.Ordinal));
+                var again = successors.Expand(node, successors.Materialize(node)).Select(e => SExprPrinter.Prin1(e.Head));
+                Assert.Equal(actual, again);
+                compared += actual.Count;
+                if (actual.Count == 0) break;
+                var next = successors.Expand(node, successors.Load(node));
+                node = next[random.Next(next.Count)].Next;
+            }
+        }
+        Assert.True(compared > 500, $"only {compared} successors compared");
+    }
+
+    [Fact]
+    public void Expand_IndexedJoin_PickLab_SameHeadsAsTheProver()
+    {
+        // The issue-24 shape: !pick's dynamic atoms share no variable, and every type pair is static.
+        var lib = new Shop3Library();
+        var domain = PickLab.BuildDomain();
+        lib.AddDomain(domain);
+        var problem = PickLab.BuildProblem(4, 6, 12, [(12, PickLab.Nest(4, 2))]);
+        var statics = StaticAnalysis.Of(domain);
+        var prover = new TheoremProver(domain, new Evaluator(lib.Functions));
+        var start = new MixedState([.. problem.State]);
+        var indexed = new LiftedSuccessors(domain, Grounder.Compile(domain, statics), statics, prover, start);
+        var proved = new LiftedSuccessors(domain, Grounder.Compile(domain, statics), statics, prover, start, indexedJoin: false);
+        // Each keeps its own atom ids, so each walks its own nodes, following the same head.
+        SearchState x = indexed.Start, y = proved.Start;
+        for (int step = 0; step < 8; step++)
+        {
+            var a = indexed.Expand(x, indexed.Load(x));
+            var b = proved.Expand(y, proved.Load(y));
+            Assert.NotEmpty(a);
+            var heads = a.Select(e => SExprPrinter.Prin1(e.Head)).Order(StringComparer.Ordinal).ToList();
+            Assert.Equal(b.Select(e => SExprPrinter.Prin1(e.Head)).Order(StringComparer.Ordinal), heads);
+            var chosen = heads[(step * 7 + 3) % heads.Count];
+            x = a.Single(e => SExprPrinter.Prin1(e.Head) == chosen).Next;
+            y = b.Single(e => SExprPrinter.Prin1(e.Head) == chosen).Next;
+        }
+    }
+
+    [Fact]
+    public void Expand_ProverJoin_HeadOrder_IsTheProversOrderForEachConjunction()
+    {
+        // Walking with the reused working state (Load), each node's heads come in exactly the prover's order for the
+        // action's join-ordered conjunctions, as proved on a freshly materialized state: the order of a conjunction
+        // that stays on the prover (indexedJoin: false makes every conjunction one).
+        var s = GrounderTests.Load(GrounderTests.RichDelivery);
+        var random = new Random(20261213);
+        int compared = 0;
+        for (int i = 0; i < 30; i++)
+        {
+            var start = GrounderTests.RandomSmallState(random);
+            var successors = Make(s, start, indexedJoin: false);
             // The successors chose their join order from the start state's fact counts (ADR-030).
             var stats = JoinStats.Of(start);
             var node = successors.Start;
@@ -249,9 +310,10 @@ public class LiftedSuccessorsTests
     }
 
     [Fact]
-    public void Expand_CandidateOrder_IsTheNodesNotReshuffledByEarlierApplications()
+    public void Expand_IndexedJoin_CandidateOrder_IsTheNodesAtomOrder()
     {
-        // Undoing CUT's delete of (p x3) puts it back at the front of P's list; MARK must still see the node's order.
+        // The index lists a node's dynamic atoms in id order (the order the start state lists them: here x3 first),
+        // whatever an earlier application did to the working state.
         var r = Expand("""
             (defdomain d
               ((:action cut
@@ -263,6 +325,26 @@ public class LiftedSuccessorsTests
                  :precondition (p ?x)
                  :effect (done ?x))))
             """, "((first x3) (p x1) (p x2) (p x3))");
+        var listed = r.Start.Atoms().Select(a => SExprPrinter.Prin1(a)).Where(a => a.StartsWith("(P ")).Select(a => "(!MARK " + a[3..]);
+        Assert.Equal(["(!CUT X3)", .. listed], Heads(r));
+        Assert.Equal(["(!CUT X3)", "(!MARK X3)", "(!MARK X2)", "(!MARK X1)"], Heads(r));
+    }
+
+    [Fact]
+    public void Expand_ProverJoin_CandidateOrder_IsTheNodesNotReshuffledByEarlierApplications()
+    {
+        // Undoing CUT's delete of (p x3) puts it back at the front of P's list; MARK must still see the node's order.
+        var r = Expand(indexedJoin: false, domain: """
+            (defdomain d
+              ((:action cut
+                 :parameters (?x)
+                 :precondition (and (p ?x) (first ?x))
+                 :effect (not (p ?x)))
+               (:action mark
+                 :parameters (?x)
+                 :precondition (p ?x)
+                 :effect (done ?x))))
+            """, state: "((first x3) (p x1) (p x2) (p x3))");
         var fresh = r.Successors.Materialize(r.Successors.Start);
         var expected = Grounder.Satisfiers(r.Setup.Prover, [SExprReader.ReadOne("(p ?x)")], fresh)
             .Select(b => "(!MARK " + SExprPrinter.Prin1(Shop3.Unification.Unifier.Substitute(Symbol.Intern("?X"), b)) + ")")

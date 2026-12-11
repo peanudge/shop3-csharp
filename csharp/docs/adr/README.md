@@ -64,3 +64,4 @@
 | [ADR-027](ADR-027-lifted-classical-search.md) | 고전 탐색은 grounding하지 않는다. successor는 lifted로, h_FF는 목표 projection 위에서 | APPROVED |
 | [ADR-028](ADR-028-max-steps-per-goal-default.md) | `MaxStepsPerGoal`의 기본값은 100이다 | APPROVED |
 | [ADR-030](ADR-030-cost-based-join-order.md) | 고전 탐색의 join 순서는 술어별 사실 수로 추정한 비용이 가장 작은 순서다 | APPROVED |
+| [ADR-032](ADR-032-indexed-join-for-successors.md) | lifted successor의 양의 literal은 prover 대신 인자 색인 join으로 찾는다 | APPROVED |
