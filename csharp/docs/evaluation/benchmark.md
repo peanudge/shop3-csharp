@@ -305,7 +305,7 @@ achiever의 정적 나머지 join을 (연언, 증명한 literal, 묶인 값)으�
 - 노드당 successor 약 90 ms는 `!pick`의 satisfier를 찾는 비용이다. labware 400개마다 빈 자리를 찾는 일은, 인자 색인이 없는 state에서는 어떤 순서로도 수만 번의 확인이 필요하다. state에 색인을 두는 것은 ADR-025의 범위다.
 - 도달 검사 0.6 s도 같은 join을 층마다 한다.
 
-### 색인 join successor (ADR-032)
+### 색인 join successor (ADR-033)
 
 "successor의 양의 literal을 prover 대신 고전 탐색 전용 인자 색인으로 join하면 얼마나 주나?"를 잰 것이다(2026-12-12, 위와 같은 기기, Release, 웜업 뒤 3회 중 중앙값). 변경 전은 master `d3d1491`을 별도 worktree에 두고 같은 측정 코드로 번갈아 돌렸다. 부하 평균은 2.6~5.5였다.
 

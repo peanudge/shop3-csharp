@@ -14,7 +14,7 @@ namespace Shop3.Hybrid.Classical;
 /// a bound variable) of one over the number of distinct values <c>d</c> at that position (<see cref="JoinStats"/>).
 /// Lifted successors join against <see cref="IndexedJoin"/> instead, which reads only the facts with the value at the
 /// most selective fixed position: there a lookup costs <c>r × (1 + n / d)</c>, a scan only when no position is fixed
-/// (<see cref="JoinStats.Indexed"/>, ADR-032). The order minimises the summed cost over all orders (dynamic programming over the subsets of atoms proved).
+/// (<see cref="JoinStats.Indexed"/>, ADR-033). The order minimises the summed cost over all orders (dynamic programming over the subsets of atoms proved).
 /// </para>
 /// <para>
 /// So two dynamic atoms that share no variable, such as <c>(location ?l ?from)</c> and <c>(occupied ?to false)</c>,
@@ -259,7 +259,7 @@ internal sealed class JoinStats
         this.indexed = indexed;
     }
 
-    /// <summary>The same fact counts, costed for <see cref="IndexedJoin"/>'s argument index instead of a scan (ADR-032).</summary>
+    /// <summary>The same fact counts, costed for <see cref="IndexedJoin"/>'s argument index instead of a scan (ADR-033).</summary>
     public JoinStats Indexed() => new(table, indexed: true);
 
     /// <summary>Every predicate alike: then the order is checks, then atoms with more fixed arguments, then the rest.</summary>

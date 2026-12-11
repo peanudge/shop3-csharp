@@ -225,7 +225,7 @@ public class LiftedSuccessorsTests
     [Fact]
     public void Expand_IndexedJoin_SameHeadsAsTheProver_InAFixedOrder()
     {
-        // ADR-032: the indexed join finds exactly the heads the prover finds, in its own order, and the same order
+        // ADR-033: the indexed join finds exactly the heads the prover finds, in its own order, and the same order
         // again for the same node, whatever the working state went through.
         var s = GrounderTests.Load(GrounderTests.RichDelivery);
         var random = new Random(20261213);
