@@ -79,6 +79,10 @@ projection은 14~46개 action이었고, h_FF 1회는 0.04~0.3 ms였다. 기존 h
   - 층마다 action마다 지금까지 도달한 사실에서 satisfier를 구하고, add effect를 더한다.
   - `g`가 증명되는 층에서 멈춘다. 고정점까지 가도 `g`가 증명되지 않으면 계획을 내지 않는다.
 - 이 검사는 탐색 전에 한 번만 한다. 노드마다 하지 않는다.
+- 검사에 atom 수 예산(`ClassicalLimits.MaxReachabilityAtoms`)을 둔다. closure에 더한 새 atom이 예산을 넘으면 검사를 그만두고 탐색을 그대로 진행한다. 예외를 던지지 않는다(2026-12-11 사용자 결정).
+  - 이유: 큰 domain에서 이 검사는 예전 grounding의 closure만큼 커진다(16랙에서 약 29만 atom). 예외를 던지면 이 ADR의 목적인 큰 domain에서 다시 계획하지 못한다. 탐색은 h로 노드를 버리지 않으므로 검사를 건너뛰어도 완전하다.
+  - 대가: 예산을 넘는 domain에서 닿을 수 없는 목표는 깊이 상한이나 시간 제한까지 탐색한 뒤 "계획 없음"이 된다.
+  - 예산은 시간이 아니라 atom 수로 둔다. 같은 problem의 동작이 기계마다 달라지지 않게 하기 위해서다.
 
 ### 정의할 때와 계획할 때의 검사
 
@@ -86,7 +90,7 @@ projection은 14~46개 action이었고, h_FF 1회는 0.04~0.3 ms였다. 기존 h
 - `g`를 DNF로 바꿀 수 없으면, 지금처럼 고전 탐색을 처음 부를 때 `ShopPlanningException`을 던진다. 메시지도 같다.
 - `ClassicalLimits`는 다음 셋으로 바꾼다. 넘으면 지금처럼 `ShopPlanningException`을 던진다.
   - projection의 ground action 200,000개
-  - 고전 탐색 하나가 만든 서로 다른 동적 atom 100,000개
+  - 고전 탐색 하나가 만든 서로 다른 동적 atom 100,000개 (도달 검사의 closure는 세지 않는다. 그쪽은 위의 예산을 쓴다)
   - `g`를 펼친 연언 1,000개
   
   ground action 수의 상한은 없앤다. 미리 만드는 ground action이 없기 때문이다.
@@ -115,8 +119,7 @@ projection은 14~46개 action이었고, h_FF 1회는 0.04~0.3 ms였다. 기존 h
 
 ### 열린 질문 (APPROVED 전에 사용자가 정한다)
 
-1. **relaxed 도달 검사의 비용:** 목표에 닿을 때 멈추지만, 큰 domain에서 이 한 번의 검사가 얼마나 걸리는지 아직 재지 않았다. 너무 비싸면 검사를 없애고 "닿을 수 없는 목표는 깊이 상한까지 훑는다"를 받아들일지 정한다.
-2. **projection 다시 만들기:** 탐색이 시작 state에서 멀어지면 projection의 안내가 약해진다. 지금 규칙은 `Plans` 호출마다 한 번이다. 노드 수나 낙관적 잎 비율로 다시 만드는 규칙이 필요한지 정한다.
+1. **projection 다시 만들기:** 탐색이 시작 state에서 멀어지면 projection의 안내가 약해진다. 지금 규칙은 `Plans` 호출마다 한 번이다. 노드 수나 낙관적 잎 비율로 다시 만드는 규칙이 필요한지 정한다.
 
 ## Code references
 
