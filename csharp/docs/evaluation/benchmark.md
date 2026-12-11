@@ -72,3 +72,46 @@ python3 scripts/bench/gen-lab.py --positions 16384 --empty 32 --moves 8 --out je
 
 - 단일 도메인 측정, `:which :first`만 측정.
 - 시간은 3회 중 최솟값이며 실행 간 편차가 있다.
+
+## HybridShop3 goal task: action으로 푸는 고전 해결기
+
+"목표만 주면, 고전 계획처럼 type으로 action을 줄이고 GBFS로 빠르게 찾나?"를 잰 것이다. 예제는 `samples/GettingStarted/Examples/HybridClassicalExample.cs`이고, `dotnet run -c Release --project samples/GettingStarted`로 다시 잴 수 있다 (2026-12-11, ADR-023 적용 후).
+
+- 기기: Mac14,10 (Apple M2 Pro, 12코어), RAM 32 GB, macOS (Darwin 25.4), .NET SDK 10.0.404 (Release 빌드)
+- 세계: 로봇 하나가 소포 N개를 방에서 방으로 옮긴다(한 번에 하나). 방 R개, 복도 R/2개가 한 줄로 이어진다. goal task 하나 `(:goal (and (at p1 roomR) …))`. goal method는 없다. `!move`, `!pick`, `!drop`은 `.Action(...)`으로 선언한 action이다. 정적 type 사실 `(robot ?r)`, `(room ?x)`, `(hallway ?x)`, `(package ?p)`, `(connected ?a ?b)`와 정적 axiom `(place ?x)`.
+- 옵션: `MaxStepsPerGoal = 100`, 실행마다 `TimeLimit = 5 s`, `:which :first`. 깊이 우선 경로는 없어졌으므로(ADR-023) 비교 열이 없다.
+- 시간: 프로세스 안 `FindPlans` 한 번의 wall time(Stopwatch). 기동은 빼고 JIT는 넣었다. `dotnet run` 3회, 아래는 가운데 값. 3회 값: (2, 4) 19/18/18 ms, (4, 8) 6/6/5 ms, (6, 12) 27/26/25 ms.
+
+| (소포, 방) | 단계 | 시간 (ms) |
+|---|---|---|
+| (2, 4) | 14 | 18 |
+| (4, 8) | 36 | 6 |
+| (6, 12) | 88 | 26 |
+
+- 단계 수는 810d7a9 측정(아래 기록)과 같다. operator를 action으로 바꿔도 해결기가 찾는 계획의 길이는 바뀌지 않았다.
+- 시간은 (4, 8) 5 → 6 ms, (6, 12) 20 → 26 ms로 조금 늘었다. 두 측정은 다른 날 다른 코드에서 쟀고, 이 차이가 무엇 때문인지(코드 변화인지 실행 간 흔들림인지)는 따로 확인하지 않았다.
+- (2, 4)의 18 ms는 대부분 첫 실행의 JIT 시간일 것으로 본다((4, 8)이 6 ms인 것과 비교한 추정이며, JIT 시간을 따로 재지는 않았다).
+- **계획은 가장 짧지 않다.** GBFS는 목표에 가까워 보이는 state부터 펼칠 뿐 길이를 최소화하지 않는다. (6, 12)의 88단계에는 소포를 중간 방에 내려놓았다가 다시 드는 우회가 들어 있다. 계획 길이가 `MaxStepsPerGoal`(100)을 넘으면 해결기는 그 계획을 내지 못한다.
+- GBFS가 펼친 state 수(`GbfsSearch.Expansions`)는 `internal`이라 공개 API로 읽을 수 없어 기록하지 않았다. `PlanResult.Expansions`는 바깥 HTN 탐색의 수라서 이것과 다르다.
+
+### 기록: 810d7a9 시점 측정 (Classical vs DepthFirst)
+
+ADR-022 때의 측정이다. 그때는 goal task가 operator를 추측해서 쓰는 고전 해결기(Classical)와 깊이 우선 경로(DepthFirst)를 골라 쓸 수 있었다. 깊이 우선 경로는 ADR-023에서 없어졌으므로 이 표는 다시 잴 수 없다. 기록으로만 남긴다.
+
+그때의 `samples/GettingStarted/Examples/HybridClassicalExample.cs`(`!move`, `!pick`, `!drop`이 `.Operator(...)`)를 `dotnet run -c Release --project samples/GettingStarted`로 쟀다 (2026-12-11, 커밋 810d7a9).
+
+- 기기: Mac14,10 (Apple M2 Pro, 12코어), RAM 32 GB, macOS (Darwin 25.4), .NET SDK 10.0.404 (Release 빌드)
+- 세계: 로봇 하나가 소포 N개를 방에서 방으로 옮긴다(한 번에 하나). 방 R개, 복도 R/2개가 한 줄로 이어진다. goal task 하나 `(:goal (and (at p1 roomR) …))`. goal method는 없다. 정적 type 사실 `(robot ?r)`, `(room ?x)`, `(hallway ?x)`, `(package ?p)`, `(connected ?a ?b)`와 정적 axiom `(place ?x)`.
+- 옵션: `MaxStepsPerGoal = 100`, 실행마다 `TimeLimit = 30 s`, `:which :first`. DepthFirst는 `ActionOrdering.RelaxedPlan`(h_FF 순서).
+- 시간: 프로세스 안 `FindPlans` 한 번의 wall time(Stopwatch). 기동은 빼고 JIT는 넣었다. 3회 실행, 3회 모두 ±2 ms 안이었다. 아래는 가운데 값.
+
+| (소포, 방) | Classical 단계 | Classical (ms) | DepthFirst 단계 | DepthFirst (ms) |
+|---|---|---|---|---|
+| (2, 4) | 14 | 18 | 14 | 18 |
+| (4, 8) | 36 | 5 | timed out | 30,000 |
+| (6, 12) | 88 | 20 | timed out | 30,000 |
+
+- **(2, 4)에서는 Classical이 빠르지 않다.** 두 방식 모두 약 18 ms이다. 이 값은 대부분 각 경로의 첫 실행 JIT 시간일 것으로 본다((4, 8)의 Classical이 5 ms인 것과 비교한 추정이며, JIT 시간을 따로 재지는 않았다).
+- (4, 8)부터 DepthFirst는 30 s 안에 계획을 찾지 못한다. h_FF 순서로 시도해도 막힌 갈림길에서 바로 직전으로만 되돌아가므로, 깊이 100까지의 가지를 다 보게 되는 것으로 보인다(추정이며, 탐색한 깊이는 재지 않았다). Classical은 같은 문제를 20 ms 안에 푼다.
+- **Classical의 계획은 가장 짧지 않다.** GBFS는 목표에 가까워 보이는 state부터 펼칠 뿐 길이를 최소화하지 않는다. (6, 12)의 88단계에는 소포를 중간 방(room3, room8)에 내려놓았다가 다시 드는 우회가 들어 있다. 계획 길이가 `MaxStepsPerGoal`(100)을 넘으면 해결기는 그 계획을 내지 못한다.
+- GBFS가 펼친 state 수(`GbfsSearch.Expansions`)는 `internal`이라 공개 API로 읽을 수 없어 기록하지 않았다. `PlanResult.Expansions`는 바깥 HTN 탐색의 수라서 이것과 다르다.

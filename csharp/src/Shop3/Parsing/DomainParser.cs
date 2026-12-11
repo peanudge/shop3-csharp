@@ -33,6 +33,14 @@ internal static class DomainParser
 
         var ctx = new Context(new Domain(name.Name, options), validator, UniqueMethodNames(options));
         items = ExpandIncludes(items, includeResolver, form);
+        // pddl.lisp parse-domain-items :around (pddl-typing-mixin): the (first) :types item moves to the end, so it is
+        // parsed first and its axioms come after every user axiom for the same predicate.
+        if (items.FindIndex(IsTypesItem) is var ti and >= 0)
+        {
+            var types = items[ti];
+            items.RemoveAt(ti);
+            items.Add(types);
+        }
 
         // parse-domain-items: (dolist (x (reverse items)) ...)
         for (int i = items.Count - 1; i >= 0; i--) ctx.ParseItem(items[i], form);
@@ -46,6 +54,8 @@ internal static class DomainParser
             if (l[i] is Symbol { IsKeyword: true, Name: "UNIQUE-METHOD-NAMES" }) return l[i + 1] is Symbol v ? v.Name : null;
         return null;
     }
+
+    static bool IsTypesItem(object item) => item is Cons { Car: Symbol { IsKeyword: true, Name: "TYPES" } };
 
     static bool IsIncludeItem(object item) => item is Cons { Car: Symbol { IsKeyword: true, Name: "INCLUDE" } };
 
@@ -91,8 +101,17 @@ internal static class DomainParser
                 {
                     case "METHOD": ParseMethod(c); break;
                     case "OPERATOR": ParseOperator(c); break;
+                    case "%ACTION": ParseOperator(c, OperatorKind.Action); break; // internal: emitted by DomainBuilder.Action
                     case "OP": ParseOp(c); break;
                     case "-": ParseAxiom(c); break;
+                    // PDDL items (pddl.lisp), accepted whatever the domain's :type option.
+                    case "ACTION": ParseAction(c); break;
+                    case "TYPES":
+                        // Each axiom is parsed in turn and pushed, as the Lisp :types loop does.
+                        foreach (var axiom in PddlAction.TypeAxioms(c)) ParseAxiom((Cons)axiom);
+                        break;
+                    case "PREDICATES": break; // ignored, as in the Lisp original
+                    case "REQUIREMENTS": break; // ignored, as in the Lisp original (simple-pddl-domain)
                     default: throw Fail(item, $"unsupported domain item: :{key.Name}");
                 }
             }
@@ -108,7 +127,7 @@ internal static class DomainParser
 
         // ---- operators (input.lisp :506-537, :539-574, :923-935) ----
 
-        void ParseOperator(Cons item)
+        void ParseOperator(Cons item, OperatorKind kind = OperatorKind.Operator)
         {
             var l = Lisp.Iterate(item).ToList();
             if (l.Count < 3 || l[1] is not Cons { Car: Symbol opName } head)
@@ -125,6 +144,11 @@ internal static class DomainParser
                 case 6: pre = l[2]; del = l[3]; add = l[4]; cost = l[5]; break;
                 default: throw Fail(item, $"mal-formed operator {SExprPrinter.Prin1(item)} in process-operator");
             }
+            if (kind == OperatorKind.Action)
+            {
+                try { PddlAction.CheckActionRules(head, pre, del, add, cost); }
+                catch (PddlAction.RuleViolation e) { throw Fail(item, $"action {SExprPrinter.Prin1(opName)}: {e.Message}"); }
+            }
             ValidateLogical(pre);
             ValidateLogical(del); // forall conditions in effect lists are logical expressions
             ValidateLogical(add);
@@ -135,7 +159,8 @@ internal static class DomainParser
                 ProcessPre(u(pre)),
                 ProcessAddOrDelete(u(del)),
                 ProcessAddOrDelete(u(add)),
-                ProcessPre(u(cost))));
+                ProcessPre(u(cost)))
+            { Kind = kind });
         }
 
         void ParseOp(Cons item)
@@ -176,6 +201,27 @@ internal static class DomainParser
                 ProcessAddOrDelete(u(del)),
                 ProcessAddOrDelete(u(add)),
                 u(cost)));
+        }
+
+        // ---- PDDL actions (pddl.lisp parse-domain-item :action, process-action) ----
+
+        void ParseAction(Cons item)
+        {
+            var raw = PddlAction.Translate(item, out var opName);
+            if (Domain.HasOperator(opName)) throw Fail(item, $"There is more than one operator named {SExprPrinter.Prin1(opName)}");
+            ValidateLogical(raw.Precondition);
+            ValidateLogical(raw.Delete);
+            ValidateLogical(raw.Add);
+            ValidateCost(raw.Cost, item);
+            var u = Unifier.UniquifyAnonymousVariables;
+            Domain.AddOperator(opName, raw with
+            {
+                Head = u(raw.Head),
+                Precondition = ProcessPre(u(raw.Precondition)),
+                Delete = ProcessAddOrDelete(u(raw.Delete)),
+                Add = ProcessAddOrDelete(u(raw.Add)),
+                Cost = ProcessPre(u(raw.Cost)),
+            });
         }
 
         // ---- axioms (input.lisp :89-115, :945-969) ----

@@ -2,8 +2,18 @@ using Shop3.Syntax;
 
 namespace Shop3.Model;
 
-/// <summary>An operator (input.lisp <c>make-operator</c>). <c>Cost</c> is an S-expression; the default is <c>1.0f</c>.</summary>
-public sealed record OperatorDef(object Head, object Precondition, object Delete, object Add, object Cost);
+/// <summary>How a primitive was defined: a SHOP3 <c>:operator</c>/<c>:op</c>, or a PDDL <c>:action</c> (an ActionSchema).</summary>
+public enum OperatorKind { Operator, Action }
+
+/// <summary>
+/// An operator (input.lisp <c>make-operator</c>). <c>Cost</c> is an S-expression; the default is <c>1.0f</c>.
+/// <see cref="Kind"/> is <see cref="OperatorKind.Action"/> for a PDDL <c>:action</c> (pddl.lisp <c>process-action</c>),
+/// which is stored here in SHOP3 operator form: its parameter types are atoms at the front of the precondition.
+/// </summary>
+public sealed record OperatorDef(object Head, object Precondition, object Delete, object Add, object Cost)
+{
+    public OperatorKind Kind { get; init; } = OperatorKind.Operator;
+}
 
 /// <summary>
 /// One precondition/task-net pair of a method. <c>TaskNet</c> is the normalized net (see <c>TaskNet.Normalize</c>);

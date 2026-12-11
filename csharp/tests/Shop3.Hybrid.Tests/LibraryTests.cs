@@ -67,12 +67,18 @@ public class LibraryTests
         Assert.Equal(expected, Dump(hybrid.FindPlans(problem, options)));
     }
 
-    [Fact] public void Options_Defaults()
+    [Fact] public void Options_Defaults() => Assert.Equal(20, new HybridOptions().MaxStepsPerGoal);
+
+    [Fact] public void HybridOptions_OnlyMaxStepsPerGoal()
     {
-        var o = new HybridOptions();
-        Assert.Equal(ActionOrdering.DefinitionOrder, o.ActionOrdering);
-        Assert.Equal(20, o.MaxStepsPerGoal);
-        Assert.Null(o.Operators);
+        var properties = typeof(HybridOptions)
+            .GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+            .Select(p => p.Name)
+            .ToList();
+        Assert.Equal(["MaxStepsPerGoal"], properties);
+        // No public option enums remain (the goal-search mode and the action ordering went with the depth-first path).
+        var publicTypes = typeof(HybridOptions).Assembly.GetExportedTypes().Select(t => t.Name).Order(StringComparer.Ordinal);
+        Assert.Equal(["HybridDsl", "HybridOptions", "HybridShop3Library"], publicTypes);
     }
 
     [Fact] public void MaxStepsPerGoalBelowOne_Throws()

@@ -26,9 +26,18 @@ public class IntegrationTests
     // Scenario 1 (design spec, "hybrid 시나리오"): no goal method, a broken lamp, one `and` goal.
     internal const string BrokenLamp = """
         (defdomain broken-lamp
-          ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
-           (:operator (!repair ?l) ((broken ?l)) ((broken ?l)) ((off ?l)))
-           (:operator (!turn-off ?l) ((on ?l)) ((on ?l)) ((off ?l)))))
+          ((:action turn-on
+             :parameters (?l)
+             :precondition (off ?l)
+             :effect (and (not (off ?l)) (on ?l)))
+           (:action repair
+             :parameters (?l)
+             :precondition (broken ?l)
+             :effect (and (not (broken ?l)) (off ?l)))
+           (:action turn-off
+             :parameters (?l)
+             :precondition (on ?l)
+             :effect (and (not (on ?l)) (off ?l)))))
         (defproblem broken-lamp-problem broken-lamp
           ((off lamp1) (broken lamp2) (on lamp3))
           ((:goal (and (on lamp1) (on lamp2) (on lamp3)))))
@@ -37,9 +46,16 @@ public class IntegrationTests
     // Scenario 6: the later task fails after !plug-in, so the planner backtracks to the battery route.
     internal const string PlugInOrBattery = """
         (defdomain plug-in-or-battery
-          ((:operator (!plug-in ?l) ((outlet-free) (off ?l)) ((outlet-free) (off ?l)) ((on ?l)))
-           (:operator (!fetch-battery) () () ((have-battery)))
-           (:operator (!use-battery ?l) ((have-battery) (off ?l)) ((have-battery) (off ?l)) ((on ?l)))
+          ((:action plug-in
+             :parameters (?l)
+             :precondition (and (outlet-free) (off ?l))
+             :effect (and (not (outlet-free)) (not (off ?l)) (on ?l)))
+           (:action fetch-battery
+             :effect (have-battery))
+           (:action use-battery
+             :parameters (?l)
+             :precondition (and (have-battery) (off ?l))
+             :effect (and (not (have-battery)) (not (off ?l)) (on ?l)))
            (:operator (!charge-phone) ((outlet-free)) () ((phone-charged)))))
         (defproblem plug-in-or-battery-problem plug-in-or-battery
           ((off lamp1) (outlet-free))
@@ -48,22 +64,28 @@ public class IntegrationTests
 
     [Fact] public void TimeLimit_ReturnsTimedOut()
     {
-        // 24 lamps and no operator adds (powered house): the goal is unreachable, and with 50 steps per goal and no
-        // pruning (which would prove it at once, ADR-019) the search over on/off states does not end within the limit.
+        // 24 lamps, all to be on while lamp1 is off: the delete relaxation reaches the goal, so the solver cannot
+        // prove it unreachable at once, and its search over the on/off states does not end within the limit.
         var lamps = Enumerable.Range(1, 24).Select(i => $"lamp{i}").ToArray();
         var (hybrid, lib) = Load($$"""
             (defdomain light
-              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
-               (:operator (!turn-off ?l) ((on ?l)) ((on ?l)) ((off ?l)))))
+              ((:action turn-on
+                 :parameters (?l)
+                 :precondition (off ?l)
+                 :effect (and (not (off ?l)) (on ?l)))
+               (:action turn-off
+                 :parameters (?l)
+                 :precondition (on ?l)
+                 :effect (and (not (on ?l)) (off ?l)))))
             (defproblem p light
               ({{string.Join(" ", lamps.Select(l => $"(off {l})"))}})
-              ((:goal (and {{string.Join(" ", lamps.Select(l => $"(on {l})"))}} (powered house)))))
+              ((:goal (and {{string.Join(" ", lamps.Select(l => $"(on {l})"))}} (off lamp1)))))
             """);
         var sw = Stopwatch.StartNew();
         var r = hybrid.FindPlans(
             lib.LastProblem!,
             new PlanOptions { TimeLimit = TimeSpan.FromMilliseconds(200) },
-            Defaults with { MaxStepsPerGoal = 50, PruneUnreachableGoals = false });
+            Defaults with { MaxStepsPerGoal = 50 });
         sw.Stop();
         Assert.True(r.TimedOut);
         Assert.Empty(r.Plans);
@@ -99,25 +121,28 @@ public class IntegrationTests
         for (int i = 0; i < work.Length; i++) Assert.Equal(expected[work[i]], actual[i]);
     }
 
-    [Fact] public void OptimizeCost_Works()
+    [Fact] public void OptimizeCost_IgnoredByTheSolver()
     {
-        // !turn-on-expensive comes first in definition order, so without OptimizeCost the first plan costs 5.
+        // The classical solver counts actions, not cost, and gives one plan per goal state (ADR-023, from ADR-022):
+        // both actions reach the same goal state, so only the first one found is a candidate.
         var (hybrid, lib) = Load("""
             (defdomain light
-              ((:operator (!turn-on-expensive ?l) ((off ?l)) ((off ?l)) ((on ?l)) 5)
-               (:operator (!turn-on-cheap ?l) ((off ?l)) ((off ?l)) ((on ?l)) 1)))
+              ((:action turn-on-expensive
+                 :parameters (?l)
+                 :precondition (off ?l)
+                 :effect (and (not (off ?l)) (on ?l))
+                 :cost 5)
+               (:action turn-on-cheap
+                 :parameters (?l)
+                 :precondition (off ?l)
+                 :effect (and (not (off ?l)) (on ?l))
+                 :cost 1)))
             (defproblem p light
               ((off lamp1))
               ((:goal (on lamp1))))
             """);
-        var first = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { TimeLimit = Guard }, Defaults);
-        Assert.Equal(["(!TURN-ON-EXPENSIVE LAMP1)"], Steps(first));
-
         var r = hybrid.FindPlans(lib.LastProblem!, new PlanOptions { OptimizeCost = true, TimeLimit = Guard }, Defaults);
-        Assert.False(r.TimedOut);
-        var plan = Assert.Single(r.Plans);
-        Assert.Equal(["(!TURN-ON-CHEAP LAMP1)"], Steps(r));
-        Assert.Equal("1", SExprPrinter.Prin1(plan.Cost));
+        Assert.Equal(["(!TURN-ON-EXPENSIVE LAMP1)"], Steps(r));
     }
 
     [Fact] public void WhichAll_Finite()
@@ -141,7 +166,10 @@ public class IntegrationTests
     {
         var (hybrid, lib) = Load("""
             (defdomain light
-              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
+              ((:action turn-on
+                 :parameters (?l)
+                 :precondition (off ?l)
+                 :effect (and (not (off ?l)) (on ?l)))
                (:operator (!open-door) () () ((door-open)))))
             (defproblem p light
               ((off lamp1))
@@ -162,10 +190,13 @@ public class IntegrationTests
         // A goal that already holds is reduced to nothing (GOAL-HOLDS). Plan-tree extraction drops such a reduction,
         // as Lisp does for a method with no subtasks: inside a method the goal shows as a leaf without a label
         // ((:GOAL …) NIL NIL) — the re-posted (:goal (on lamp1)) after !turn-on, and (:goal (on lamp2)) — and GOAL-HOLDS
-        // is nowhere in the tree. The goal achieved by an action is labeled GOAL-ACTION.
+        // is nowhere in the tree. The goal achieved by the solver's plan is labeled GOAL-PLAN.
         var (hybrid, lib) = Load("""
             (defdomain light
-              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
+              ((:action turn-on
+                 :parameters (?l)
+                 :precondition (off ?l)
+                 :effect (and (not (off ?l)) (on ?l)))
                (:method (light-both)
                  both
                  ()
@@ -178,7 +209,7 @@ public class IntegrationTests
         Assert.Equal(["(!TURN-ON LAMP1)"], Steps(r));
         var tree = SExprPrinter.Prin1(Assert.Single(r.Trees!));
         Assert.Equal(
-            "(((LIGHT-BOTH) BOTH (((:GOAL (ON LAMP1)) GOAL-ACTION ((1.0 (!TURN-ON LAMP1) 0) ((:GOAL (ON LAMP1)) NIL NIL))) "
+            "(((LIGHT-BOTH) BOTH (((:GOAL (ON LAMP1)) GOAL-PLAN ((1.0 (!TURN-ON LAMP1) 0) ((:GOAL (ON LAMP1)) NIL NIL))) "
             + "((:GOAL (ON LAMP2)) NIL NIL))))",
             tree);
         Assert.DoesNotContain("GOAL-HOLDS", tree);

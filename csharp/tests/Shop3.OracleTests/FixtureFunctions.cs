@@ -31,6 +31,7 @@ static class FixtureFunctions
             case "tree-binding-problems":
             case "tree-quirks":
             case "connectives":
+            case "typed-delivery":
                 break; // these fixtures call no Lisp functions
             case "apply-operator-bug":
                 // (defun pprint-t (x) (pprint x) t): the printing is irrelevant to the plan.

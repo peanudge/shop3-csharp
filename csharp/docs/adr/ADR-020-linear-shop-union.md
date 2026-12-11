@@ -36,7 +36,7 @@ theorem prover는 답(satisfier)을 모을 때 Lisp 원본처럼 `acc = (shop-un
 - `src/Shop3/Proving/TheoremProver.cs:424` — 한 번 합치기(atoms의 답 + axioms의 답)
 - `src/Shop3/Planning/OperatorApplication.cs:139` — effect 목록 모으기(PROCESS-ADD-LIST / PROCESS-DELETE-LIST)
 - `tests/Shop3.Tests/Proving/TheoremProverTests.cs` — `UnionAccumulator_SameAsRepeatedUnion`(무작위 50회), `ShopUnionEqual_SameAsScan`, `ShopUnionEqual_IntIsLong_DoubleIsNotLong`
-- `tests/Shop3.Hybrid.Tests/SearchGuidanceIntegrationTests.cs` — `TimeLimit_HeavyAnalysis_Responsive`
+- `tests/Shop3.Hybrid.Tests/Classical/ClassicalIntegrationTests.cs` — `Classical_TimeLimit_HeavyGrounding_Responsive`(`:action pair`, object 100개, 바인딩 10,000개를 grounding하며 `TimeLimit` 200 ms를 2초 안에 지킨다)
 - Lisp 원본: `shop3/unification/unify.lisp:130` — `shop-union`; `shop3/theorem-prover/theorem-prover.lisp:500` 등 — 되풀이하는 호출
 
 ## Consequences

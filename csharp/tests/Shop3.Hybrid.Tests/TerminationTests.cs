@@ -4,8 +4,8 @@ using Shop3.Syntax;
 namespace Shop3.Hybrid.Tests;
 
 /// <summary>
-/// The goal reducer ends its search ("종료 보장"): a re-posted goal fails on a state its pursuit already passed, action
-/// candidates that return to such a state are skipped, and a pursuit uses at most <c>MaxStepsPerGoal</c> refinements.
+/// The goal reducer ends its search ("종료 보장"): a re-posted goal fails on a state its pursuit already passed, and a
+/// pursuit uses at most <c>MaxStepsPerGoal</c> refinements (each action of a solver plan counts).
 /// Every run has a time limit, so a regression fails (TimedOut) instead of hanging.
 /// </summary>
 public class TerminationTests
@@ -30,8 +30,14 @@ public class TerminationTests
     {
         var r = Run("""
             (defdomain light
-              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
-               (:operator (!turn-off ?l) ((on ?l)) ((on ?l)) ((off ?l)))))
+              ((:action turn-on
+                 :parameters (?l)
+                 :precondition (off ?l)
+                 :effect (and (not (off ?l)) (on ?l)))
+               (:action turn-off
+                 :parameters (?l)
+                 :precondition (on ?l)
+                 :effect (and (not (on ?l)) (off ?l)))))
             (defproblem p light
               ((off lamp1))
               ((:goal (on lamp9))))
@@ -44,11 +50,17 @@ public class TerminationTests
     [InlineData(Which.All)]
     public void NoToggleLoop(Which which)
     {
-        // No operator adds (powered house): !turn-on then !turn-off would only return to the start state.
+        // No action adds (powered house): !turn-on then !turn-off would only return to the start state.
         var r = Run("""
             (defdomain light
-              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
-               (:operator (!turn-off ?l) ((on ?l)) ((on ?l)) ((off ?l)))))
+              ((:action turn-on
+                 :parameters (?l)
+                 :precondition (off ?l)
+                 :effect (and (not (off ?l)) (on ?l)))
+               (:action turn-off
+                 :parameters (?l)
+                 :precondition (on ?l)
+                 :effect (and (not (on ?l)) (off ?l)))))
             (defproblem p light
               ((off lamp1) (off lamp2))
               ((:goal (and (on lamp1) (powered house)))))
@@ -93,7 +105,10 @@ public class TerminationTests
     {
         var r = Run("""
             (defdomain light
-              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))))
+              ((:action turn-on
+                 :parameters (?l)
+                 :precondition (off ?l)
+                 :effect (and (not (off ?l)) (on ?l)))))
             (defproblem p light
               ((off lamp1) (off lamp2) (off lamp3))
               ((:goal (and (on lamp1) (on lamp2) (on lamp3)))))
@@ -106,7 +121,7 @@ public class TerminationTests
     [InlineData(3, true)]
     public void StepCap_CountsGoalMethods(int maxSteps, bool planned)
     {
-        // Actions are off: the goal method turns on one lamp per application, so the goal needs three of them.
+        // No actions (only an operator): the goal method turns on one lamp per application, so the goal needs three of them.
         var r = Run("""
             (defdomain light
               ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
@@ -117,7 +132,7 @@ public class TerminationTests
             (defproblem p light
               ((off lamp1) (off lamp2) (off lamp3))
               ((:goal (and (on lamp1) (on lamp2) (on lamp3)))))
-            """, hybrid: Defaults with { MaxStepsPerGoal = maxSteps, Operators = [] });
+            """, hybrid: Defaults with { MaxStepsPerGoal = maxSteps });
         Assert.Equal(planned, r.Plans.Count > 0);
     }
 
@@ -127,8 +142,14 @@ public class TerminationTests
         // "already passed" for it.
         var r = Run("""
             (defdomain light
-              ((:operator (!turn-on ?l) ((off ?l)) ((off ?l)) ((on ?l)))
-               (:operator (!turn-off ?l) ((on ?l)) ((on ?l)) ((off ?l)))))
+              ((:action turn-on
+                 :parameters (?l)
+                 :precondition (off ?l)
+                 :effect (and (not (off ?l)) (on ?l)))
+               (:action turn-off
+                 :parameters (?l)
+                 :precondition (on ?l)
+                 :effect (and (not (on ?l)) (off ?l)))))
             (defproblem p light
               ((off lamp1))
               ((:goal (on lamp1)) (!turn-off lamp1) (:goal (on lamp1))))

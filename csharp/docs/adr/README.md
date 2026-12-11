@@ -52,7 +52,9 @@
 | [ADR-015](ADR-015-symexpr-stays-object.md) | SymExpr 값은 `object`로 담는다 (C# 15 union·클래스 계층을 쓰지 않는다) | APPROVED |
 | [ADR-016](ADR-016-method-without-branch.md) | 분기가 하나인 메서드는 `Branch` 없이 `Method(head, pre, subtasks)`로 쓴다 | APPROVED |
 | [ADR-017](ADR-017-hybrid-goal-tasks.md) | HybridShop3: APL의 goal task를 별도 프로젝트로 더한다 | SUPERSEDED by ADR-018 |
-| [ADR-018](ADR-018-goal-tasks-only-in-hybrid.md) | goal task는 `HybridShop3Library`만 푼다 (켜고 끄는 옵션 없음) | APPROVED |
-| [ADR-019](ADR-019-hybrid-search-guidance.md) | goal task 탐색은 깊이 우선 그대로 두고, 완화 분석으로 가지치기와 순서만 더한다 | APPROVED |
+| [ADR-018](ADR-018-goal-tasks-only-in-hybrid.md) | goal task는 `HybridShop3Library`만 푼다 (켜고 끄는 옵션 없음) | SUPERSEDED by ADR-023 |
+| [ADR-019](ADR-019-hybrid-search-guidance.md) | goal task 탐색은 깊이 우선 그대로 두고, 완화 분석으로 가지치기와 순서만 더한다 | SUPERSEDED by ADR-022 |
 | [ADR-020](ADR-020-linear-shop-union.md) | prover의 답 합치기(`shop-union`)는 결과를 그대로 두고 선형 시간에 계산한다 | APPROVED |
 | [ADR-021](ADR-021-goal-task-definition.md) | goal task의 정의 — 지금 state에서 `g`가 증명될 때까지 정제하는 task이고, `g`는 부분 조건이다 | APPROVED |
+| [ADR-022](ADR-022-hybrid-classical-goal-search.md) | goal task는 기본으로 고전 해결기(grounding + GBFS + h_FF)로 풀고, 풀 수 없으면 깊이 우선으로 푼다 | SUPERSEDED by ADR-023 |
+| [ADR-023](ADR-023-action-schema-goal-tasks.md) | goal task는 선언된 ActionSchema(`:action`)만으로 고전 해결기가 푼다. 깊이 우선 경로는 없다 | APPROVED |
