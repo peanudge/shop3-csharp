@@ -35,6 +35,7 @@ public class PublicApiTests
     [InlineData(typeof(Dsl))] [InlineData(typeof(FunctionRegistry))] [InlineData(typeof(LispFunction))]
     [InlineData(typeof(Symbol))] [InlineData(typeof(Lisp))] [InlineData(typeof(Cons))] [InlineData(typeof(Numbers))]
     [InlineData(typeof(SExprReader))] [InlineData(typeof(SExprPrinter))] [InlineData(typeof(PlanFormatter))]
+    [InlineData(typeof(TypeHierarchy))] [InlineData(typeof(TypeSpec))]
     public void HostType_IsPublic(Type type) => Assert.True(type.IsPublic, $"{type.FullName} must stay public");
 
     // Ledger 200: callers must not flip whether an expression is passed to a lambda as data.
