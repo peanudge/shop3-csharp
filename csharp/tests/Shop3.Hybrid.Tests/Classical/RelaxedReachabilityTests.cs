@@ -43,7 +43,7 @@ public class RelaxedReachabilityTests
         return new GrounderTests.Setup(domain, StaticAnalysis.Of(domain), new TheoremProver(domain, new Evaluator(lib.Functions)));
     }
 
-    /// <summary>The verdict with the indexed join (ADR-032), asserted equal to the prover's at the same budget.</summary>
+    /// <summary>The verdict with the indexed join (ADR-033), asserted equal to the prover's at the same budget.</summary>
     static Reachability CheckBoth(GrounderTests.Setup s, MixedState start, object goal, ClassicalLimits limits)
     {
         var indexed = Check(s, start, goal, limits);

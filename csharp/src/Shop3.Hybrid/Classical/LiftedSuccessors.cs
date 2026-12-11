@@ -10,7 +10,7 @@ namespace Shop3.Hybrid.Classical;
 /// <summary>
 /// Which actions apply in a search state, and where does each lead (spec 2026-12-11 lifted classical search §5.3)?
 /// Each declared action's precondition is proved lifted against the state, conjunction by conjunction, its positive
-/// atoms in <see cref="JoinOrder"/>: joined over an argument index of the facts (<see cref="IndexedJoin"/>, ADR-032),
+/// atoms in <see cref="JoinOrder"/>: joined over an argument index of the facts (<see cref="IndexedJoin"/>, ADR-033),
 /// the static facts indexed once and the node's dynamic facts per expansion, or by the prover when a conjunction has an
 /// atom the index cannot answer (an axiom's). Each ground head is applied with the planner's own
 /// <see cref="OperatorApplication.Apply"/>, so negatives, FORALLs and effects mean exactly what they mean to the planner,
@@ -39,7 +39,7 @@ internal sealed class LiftedSuccessors
     readonly bool anyIndexed;
 
     /// <summary>
-    /// <paramref name="indexedJoin"/> false proves every conjunction with the prover, as before ADR-032 (tests compare
+    /// <paramref name="indexedJoin"/> false proves every conjunction with the prover, as before ADR-033 (tests compare
     /// the two).
     /// </summary>
     public LiftedSuccessors(Domain domain, IReadOnlyList<Grounder.LiftedOperator> actions, StaticAnalysis statics,

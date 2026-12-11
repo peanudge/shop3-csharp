@@ -21,7 +21,7 @@ internal enum Reachability
 /// Can the goal be reached at all? Grows the delete relaxation of the start state layer by layer (spec 2026-12-11
 /// lifted classical search §5.6, ADR-027): each layer proves every action's positive literals (in
 /// <see cref="JoinOrder"/>) against the closure, joined over an argument index of it that grows at each layer's end
-/// (<see cref="IndexedJoin"/>, ADR-033), or by the prover when a conjunction has an atom the index cannot answer (an
+/// (<see cref="IndexedJoin"/>, ADR-034), or by the prover when a conjunction has an atom the index cannot answer (an
 /// axiom's). Each layer expands the add effects (FORALL effects over their condition's satisfiers, as
 /// <see cref="OperatorApplication.ProcessEffectList"/> does) and adds the atoms the closure lacked at the layer's end;
 /// that set does not depend on the satisfiers' order, so neither does the verdict. Deletes, negative literals and
@@ -65,7 +65,7 @@ internal static class RelaxedReachability
         stats ??= JoinStats.Of(start);
         var prepared = actions.Select(op => (Op: op, Conjunctions: op.Dnf.Select(c => Prepare(c, statics, stats, indexedJoin)).ToArray()))
             .ToArray();
-        // The closure as an argument index (ADR-032), static facts apart: it grows with the closure, layer by layer.
+        // The closure as an argument index (ADR-033), static facts apart: it grows with the closure, layer by layer.
         FactIndex? staticIndex = null, dynamicIndex = null;
         if (prepared.Any(a => a.Conjunctions.Any(c => c.Join is not null)))
         {

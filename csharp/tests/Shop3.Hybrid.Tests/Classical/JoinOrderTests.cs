@@ -95,7 +95,7 @@ public class JoinOrderTests
     [Fact]
     public void Order_PickLab_ScanStartsFromTheTypePairs_IndexFromThePlacedLabware()
     {
-        // Issue #24 / ADR-032: on a scanning state the tiny (compatible ?lt ?ft) binds the types first, so the large
+        // Issue #24 / ADR-033: on a scanning state the tiny (compatible ?lt ?ft) binds the types first, so the large
         // type-of is read only as a check; on an argument index a bound ?l makes (type-of ?l ?lt) a short list, so the
         // join starts from where the labware is.
         var domain = PickLab.BuildDomain();

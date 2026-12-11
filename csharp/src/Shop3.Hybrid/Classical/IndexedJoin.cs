@@ -4,7 +4,7 @@ using Shop3.Unification;
 namespace Shop3.Hybrid.Classical;
 
 /// <summary>
-/// Facts indexed per predicate and per (predicate, argument position, value), for <see cref="IndexedJoin"/> (ADR-032).
+/// Facts indexed per predicate and per (predicate, argument position, value), for <see cref="IndexedJoin"/> (ADR-033).
 /// The static facts are indexed once per <c>Plans</c> call; a node's dynamic facts once per expansion. Lists keep the
 /// order the facts were added in, so the join's answers come in a fixed order.
 /// </summary>
@@ -50,7 +50,7 @@ internal sealed class FactIndex
 
 /// <summary>
 /// A conjunction of positive atoms, compiled to be joined against two <see cref="FactIndex"/>es, one for the static
-/// predicates and one for the dynamic (ADR-032): lifted successors prove a precondition's positive atoms this way
+/// predicates and one for the dynamic (ADR-033): lifted successors prove a precondition's positive atoms this way
 /// instead of with the prover. Each atom in turn looks up the facts that have the value of its most selective fixed
 /// argument (a constant, or a variable bound by an atom before it), or all its predicate's facts when none is fixed, and
 /// binds its free variables from each. The atoms are joined in the order given, a <see cref="JoinOrder"/> costed for an

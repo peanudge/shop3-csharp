@@ -305,7 +305,7 @@ goal method로 풀리지 않으면, goal task는 **고전 탐색(classical searc
 - **lifted successor** — "이 state에서 지금 적용할 수 있는 action은?"
   - 노드를 펼칠 때 action마다 precondition을 그 state에서 증명해서 variable에 값을 넣는다. 예: 트럭 `t1`이 `h1`에 있으면 `(!drive ?v ?from ?to)`의 `(at ?v ?from)`이 `?v = t1`, `?from = h1`을 정하고, `(connected h1 ?to)`가 갈 수 있는 곳만 남긴다.
   - precondition은 DNF 연언마다 **join 순서**로 증명한다. "어떤 차례로 증명해야 일이 가장 적은가?"를 시작 state의 술어별 사실 수로 추정해 고른다(ADR-030). 인자가 모두 묶인 atom은 해시 확인 한 번이고, 그 밖의 atom은 그 술어의 사실을 모두 훑는다. 그래서 큰 관계(예: slot 1,536개의 `(slot-of ?s ?r)`)는 변수가 다 묶인 뒤 확인으로만 쓰고, 작은 술어로 먼저 변수를 묶는다.
-  - successor는 이 증명을 prover 대신 고전 탐색 전용 **인자 색인 join**으로 한다(ADR-032). 정적 사실은 `Plans`마다 한 번, 노드의 동적 사실은 펼칠 때마다 (술어, 인자 자리, 값)으로 색인한다. 그래서 묶인 인자가 있는 atom은 맞는 사실만 읽고, 정적 조건은 노드마다 술어 전체를 훑지 않는다. axiom 술어가 든 연언만 prover로 증명한다. 부정 조건과 `forall`은 다음 줄의 `Apply`가 확인한다.
+  - successor는 이 증명을 prover 대신 고전 탐색 전용 **인자 색인 join**으로 한다(ADR-033). 정적 사실은 `Plans`마다 한 번, 노드의 동적 사실은 펼칠 때마다 (술어, 인자 자리, 값)으로 색인한다. 그래서 묶인 인자가 있는 atom은 맞는 사실만 읽고, 정적 조건은 노드마다 술어 전체를 훑지 않는다. axiom 술어가 든 연언만 prover로 증명한다. 부정 조건과 `forall`은 다음 줄의 `Apply`가 확인한다.
   - 다음 state는 Planner와 같은 `OperatorApplication.Apply`로 만든다. 그래서 고전 탐색이 찾은 계획을 Planner가 적용하면 언제나 같은 state에 닿는다.
   - 예전 방식(grounding)은 가능한 action을 미리 다 만들었다. 비유하면 함수를 가능한 인자마다 미리 호출해 표로 만들어 두는 것이다. 객체가 많으면 그 표가 수십만 줄이 되어 계획하지 못했다(`docs/evaluation/benchmark.md`의 랙 실험실).
 - **목표 projection** — "목표를 이루는 데 관련된 action은?"
@@ -314,7 +314,7 @@ goal method로 풀리지 않으면, goal task는 **고전 탐색(classical searc
   - 그 state를 펼쳐 다음 state들을 목록에 넣고, 다시 목록 전체에서 가장 가까워 보이는 state를 고른다.
   - 깊이 우선과 다른 점: 깊이 우선은 막히면 바로 직전 갈림길로 되돌아간다. GBFS는 되돌아가지 않고, 지금까지 본 갈림길 전부 중 가장 유망한 곳으로 건너뛴다. 같은 state는 한 번만 펼친다(더 짧은 경로로 닿으면 다시 펼친다).
 - **h_FF** — "delete를 무시하면 목표까지 action이 몇 개 필요한가?" GBFS가 "가까워 보이는" 정도를 이 수로 잰다. 비유하면 "길이 막혀도 상관없다고 치면 몇 걸음인가"이다. 목표 projection 위에서 계산하고, 순서만 정한다. h로 state를 버리지 않는다.
-- **도달 검사** — "delete를 무시해도 목표에 닿지 못하나?" 탐색 전에 한 번, 지금 state에서 delete를 무시하고 action을 층마다 적용해 본다. 고정점까지 가도 목표가 증명되지 않으면 실제로도 닿지 않으므로 바로 "계획 없음"이다. 예: 어떤 action도 `(on missing)`을 만들지 않으면 `(:goal (on missing))`은 탐색 없이 끝난다. 층마다 precondition은 successor와 같은 인자 색인 join으로 증명하고, 색인은 층이 끝날 때 새 atom을 더해 키운다(ADR-033).
+- **도달 검사** — "delete를 무시해도 목표에 닿지 못하나?" 탐색 전에 한 번, 지금 state에서 delete를 무시하고 action을 층마다 적용해 본다. 고정점까지 가도 목표가 증명되지 않으면 실제로도 닿지 않으므로 바로 "계획 없음"이다. 예: 어떤 action도 `(on missing)`을 만들지 않으면 `(:goal (on missing))`은 탐색 없이 끝난다. 층마다 precondition은 successor와 같은 인자 색인 join으로 증명하고, 색인은 층이 끝날 때 새 atom을 더해 키운다(ADR-034).
   - 검사는 다음 층이 목표에 닿는지 먼저 싸게 확인하고, 닿으면 그 층의 전체 조인을 하지 않는다.
   - 검사에는 새 atom 20,000개의 예산(`MaxReachabilityAtoms`)이 있다. 예산을 넘는 큰 domain에서는 검사를 그만두고 그대로 탐색한다. 예외가 아니다. 그때 닿을 수 없는 목표는 깊이 상한이나 시간 제한까지 탐색한 뒤 "계획 없음"이 된다.
 
