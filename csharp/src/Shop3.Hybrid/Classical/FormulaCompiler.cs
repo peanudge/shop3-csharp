@@ -17,7 +17,7 @@ internal sealed record LiftedConjunction(
 
 /// <summary>
 /// Can this formula be written as "one of several lists of atoms"? Turns a precondition or goal into lifted DNF,
-/// or says no when it uses something the classical solver cannot ground.
+/// or says no when it uses something classical search cannot ground.
 /// </summary>
 internal static class FormulaCompiler
 {

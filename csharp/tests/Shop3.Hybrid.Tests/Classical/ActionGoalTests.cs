@@ -7,7 +7,7 @@ namespace Shop3.Hybrid.Tests.Classical;
 
 /// <summary>
 /// Which actions may a goal task plan with (spec 2026-12-11 §4.4)? Only the domain's declared actions
-/// (<c>:action</c>), through the classical solver. An <c>:operator</c> is never a goal-task action, and a goal or action
+/// (<c>:action</c>), through classical search. An <c>:operator</c> is never a goal-task action, and a goal or action
 /// the solver cannot handle throws instead of falling back.
 /// </summary>
 public class ActionGoalTests

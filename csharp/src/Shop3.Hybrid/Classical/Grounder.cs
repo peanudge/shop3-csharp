@@ -85,7 +85,7 @@ internal static class Grounder
     };
 
     static ClassicalSolverException NotCompilable(OperatorDef op, string why) =>
-        new($"the classical solver cannot compile action {SExprPrinter.Prin1(op.Head)}: {why}");
+        new($"classical search cannot compile action {SExprPrinter.Prin1(op.Head)}: {why}");
 
     /// <summary>Effects must be atoms, or FORALL effects whose condition is static atoms and whose body is atoms.</summary>
     static void CheckEffects(OperatorDef op, object effects, StaticAnalysis statics)

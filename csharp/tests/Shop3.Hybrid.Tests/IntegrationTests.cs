@@ -123,7 +123,7 @@ public class IntegrationTests
 
     [Fact] public void OptimizeCost_IgnoredByTheSolver()
     {
-        // The classical solver counts actions, not cost, and gives one plan per goal state (ADR-023, from ADR-022):
+        // Classical search counts actions, not cost, and gives one plan per goal state (ADR-023, from ADR-022):
         // both actions reach the same goal state, so only the first one found is a candidate.
         var (hybrid, lib) = Load("""
             (defdomain light

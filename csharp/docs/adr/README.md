@@ -57,4 +57,5 @@
 | [ADR-020](ADR-020-linear-shop-union.md) | prover의 답 합치기(`shop-union`)는 결과를 그대로 두고 선형 시간에 계산한다 | APPROVED |
 | [ADR-021](ADR-021-goal-task-definition.md) | goal task의 정의 — 지금 state에서 `g`가 증명될 때까지 정제하는 task이고, `g`는 부분 조건이다 | APPROVED |
 | [ADR-022](ADR-022-hybrid-classical-goal-search.md) | goal task는 기본으로 고전 해결기(grounding + GBFS + h_FF)로 풀고, 풀 수 없으면 깊이 우선으로 푼다 | SUPERSEDED by ADR-023 |
-| [ADR-023](ADR-023-action-schema-goal-tasks.md) | goal task는 선언된 ActionSchema(`:action`)만으로 고전 해결기가 푼다. 깊이 우선 경로는 없다 | APPROVED |
+| [ADR-023](ADR-023-action-schema-goal-tasks.md) | goal task는 선언된 ActionSchema(`:action`)만으로 고전 탐색이 푼다. 깊이 우선 경로는 없다 | APPROVED |
+| [ADR-024](ADR-024-classical-search-term.md) | goal task 안의 탐색은 "고전 탐색(classical search)"이라고 부른다 | APPROVED |

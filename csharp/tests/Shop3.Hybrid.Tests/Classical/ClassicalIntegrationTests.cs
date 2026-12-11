@@ -6,7 +6,7 @@ using Shop3.Syntax;
 namespace Shop3.Hybrid.Tests.Classical;
 
 /// <summary>
-/// Does the goal reducer solve goal tasks with the classical solver?
+/// Does the goal reducer solve goal tasks with classical search?
 /// Goal methods first, then one <c>GOAL-PLAN</c> candidate per solver plan over the domain's <c>:action</c>s.
 /// </summary>
 public class ClassicalIntegrationTests

@@ -25,7 +25,7 @@ internal sealed class GoalTest
         if (!FormulaCompiler.TryToDnf(goal, statics, out var dnf, out var tooLarge))
             throw new ClassicalSolverException(tooLarge
                 ? $"the goal has more than {ClassicalLimits.MaxGoalConjunctions} alternatives (ClassicalLimits)"
-                : "the goal cannot be grounded: it uses eval, call, a dynamic axiom or another form the solver does not "
+                : "the goal cannot be grounded: it uses eval, call, a dynamic axiom or another form classical search does not "
                   + "support, or a negative literal whose variables no earlier positive atom binds");
         var result = new List<(int[] Pos, int[] Neg)>();
         var seen = new HashSet<string>(StringComparer.Ordinal);

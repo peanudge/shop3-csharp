@@ -11,12 +11,12 @@ using static Shop3.Hybrid.Building.HybridDsl;
 
 namespace GettingStarted.Examples;
 
-// 11. HybridShop3: goal task를 고전 해결기로 풀기 — 심화
+// 11. HybridShop3: goal task를 고전 탐색으로 풀기 — 심화
 //
 // 묻는 질문: "목표만 주면, 고전 계획처럼 type으로 action을 줄이고 GBFS로 빠르게 찾나?"
 // 써 볼 기능: Goal(...), DomainBuilder.Action(...), DomainBuilder.Axiom(...), HybridOptions.MaxStepsPerGoal,
 //             PlanOptions.TimeLimit
-// 자세한 규칙: docs/hybrid.md 3장(action과 operator)과 5장(고전 해결기), docs/adr/ADR-023-action-schema-goal-tasks.md
+// 자세한 규칙: docs/hybrid.md 3장(action과 operator)과 5장(고전 탐색), docs/adr/ADR-023-action-schema-goal-tasks.md
 //
 // 세계
 // - 로봇 r1 하나가 소포를 방에서 방으로 옮긴다. 한 번에 하나만 든다.
@@ -27,17 +27,17 @@ namespace GettingStarted.Examples;
 // - type 계층 axiom: "방이나 복도면 장소(place)다." .lisp의 (:types room hallway - place)와 같다.
 //     (:- (place ?x) ((room ?x)))
 //     (:- (place ?x) ((hallway ?x)))
-//   정적 사실로만 증명하므로 정적 axiom이다. 해결기는 이것도 type처럼 쓴다.
+//   정적 사실로만 증명하므로 정적 axiom이다. 고전 탐색은 이것도 type처럼 쓴다.
 // - action(.Action): !move(갈 곳이 (place ?to)여야 한다), !pick, !drop(방에서만 내려놓는다).
 //   head에 쓰는 변수를 모두 적는다. 예: !move의 head는 (!move ?robot ?from ?to)다. 출발지 ?from도 head에 있다.
 // - goal task 하나: 모든 소포가 목적지에 있는 상태. (:goal (and (at p1 room4) (at p2 room3)))처럼 준다.
-//   goal method는 없다. 그래서 해결기가 action만으로 푼다.
+//   goal method는 없다. 그래서 고전 탐색이 action만으로 푼다.
 //
 // 확인해 볼 것
-// - goal task는 .Action으로 선언한 action만 쓴다. !move를 .Operator로 바꾸면 해결기가 로봇을 움직일 수 없어 "no plan"이다.
+// - goal task는 .Action으로 선언한 action만 쓴다. !move를 .Operator로 바꾸면 고전 탐색이 로봇을 움직일 수 없어 "no plan"이다.
 // - action에 head에 없는 변수를 쓰면 정의 오류다. !move의 head에서 from을 빼 보면
 //   BuildDomain()이 ArgumentException "... ?FROM is not a parameter ..."를 던진다.
-// - 해결기는 먼저 grounding을 한다: "action의 variable에 실제 값을 넣은 action을 미리 다 만들어 두면 몇 개인가?"
+// - 고전 탐색은 먼저 grounding을 한다: "action의 variable에 실제 값을 넣은 action을 미리 다 만들어 두면 몇 개인가?"
 //   (connected ?from ?to)와 (place ?to)가 정적이므로, 이어진 장소 쌍마다 !move를 하나씩만 만든다. 이어지지 않은 쌍,
 //   소포를 장소 자리에 넣은 것 같은 쓸모없는 조합은 처음부터 만들지 않는다. type이 후보를 줄인다.
 //   그다음 GBFS로 찾는다: "지금까지 본 state 중 목표에 가장 가까워 보이는 것은?"을 h_FF로 재서 그 state를 펼친다.
@@ -46,7 +46,7 @@ namespace GettingStarted.Examples;
 //   잰 값(Release, Apple M2 Pro)은 docs/evaluation/benchmark.md에 있다.
 //   - (2, 4): 14단계 약 18 ms(대부분 첫 실행의 JIT). (4, 8): 36단계 약 6 ms. (6, 12): 88단계 약 26 ms.
 //   GBFS는 가장 짧은 계획을 보장하지 않는다. (6, 12)의 88단계에는 소포를 중간 방에 내려놓았다가 다시 드는 우회가 있다.
-// - 계획이 길어서 MaxStepsPerGoal을 기본 20에서 MaxSteps로 올렸다. 해결기 계획의 길이도 이 값 이하다.
+// - 계획이 길어서 MaxStepsPerGoal을 기본 20에서 MaxSteps로 올렸다. 고전 탐색 계획의 길이도 이 값 이하다.
 //
 // Program.cs에서 실행:
 //   HybridClassicalExample.Run(packages: 2, rooms: 4);

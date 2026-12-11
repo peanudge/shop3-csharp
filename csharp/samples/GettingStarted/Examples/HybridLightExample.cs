@@ -16,21 +16,21 @@ namespace GettingStarted.Examples;
 // 세계
 // - 0번 전등 domain에 !repair(고장 → 꺼짐)를 더했다.
 // - goal method는 "꺼진 전등은 켜서 켠다" 하나뿐이다. 고장 난 전등을 켜는 method는 없다.
-// - goal method로 안 되면 고전 해결기가 "지금 state에서 목표까지 가는 action 열은?"을 찾아 한꺼번에 넣는다.
-//   해결기는 .Action(...)으로 선언한 action만 쓴다(.Operator(...)는 쓰지 않는다). action 열이나 method를 쓴 뒤에는
+// - goal method로 안 되면 고전 탐색이 "지금 state에서 목표까지 가는 action 열은?"을 찾아 한꺼번에 넣는다.
+//   고전 탐색은 .Action(...)으로 선언한 action만 쓴다(.Operator(...)는 쓰지 않는다). action 열이나 method를 쓴 뒤에는
 //   같은 goal task를 다시 걸어, 목표가 참이 될 때까지 계속한다.
 //
 // 확인해 볼 것
 // - goal task는 HybridShop3Library만 푼다. TwoLamps()를 lib.FindPlans(...)(Shop3Library)로 풀면
 //   ShopPlanningException "Goal task ... needs HybridShop3Library"가 난다. goal method가 있어도 마찬가지다.
 // - TwoLamps()를 hybrid.FindPlans(...)로 풀면 3단계다: !TURN-ON LAMP1, !REPAIR LAMP2, !TURN-ON LAMP2.
-//   lamp1은 goal method가 켠다. lamp2는 method의 precondition (off lamp2)가 거짓이라, 해결기가 !repair 다음 !turn-on을
+//   lamp1은 goal method가 켠다. lamp2는 method의 precondition (off lamp2)가 거짓이라, 고전 탐색이 !repair 다음 !turn-on을
 //   찾는다. !repair는 목표 (on lamp2)를 직접 만들지 않지만 목표로 가는 길에 있으므로 쓰인다.
 // - BothOn(): (:goal (and (on lamp1) (on lamp2)))는 나누지 않는다. head가 (and ...) 전체와 맞는 goal method가 없으므로
 //   action으로만 풀고, 목표 전체가 참이 될 때까지 끝나지 않는다. 3단계다.
 // - AlreadyOn(): 목표가 이미 참이면 0단계 계획.
 // - Unreachable(count): 아무 action으로도 켤 수 없는 전등이 하나 있다. 어떤 action도 (on missing)을 만들지 않으므로,
-//   delete를 무시해도 닿지 않는다. 해결기는 이것을 알아내고 바로 "계획 없음"으로 끝낸다(count = 20이어도 1 ms 안팎).
+//   delete를 무시해도 닿지 않는다. 고전 탐색은 이것을 알아내고 바로 "계획 없음"으로 끝낸다(count = 20이어도 1 ms 안팎).
 //   delete 때문에만 막히는 목표는 이렇게 바로 알 수 없으니 서비스에서는 TimeLimit을 꼭 준다.
 //
 // Program.cs에서 실행 (GettingStarted.csproj가 Shop3.Hybrid를 참조한다):

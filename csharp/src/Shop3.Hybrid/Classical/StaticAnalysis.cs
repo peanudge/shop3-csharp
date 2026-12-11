@@ -5,7 +5,7 @@ namespace Shop3.Hybrid.Classical;
 
 /// <summary>
 /// Which predicates never change while planning? No operator deletes or adds them, and no axiom over a changing
-/// predicate defines them. The classical solver treats them as PDDL types: they are fixed once, before the search.
+/// predicate defines them. Classical search treats them as PDDL types: they are fixed once, before the search.
 /// </summary>
 internal sealed class StaticAnalysis
 {

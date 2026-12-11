@@ -208,7 +208,7 @@ public class ActionParsingTests
     [InlineData("(forall (?y - thing) (imply (in ?y) (ok ?y)))")]
     public void R3a_Imply_Throws_SuggestsOrNot(string expr)
     {
-        // The classical solver cannot plan with IMPLY, so it is rejected when the action is defined.
+        // Classical search cannot plan with IMPLY, so it is rejected when the action is defined.
         var e = Rejects($"(:action e :parameters (?x - thing) :precondition (and (thing ?x) {expr}) :effect (done ?x))");
         Assert.Contains("IMPLY", e.Message);
         Assert.Contains("(or (not a) b)", e.Message);
@@ -221,7 +221,7 @@ public class ActionParsingTests
     [InlineData("(exists (?y - thing) (not (not (in ?y))))")]
     public void R3a_NotAroundCompound_Throws(string expr)
     {
-        // The classical solver only negates a single atom.
+        // Classical search only negates a single atom.
         var e = Rejects($"(:action e :parameters (?x - thing) :precondition (and (thing ?x) {expr}) :effect (done ?x))");
         Assert.Contains("NOT", e.Message);
         Assert.Contains("single atom", e.Message);
