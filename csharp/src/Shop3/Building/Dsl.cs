@@ -255,11 +255,11 @@ public static class Dsl
 
     /// <summary><c>(forall (vars) bounds cond)</c>: every binding of <paramref name="bounds"/> satisfies <paramref name="cond"/>.</summary>
     public static Cond Forall(Term[] vars, Cond bounds, Cond cond) =>
-        new(L.List(ForallS, VarList(vars, "forall"), GoalList(bounds), GoalList(new(Nested(cond, "Forall")))));
+        new(TypeAtoms.Quantifier(ForallS, vars, VarList(vars, "forall"), GoalList(bounds), GoalList(new(Nested(cond, "Forall")))));
 
     /// <summary><c>(exists (vars) bounds cond)</c>: some binding of <paramref name="bounds"/> satisfies <paramref name="cond"/>.</summary>
     public static Cond Exists(Term[] vars, Cond bounds, Cond cond) =>
-        new(L.List(ExistsS, VarList(vars, "exists"), GoalList(bounds), GoalList(new(Nested(cond, "Exists")))));
+        new(TypeAtoms.Quantifier(ExistsS, vars, VarList(vars, "exists"), GoalList(bounds), GoalList(new(Nested(cond, "Exists")))));
 
     /// <summary><c>(setof term cond result)</c>: binds <paramref name="result"/> to the distinct values of <paramref name="term"/>.</summary>
     public static Cond SetOf(Term term, Cond cond, Term result) =>
@@ -485,7 +485,7 @@ public static class Dsl
 
     /// <summary><c>(forall (vars) bounds (effects...))</c>: the effects once for every binding of <paramref name="bounds"/>.</summary>
     public static Effect ForallEffect(Term[] vars, Cond bounds, params Atom[] effects) =>
-        new(L.List(ForallS, VarList(vars, "forall"), GoalList(bounds), ListOf(effects.Select(e => Req(e.Sexpr, "effect")))));
+        new(TypeAtoms.Quantifier(ForallS, vars, VarList(vars, "forall"), GoalList(bounds), ListOf(effects.Select(e => Req(e.Sexpr, "effect")))));
 
     // ---- internals ----
 

@@ -197,4 +197,62 @@ public class DomainBuilderTypesTests
             .Build();
         Assert.Equal("((PLACE ?L))", Pre(built, "!GO"));
     }
+
+    // ---- quantified variables ----
+
+    [Fact] public void Forall_TypedVar_PrependsToBounds()
+    {
+        var p = Var("p", robotT);
+        var t = Var("t");
+        var built = new DomainBuilder("d")
+            .Types(types)
+            .Operator(
+                head: Task("!check", t),
+                pre: Forall([p], Fact("in", p, t), Fact("ok", p)))
+            .Build();
+        Assert.Equal("((FORALL (?P) ((ROBOT ?P) (IN ?P ?T)) ((OK ?P))))", Pre(built, "!CHECK"));
+    }
+
+    [Fact] public void Exists_TypedVar_PrependsToBounds()
+    {
+        var l = Var("l", place);
+        var built = new DomainBuilder("d")
+            .Types(types)
+            .Operator(
+                head: Task("!any"),
+                pre: Exists([l], Always, Fact("free", l)))
+            .Build();
+        Assert.Equal("((EXISTS (?L) ((PLACE ?L)) ((FREE ?L))))", Pre(built, "!ANY"));
+    }
+
+    [Fact] public void ForallEffect_TypedVar_EqualsTextForall()
+    {
+        var p = Var("p", robotT);
+        var l = Var("l", place);
+        var built = new DomainBuilder("d")
+            .Types(types)
+            .Operator(
+                head: Task("!gather", l),
+                add: [ForallEffect([p], Always, Fact("at", p, l))])
+            .Build();
+        var parsed = Parse("""
+            (defdomain d
+              ((:types room - place hallway - place place robot)
+               (:operator (!gather ?l) ((place ?l)) () ((forall (?p) ((robot ?p)) ((at ?p ?l)))))))
+            """, "d");
+        Assert.Equal(DumpDomain(parsed), DumpDomain(built));
+    }
+
+    [Fact] public void Build_QuantifierTypeNotInHierarchy_Throws()
+    {
+        var foreign = new TypeHierarchy().Type("box");
+        var b = new DomainBuilder("d")
+            .Types(types)
+            .Operator(
+                head: Task("!any"),
+                pre: Exists([Var("b", foreign)], Always, Fact("free", Var("b"))));
+        var e = Assert.Throws<ArgumentException>(() => b.Build());
+        Assert.Contains("?B", e.Message);
+        Assert.Contains("BOX", e.Message);
+    }
 }

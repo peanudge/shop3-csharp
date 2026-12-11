@@ -241,7 +241,9 @@ public sealed class DomainBuilder
     /// <summary>Every type a typed variable uses belongs to the hierarchy given to <see cref="Types"/> (ADR-026).</summary>
     void CheckTypes()
     {
-        foreach (var (v, t, where) in typeUses)
+        var quantified = items.SelectMany(i => TypeAtoms.QuantifierTypesIn(i)
+            .Select(q => (q.Var, q.Type, Where: $"{SExprPrinter.Prin1(q.Form.Car).ToLowerInvariant()} {SExprPrinter.Prin1(Lisp.Iterate(q.Form).ElementAt(1))} in {Describe(i)}")));
+        foreach (var (v, t, where) in typeUses.Concat(quantified))
         {
             if (hierarchy is null)
                 throw new ArgumentException($"{where}: variable {v.Name} has type {t.Name}, but Types(...) was not called for domain {name.Name}");

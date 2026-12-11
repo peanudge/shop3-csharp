@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Shop3.Syntax;
 
 namespace Shop3.Building;
@@ -35,6 +36,35 @@ internal static class TypeAtoms
             }
         }
         return Append(atoms, goalList);
+    }
+
+    /// <summary>
+    /// The typed variables of each quantifier form the DSL made, keyed by the form itself, so <see cref="DomainBuilder.Build"/>
+    /// can check their types: a <see cref="Cond"/> or <see cref="Effect"/> has nowhere else to carry them.
+    /// </summary>
+    static readonly ConditionalWeakTable<Cons, (Symbol Var, TypeSpec Type)[]> quantifierTypes = new();
+
+    /// <summary><c>(head (vars) bounds body)</c> with the typed variables' atoms first in <paramref name="bounds"/>.</summary>
+    public static object Quantifier(Symbol head, Term[] vars, object varList, object bounds, object body)
+    {
+        var typed = Dsl.TypedVars(vars, $"{head.Name.ToLowerInvariant()} {SExprPrinter.Prin1(varList)}");
+        var form = (Cons)Lisp.List(head, varList, Prepend(bounds, typed), body);
+        if (typed.Count > 0) quantifierTypes.Add(form, [.. typed]);
+        return form;
+    }
+
+    /// <summary>The typed quantifier variables anywhere inside <paramref name="item"/>, with their quantifier form.</summary>
+    public static IEnumerable<(Symbol Var, TypeSpec Type, Cons Form)> QuantifierTypesIn(object item)
+    {
+        var stack = new Stack<object>([item]);
+        while (stack.Count > 0)
+            if (stack.Pop() is Cons c)
+            {
+                if (quantifierTypes.TryGetValue(c, out var typed))
+                    foreach (var (v, t) in typed) yield return (v, t, c);
+                stack.Push(c.Cdr);
+                stack.Push(c.Car);
+            }
     }
 
     static object Append(List<object> front, object tail)
