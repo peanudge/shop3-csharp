@@ -59,3 +59,4 @@
 | [ADR-022](ADR-022-hybrid-classical-goal-search.md) | goal task는 기본으로 고전 해결기(grounding + GBFS + h_FF)로 풀고, 풀 수 없으면 깊이 우선으로 푼다 | SUPERSEDED by ADR-023 |
 | [ADR-023](ADR-023-action-schema-goal-tasks.md) | goal task는 선언된 ActionSchema(`:action`)만으로 고전 탐색이 푼다. 깊이 우선 경로는 없다 | APPROVED |
 | [ADR-024](ADR-024-classical-search-term.md) | goal task 안의 탐색은 "고전 탐색(classical search)"이라고 부른다 | APPROVED |
+| [ADR-025](ADR-025-htn-engine-performance-settled.md) | HTN 엔진의 성능은 지금 수준으로 확정한다. 성능만을 위해 고치지 않는다 | APPROVED |
