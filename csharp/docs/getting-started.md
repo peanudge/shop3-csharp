@@ -18,41 +18,37 @@ Lisp 원본으로 해 보는 안내서는 저장소 루트의 [docs/getting-star
 ## 1. 예제 실행
 
 ```bash
-dotnet run --project samples/GettingStarted
+dotnet run --project samples/GettingStarted              # 01~12번 예제를 순서대로
+dotnet run --project samples/GettingStarted -- 2         # 02번(배달)만
+dotnet run --project samples/GettingStarted -- list      # 예제 목록
 ```
 
-예제([`samples/GettingStarted`](../samples/GettingStarted))는 배달 domain과 problem을 **C# 코드로 직접 정의**하고 푼다. 파일을 읽지 않는다.
+예제([`samples/GettingStarted`](../samples/GettingStarted))는 기능을 한 단계씩 써 보는 예제 12개다. 순서와 각 예제가 묻는 질문은 [예제 README](../samples/GettingStarted/README.md)에 있다. 09번(텍스트·JSON)을 빼면 domain과 problem을 **C# 코드로 직접 정의**하고 푼다. 이 문서는 02번 배달 예제를 따라간다.
 
 ```
-== 1. first plan
+##### 02. delivery: variables, branches, problems from C# data
+
+== morning mail
    plan 1: 11 steps, cost 11.00
-     1. !MOVE R1 HALL OFFICE
-     2. !PICK-UP R1 LETTER OFFICE
+     1. !MOVE R1 HALL OFFICE   ; cost 1.00
+     2. !PICK-UP R1 LETTER OFFICE   ; cost 1.00
      ...
-    11. !DROP R1 PARCEL OFFICE
+    11. !DROP R1 PARCEL OFFICE   ; cost 1.00
 
-== 2a. all plans
-   plan 1: 11 steps, cost 11.00
-   plan 2: 9 steps, cost 9.00            ← 소포를 먼저 배달하면 더 싸다
-   ...
-
-== 2b. cheapest plan
-   plan 1: 9 steps, cost 9.00
-   ...
-
-== 3a. robot starts in the office
+== robot starts in the office
    plan 1: 10 steps, cost 10.00          ← 같은 domain, 다른 problem
    ...
 
-== 3b. no corridor to the lab
+== lab not connected
    no plan                               ← 할 수 없으면 예외가 아니라 빈 결과
 ```
 
 | 파일 | 내용 |
 |---|---|
-| `Program.cs` | domain 등록 → 계획 찾기 → 출력. 이 문서 5~6장의 코드 |
-| `DeliveryDomain.cs` | domain(`Build`)과 problem(`MorningMail`, `Problem`)을 C# 빌더로 정의. `Problem`은 방 목록과 `Package` 레코드 같은 C# 데이터에서 사실 목록을 만든다. 같은 domain을 텍스트로 쓴 것이 [`delivery.lisp`](../../docs/getting-started/delivery.lisp)이고, 같은 계획을 낸다 |
-| `delivery.domain.json`, `morning-mail.problem.json` | 같은 domain과 problem을 JSON으로 쓴 것. 예제 프로그램은 쓰지 않고, CLI와 [JSON으로 정의하기](#json으로-정의하기)에서 쓴다 |
+| `Program.cs` | 예제 목록. 번호를 주면 그 예제만 실행한다 |
+| `Examples/DeliveryExample.cs` | 02번. domain(`BuildDomain`)과 problem(`MorningMail`, `Problem`)을 C# 빌더로 정의. `Problem`은 방 목록과 `Package` 레코드 같은 C# 데이터에서 사실 목록을 만든다. 같은 domain을 텍스트로 쓴 것이 [`delivery.lisp`](../../docs/getting-started/delivery.lisp)이고, 같은 계획을 낸다 |
+| `Examples/Show.cs` | 결과 출력. 이 문서 5장의 코드 |
+| `delivery.domain.json`, `morning-mail.problem.json` | 같은 domain과 problem을 JSON으로 쓴 것. 09번 예제와 CLI, [JSON으로 정의하기](#json으로-정의하기)에서 쓴다 |
 
 CLI로도 `.lisp` 파일을 바로 풀 수 있다. 출력은 `plan.sh`(Lisp 원본)와 같은 형식이다.
 
@@ -119,7 +115,7 @@ PlanResult result = lib.FindPlans("morning-mail");      // 문제 이름 (대소
 
 같은 도메인을 C# 코드로 쓴다. 변수가 C# 지역 변수라서 **변수 이름 오타가 컴파일 오류가 된다.** 텍스트에서는 `?robto`라고 잘못 쓰면 조용히 새 변수가 되어 아무 값과 맞아 버린다.
 
-[`DeliveryDomain.cs`](../samples/GettingStarted/DeliveryDomain.cs)에서 발췌:
+[`DeliveryExample.cs`](../samples/GettingStarted/Examples/DeliveryExample.cs)에서 발췌:
 
 ```csharp
 using Shop3.Building;
@@ -168,7 +164,7 @@ lib.AddDomain(domain);
 PlanResult result = lib.FindPlans(problem);
 ```
 
-실제 앱에서는 사실을 하나씩 적지 않고 C# 데이터에서 만든다. 예제의 `DeliveryDomain.Problem`이 그렇게 한다. domain은 한 번 등록해 두고, 상황이 바뀔 때마다 새 problem을 만들어 푼다.
+실제 앱에서는 사실을 하나씩 적지 않고 C# 데이터에서 만든다. 예제의 `DeliveryExample.Problem`이 그렇게 한다. domain은 한 번 등록해 두고, 상황이 바뀔 때마다 새 problem을 만들어 푼다.
 
 ```csharp
 public sealed record Package(string Name, string At, string Destination);
@@ -238,7 +234,7 @@ lib.FindPlans(problem, options, cancellationToken);                            /
 |---|---|---|
 | `Which = First` (기본) / `All` / `Shallowest` / `AllShallowest` / `IdFirst` / `IdAll` / `Random` | `:which` | 탐색 방식 |
 | `OptimizeCost = true` | `:optimize-cost t` | 더 싼 계획을 계속 찾는다 |
-| `PlanNumLimit` | `:plan-num-limit` | `All`일 때 최대 계획 수 |
+| `PlanNumLimit` | `:plan-num-limit` | `First`(와 `Random`)일 때 찾을 계획 수. 기본 1. `All`에는 적용되지 않는다 |
 | `TimeLimit` | `:time-limit` | 실제 경과 시간 기준 (ADR-003) |
 | `DepthCutoff` | `:depth-cutoff` | 탐색 깊이 제한 |
 | `PlanTree`, `CollectState` | `:plan-tree`, `:collect-state` | 계획 트리 / 마지막 상태 |
@@ -379,7 +375,7 @@ dotnet run --project src/Shop3.Cli -- plan --json samples/GettingStarted/deliver
 
 ## 8. 연습
 
-`samples/GettingStarted/DeliveryDomain.cs`를 고치고 `dotnet run --project samples/GettingStarted`로 확인한다.
+`samples/GettingStarted/Examples/DeliveryExample.cs`를 고치고 `dotnet run --project samples/GettingStarted -- 2`로 확인한다.
 
 1. `Mail`에서 letter의 `Destination: "lab"`을 `"roof"`로 바꾼다. 갈 수 없는 곳이라 `no plan`이 나온다(예외가 아니라 빈 결과).
 2. `Problem`의 사실 목록(`facts`)에 `Fact("connected", "office", "lab")`과 `Fact("connected", "lab", "office")`를 추가한다. `one-step` 분기가 쓰여 `!MOVE R1 OFFICE LAB`이 나오고, 계획이 10단계로 줄어든다.
@@ -396,9 +392,9 @@ dotnet run --project src/Shop3.Cli -- plan --json samples/GettingStarted/deliver
 public void MorningMail_DeliversLetterFirst()
 {
     var lib = new Shop3Library();
-    lib.AddDomain(DeliveryDomain.Build());
+    lib.AddDomain(DeliveryExample.BuildDomain());
 
-    var plan = lib.FindPlans(DeliveryDomain.MorningMail()).Plans.Single();
+    var plan = lib.FindPlans(DeliveryExample.MorningMail()).Plans.Single();
 
     string[] firstSteps = ["(!MOVE R1 HALL OFFICE)", "(!PICK-UP R1 LETTER OFFICE)", "(!MOVE R1 OFFICE HALL)"];
     Assert.Equal(firstSteps, plan.Steps.Select(s => SExprPrinter.Print(s.Action)).Take(3));

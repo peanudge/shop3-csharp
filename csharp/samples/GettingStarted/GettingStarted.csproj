@@ -5,6 +5,11 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
 
+  <!-- 09 reads the JSON delivery example from the output folder. -->
+  <ItemGroup>
+    <None Include="*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\Shop3\Shop3.csproj" />
     <ProjectReference Include="..\..\src\Shop3.Hybrid\Shop3.Hybrid.csproj" />

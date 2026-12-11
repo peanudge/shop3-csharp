@@ -28,7 +28,7 @@ SHOP3 원본 문법은 이미 `(:method [id] head pre subtasks)`를 허용한다
 - `tests/Shop3.Tests/Building/BuilderTests.cs`:
   - `Method_WithoutBranch_EqualsParsedDomain`: `.lisp` 텍스트와 같은 도메인이 되는지 확인
   - `Method_WithoutBranch_SameTask_MethodsAreAlternatives`
-- `samples/GettingStarted/Program.cs`: light 도메인 예시
+- `samples/GettingStarted/Examples/LightsExample.cs`: light 도메인 예시
 - `docs/getting-started.md`: 빌더 대응표의 한 줄
 - Lisp 원본: `shop3/io/input.lisp`, `(:method [name] head pre tasks ...)` 해석
 
