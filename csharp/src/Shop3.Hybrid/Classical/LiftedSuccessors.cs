@@ -37,9 +37,7 @@ internal sealed class LiftedSuccessors
         this.statics = statics;
         this.prover = prover;
 
-        // Grounder.Compile numbers every operator in definition order, actions or not.
-        var definitions = domain.Operators.Reverse().Select(e => e.Value).ToArray();
-        this.actions = actions.Select(op => Prepare(op, definitions[op.Order])).ToArray();
+        this.actions = actions.Select(op => Prepare(op, domain.Operators[(Symbol)((Cons)op.Head).Car])).ToArray();
 
         var staticList = new List<object>();
         var dynamicIds = new List<int>();
@@ -76,8 +74,10 @@ internal sealed class LiftedSuccessors
     /// <summary>
     /// The successors of <paramref name="s"/>: each applicable ground head once, in action definition order, then
     /// conjunction order, then satisfier order. <paramref name="working"/> is <see cref="Materialize"/>(s); every change
-    /// made to it is undone before returning, so it holds the same atoms afterwards (a bucket's order may differ, as
-    /// after the planner's own backtracking).
+    /// made to it is undone before returning, so it holds the same atoms afterwards. A predicate's atom order may differ
+    /// (undoing a delete puts the atom at the front, as after the planner's own backtracking), so every satisfier is
+    /// found before the first action is applied, and <paramref name="working"/> must not be reused for another node or
+    /// another order-sensitive call: materialize each node afresh.
     /// </summary>
     public IReadOnlyList<(object Head, SearchState Next)> Expand(SearchState s, MixedState working)
     {
@@ -87,44 +87,48 @@ internal sealed class LiftedSuccessors
         var absentAdds = new List<object>();
         var deleted = new List<int>();
         var added = new List<int>();
+        // Candidate order is the node's: all satisfiers come from the state before any application reorders it.
+        var candidates = new List<(PreparedAction Action, IReadOnlyList<Bindings> Satisfiers)>();
         foreach (var action in actions)
             foreach (var formula in action.Conjunctions)
-                foreach (var b in Grounder.Satisfiers(prover, formula, working))
+                candidates.Add((action, Grounder.Satisfiers(prover, formula, working)));
+        foreach (var (action, satisfiers) in candidates)
+            foreach (var b in satisfiers)
+            {
+                var head = Unifier.Substitute(action.Lifted.Head, b);
+                if (!Unifier.IsGround(head))
+                    throw new ClassicalSolverException(
+                        $"the action head {SExprPrinter.Prin1(action.Lifted.Head)} stays non-ground: {SExprPrinter.Prin1(head)}");
+                if (!seen.Add(head)) continue;
+                var deletes = Unifier.Substitute(action.Lifted.Delete, b);
+                var adds = Unifier.Substitute(action.Lifted.Add, b);
+
+                // Which atoms can change: what Apply will delete that holds now, and add that does not.
+                presentDeletes.Clear();
+                absentAdds.Clear();
+                foreach (var d in OperatorApplication.ProcessEffectList(prover, working, deletes))
+                    if (IsDynamic(d) && working.Contains(d)) presentDeletes.Add(d);
+                foreach (var a in OperatorApplication.ProcessEffectList(prover, working, adds))
+                    if (IsDynamic(a) && !working.Contains(a)) absentAdds.Add(a);
+
+                var tag = working.Tag();
+                try
                 {
-                    var head = Unifier.Substitute(action.Lifted.Head, b);
-                    if (!Unifier.IsGround(head))
-                        throw new ClassicalSolverException(
-                            $"the action head {SExprPrinter.Prin1(action.Lifted.Head)} stays non-ground: {SExprPrinter.Prin1(head)}");
-                    if (!seen.Add(head)) continue;
-                    var deletes = Unifier.Substitute(action.Lifted.Delete, b);
-                    var adds = Unifier.Substitute(action.Lifted.Add, b);
-
-                    // Which atoms can change: what Apply will delete that holds now, and add that does not.
-                    presentDeletes.Clear();
-                    absentAdds.Clear();
-                    foreach (var d in OperatorApplication.ProcessEffectList(prover, working, deletes))
-                        if (IsDynamic(d) && working.Contains(d)) presentDeletes.Add(d);
-                    foreach (var a in OperatorApplication.ProcessEffectList(prover, working, adds))
-                        if (IsDynamic(a) && !working.Contains(a)) absentAdds.Add(a);
-
-                    var tag = working.Tag();
-                    try
-                    {
-                        if (OperatorApplication.Apply(prover, working, head, action.Def, null, ProtectionList.Empty) is null)
-                            continue;
-                        deleted.Clear();
-                        added.Clear();
-                        foreach (var d in presentDeletes)
-                            if (!working.Contains(d) && Atoms.TryGet(d, out var id)) deleted.Add(id);
-                        foreach (var a in absentAdds)
-                            if (working.Contains(a)) added.Add(Atoms.GetOrAdd(a));
-                    }
-                    finally
-                    {
-                        working.RetractTo(tag);
-                    }
-                    result.Add((head, s.With(deleted, added)));
+                    if (OperatorApplication.Apply(prover, working, head, action.Def, null, ProtectionList.Empty) is null)
+                        continue;
+                    deleted.Clear();
+                    added.Clear();
+                    foreach (var d in presentDeletes)
+                        if (!working.Contains(d) && Atoms.TryGet(d, out var id)) deleted.Add(id);
+                    foreach (var a in absentAdds)
+                        if (working.Contains(a)) added.Add(Atoms.GetOrAdd(a));
                 }
+                finally
+                {
+                    working.RetractTo(tag);
+                }
+                result.Add((head, s.With(deleted, added)));
+            }
         return result;
     }
 

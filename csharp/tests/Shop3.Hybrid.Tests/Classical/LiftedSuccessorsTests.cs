@@ -174,6 +174,28 @@ public class LiftedSuccessorsTests
     }
 
     [Fact]
+    public void Expand_CandidateOrder_IsTheNodesNotReshuffledByEarlierApplications()
+    {
+        // Undoing CUT's delete of (p x3) puts it back at the front of P's list; MARK must still see the node's order.
+        var r = Expand("""
+            (defdomain d
+              ((:action cut
+                 :parameters (?x)
+                 :precondition (and (p ?x) (first ?x))
+                 :effect (not (p ?x)))
+               (:action mark
+                 :parameters (?x)
+                 :precondition (p ?x)
+                 :effect (done ?x))))
+            """, "((first x3) (p x1) (p x2) (p x3))");
+        var fresh = r.Successors.Materialize(r.Successors.Start);
+        var expected = Grounder.Satisfiers(r.Setup.Prover, [SExprReader.ReadOne("(p ?x)")], fresh)
+            .Select(b => "(!MARK " + SExprPrinter.Prin1(Shop3.Unification.Unifier.Substitute(Symbol.Intern("?X"), b)) + ")")
+            .ToList();
+        Assert.Equal(["(!CUT X3)", .. expected], Heads(r));
+    }
+
+    [Fact]
     public void Expand_RestoresWorkingState()
     {
         var s = GrounderTests.Load(GrounderTests.RichDelivery);
