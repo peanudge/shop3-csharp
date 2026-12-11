@@ -36,6 +36,14 @@ internal sealed class SolverState : IEquatable<SolverState>
         return new SolverState(words);
     }
 
+    /// <summary>The state holding exactly <paramref name="ids"/>, each below <paramref name="atomCount"/>.</summary>
+    internal static SolverState FromIds(IEnumerable<int> ids, int atomCount)
+    {
+        var words = new ulong[WordCount(atomCount)];
+        foreach (var id in ids) words[id >> 6] |= 1UL << (id & 63);
+        return new SolverState(words);
+    }
+
     static int WordCount(int atomCount) => (atomCount + 63) >> 6;
 
     public bool Has(int id) => (words[id >> 6] & (1UL << (id & 63))) != 0;

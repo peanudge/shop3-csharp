@@ -10,5 +10,9 @@ internal sealed record ClassicalLimits
 
     public int MaxGroundActions { get; init; } = 200_000;
     public int MaxDynamicAtoms { get; init; } = 100_000;
+    /// <summary>Ground actions of a goal projection, leaves included (ADR-027).</summary>
+    public int MaxProjectionActions { get; init; } = 200_000;
+    /// <summary>New atoms the relaxed reachability check may add before it gives up with "unknown" (ADR-027). Not an error.</summary>
+    public int MaxReachabilityAtoms { get; init; } = 20_000;
     public const int MaxGoalConjunctions = 1_000;
 }
