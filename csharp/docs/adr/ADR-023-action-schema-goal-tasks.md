@@ -73,7 +73,7 @@ action을 정의할 때 아래를 검사한다. 어기면 parser는 `DomainParse
 다음은 `ShopPlanningException`(`Shop3Exception`)을 던진다. 메시지에 goal과 이유를 넣는다. 조용히 다른 경로로 넘어가지 않는다.
 
 - `g`를 grounding할 수 없다. `g`에 R3a의 형식이나 동적 axiom이 있다.
-- grounding이 `ClassicalLimits`를 넘는다: ground action 200,000개, 동적 ground atom 100,000개, `g`를 펼친 연언 1,000개.
+- → ADR-027이 대체. grounding이 `ClassicalLimits`를 넘는다: ground action 200,000개, 동적 ground atom 100,000개, `g`를 펼친 연언 1,000개.
 - **R3b:** action precondition이 쓰는 axiom이 정적이 아니다(동적 axiom). 또는 effect `forall`의 bounds가 정적 사실이 아니다.
 - **R4:** 그 밖에 고전 탐색이 action을 compile하지 못한다. 예: `(exists (?b) (not (broken ?b)))`처럼 양의 atom이 정하지 않는 변수를 `not` 안에서만 쓴다.
 
@@ -109,20 +109,20 @@ ADR-021(goal task의 정의)의 Constraint는 그대로 유효하다. 다만 ADR
 
 ### ADR-022에서 이어받는 고전 탐색 결정
 
-아래는 ADR-022의 결정을 바꾸지 않고 옮긴 것이다. ADR-022의 전환(깊이 우선 경로), `GoalSearch`, `ActionOrdering`, `PruneUnreachableGoals`, `Operators`, 모호한 적용 처리는 이어받지 않는다.
+아래는 ADR-022의 결정을 바꾸지 않고 옮긴 것이다. "→ ADR-027이 대체"가 붙은 항목은 [ADR-027](ADR-027-lifted-classical-search.md)이 대체한다(GBFS 항목은 후보 순서만 대체하고, open list·closed·깊이 상한 규칙은 ADR-027이 그대로 이어받는다). ADR-022의 전환(깊이 우선 경로), `GoalSearch`, `ActionOrdering`, `PruneUnreachableGoals`, `Operators`, 모호한 적용 처리는 이어받지 않는다.
 
 - **정적 분석:** 동적 predicate는 domain의 **모든** operator와 action의 delete list나 add list(`forall` 효과 안쪽 포함)에 나오는 predicate다. 나머지는 정적이다. 단, effect 자리가 변수인 operator가 하나라도 있으면(`(:operator (!!assert ?g) () () ?g)`처럼) 어떤 predicate든 바뀔 수 있으므로 모든 predicate를 동적으로 본다. 정적 axiom은 본문이 정적 predicate와 정적 axiom만 쓰고 단조인 axiom이다. 정적 사실 표는 처음 grounding할 때 그때 state에서 한 번 계산한다.
-- **grounding:** 지금 state에서 delete를 무시한 도달 가능 사실을 고정점까지 구하고, 그 고정점에서 각 action의 precondition satisfier를 ground action으로 만든다. 정적 atom을 먼저 join한다. `or`와 `exists`는 DNF의 연언마다 head가 같은 ground action으로 나눈다. 만든 grounding은 state가 그 고정점 안에 있는 동안 재사용하고, 밖의 사실이 있으면 다시 grounding한다.
-- **고전 탐색 state:** 동적 ground atom id의 비트 집합이다. 탐색 state(`MixedState`)는 읽기만 한다(ADR-010). effect는 delete 먼저, add 다음이다(`OperatorApplication`과 같다).
-- **GBFS:** open list는 (h, 넣은 순서) 순서이고, 후보 순서는 action 정의 순서, 그다음 satisfier 순서다. 결과는 결정적이다. closed에는 state마다 도달한 최소 깊이를 두고, 더 짧은 경로로 다시 닿으면 다시 연다. 목표 state는 펼치지 않는다. 깊이 상한은 `MaxStepsPerGoal`에서 그 pursuit가 이미 쓴 단계를 뺀 값이다.
-- **h_FF:** ground action 위에서 카운터 방식으로 계산한다. `not`은 완화할 때 참으로 둔다. 도달 불가면 h = ∞이고 open에 넣지 않는다.
+- → ADR-027이 대체. **grounding:** 지금 state에서 delete를 무시한 도달 가능 사실을 고정점까지 구하고, 그 고정점에서 각 action의 precondition satisfier를 ground action으로 만든다. 정적 atom을 먼저 join한다. `or`와 `exists`는 DNF의 연언마다 head가 같은 ground action으로 나눈다. 만든 grounding은 state가 그 고정점 안에 있는 동안 재사용하고, 밖의 사실이 있으면 다시 grounding한다.
+- → ADR-027이 대체. **고전 탐색 state:** 동적 ground atom id의 비트 집합이다. 탐색 state(`MixedState`)는 읽기만 한다(ADR-010). effect는 delete 먼저, add 다음이다(`OperatorApplication`과 같다).
+- → ADR-027이 대체. **GBFS:** open list는 (h, 넣은 순서) 순서이고, 후보 순서는 action 정의 순서, 그다음 satisfier 순서다. 결과는 결정적이다. closed에는 state마다 도달한 최소 깊이를 두고, 더 짧은 경로로 다시 닿으면 다시 연다. 목표 state는 펼치지 않는다. 깊이 상한은 `MaxStepsPerGoal`에서 그 pursuit가 이미 쓴 단계를 뺀 값이다.
+- → ADR-027이 대체. **h_FF:** ground action 위에서 카운터 방식으로 계산한다. `not`은 완화할 때 참으로 둔다. 도달 불가면 h = ∞이고 open에 넣지 않는다.
 - **생성기:** 고전 탐색은 목표 state마다 처음 찾은 계획 하나를 낸다. Planner가 이 goal task로 backtrack하면 멈춘 곳부터 이어서 다음 목표 state를 찾는다.
 - **비용:** 고전 탐색은 단위 비용으로 탐색한다. `OptimizeCost`가 켜져 있어도 cost를 보지 않는다. 결과는 최적이 아닐 수 있다.
   - 대신 가장 싼 방법이 필요하면 goal method로 방법을 정해 준다.
 - **`MaxStepsPerGoal`:** 고전 탐색 계획의 길이 상한이자 pursuit("이 goal task를 이루려고 지금까지 한 일")의 정제 상한이다. `HybridOptions`에 남는 옵션은 이것 하나다(기본 20).
 - **pursuit:** 다시 건 goal task는 처음 goal task의 pursuit를 이어받는다. pursuit는 지나간 state를 기억하고, 이미 지난 state에 들어오면 후보를 내지 않는다.
 - **`:unordered` 이어 가기:** `GOAL-PLAN` 뒤에 다시 건 goal이 거짓이면(형제 task가 `g`를 깬 경우) 실패로 보지 않고 pursuit를 이어 간다. goal method를 먼저, 그다음 남은 단계로 고전 탐색을 다시 부른다. 형제 task가 없는데 거짓이면 고전 탐색과 Planner가 어긋난 것이며, 테스트가 내부 카운터로 그런 경우가 없음을 확인한다.
-- **취소와 시간:** `TimeLimit`과 취소는 grounding 중과 GBFS 펼침마다 `checkLimits()`로 확인한다.
+- → ADR-027이 대체. **취소와 시간:** `TimeLimit`과 취소는 grounding 중과 GBFS 펼침마다 `checkLimits()`로 확인한다.
 - **상태:** 한 `FindPlans` 호출에 reducer와 고전 탐색, grounding 캐시를 하나씩 만든다. 정적 가변 상태를 두지 않는다(ADR-007). `Shop3.Hybrid.Classical`의 형식은 모두 `internal`이다.
 
 ### Lisp 원본과의 차이 (ADR-001)

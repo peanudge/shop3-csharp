@@ -128,7 +128,7 @@ python3 scripts/bench/gen-lab.py --positions 16384 --empty 32 --moves 8 --out je
 
 ### lifted 고전 탐색 (ADR-027)
 
-"grounding을 없앤 lifted 고전 탐색(ADR-027)이 받아들이는 기준을 넘나?"를 잰 것이다 (2026-12-11, 위와 같은 기기, Release). **결과: 기준 1을 넘지 못했다. 그래서 ADR-027은 PROPOSED로 남는다.**
+"grounding을 없앤 lifted 고전 탐색(ADR-027)이 받아들이는 기준을 넘나?"를 잰 것이다 (2026-12-11, 위와 같은 기기, Release). **결과: 기준 셋을 모두 넘었다. ADR-027을 APPROVED로 바꿨다.** 기준 1은 처음에 "지금 해결기의 2배 이내"였고 그 기준으로는 넘지 못했다(2.4배). 사용자가 "받아들일 만한 성능이면 배수로 판단하지 않는다"로 정해(2026-12-11), 기준 1을 "배달 (6,12) 전체 `FindPlans` 50 ms 미만(Release, 웜업 뒤 중앙값)"으로 바꿨다.
 
 - 경우: 배달 예제 `HybridClassicalExample.Deliver(6, 12)`, 합성 랙 실험실 `RackLab.BuildProblem(랙, tube, 목표 tube)`. 모두 `MaxStepsPerGoal = 400`, `TimeLimit` 90 s.
 - 시간: 프로세스 안 `FindPlans` 한 번의 wall time(Stopwatch). 같은 프로세스에서 배달은 15회, 랙 8·4랙은 5회, 16랙은 3회, 참고값은 1회 돌렸고 아래는 가운데 값이다. 배달 15회 중 하나는 39.5 ms로 튀었고 나머지는 23.2~24.7 ms였다.
@@ -154,7 +154,8 @@ python3 scripts/bench/gen-lab.py --positions 16384 --empty 32 --moves 8 --out je
 
 | 기준 | 값 | 판정 |
 |---|---|---|
-| 1. 배달 (6, 12) ≤ 2 × 기준선 (20 ms) | 24.3 ms (2.4배) | **넘지 못함** |
+| 1. 배달 (6, 12) 전체 `FindPlans` 50 ms 미만 (2026-12-11 결정) | 24.3 ms | 넘음 |
+| (처음 기준) 1. 배달 (6, 12) ≤ 2 × 기준선 (20 ms) | 24.3 ms (기준선 10 ms의 2.4배) | 넘지 못함 (기록) |
 | 2. 랙 8랙이 1초 안에 유효한 계획 | 92 ms, 8단계 | 넘음 |
 | 3. 전체 테스트 통과 | `Shop3.Hybrid.Tests` 261, `Shop3.Tests` 1,027 (OracleLarge 제외) 모두 통과 | 넘음 |
 
@@ -165,7 +166,7 @@ python3 scripts/bench/gen-lab.py --positions 16384 --empty 32 --moves 8 --out je
 
 **작업용 state를 만드는 비용 조정 (spec 8장, 구현자 재량)**
 
-기준 1을 넘으려고 노드당 successor 비용을 줄였다(커밋 `perf(hybrid): reuse one working state across search nodes`).
+처음 기준 1(2배 이내)을 넘으려고 노드당 successor 비용을 줄였다(커밋 `perf(hybrid): reuse one working state across search nodes`).
 
 - 바꾼 것: GBFS는 노드마다 정적 atom 전체와 노드의 동적 atom으로 새 `MixedState`를 만들었다. 이제 `LiftedSuccessors.Load`가 정적 atom을 담은 state 하나를 재사용하고, 노드의 동적 atom만 id 순서로 바꿔 넣는다. 술어마다 atom 목록의 순서가 새로 만든 state와 같으므로 satisfier와 후보 순서도 같다. 새 테스트 두 개가 이를 확인한다(`Load`와 `Materialize`의 펼침 결과·순서·다음 state가 같다, `Expand`의 head 순서가 prover가 각 conjunction에 주는 순서와 같다).
 - 결과(배달 (6, 12), 데운 뒤 가운데 값): 전체 약 26 ms → 22~24 ms, 노드당 successor 80 µs → 63~70 µs. 작업용 state를 만드는 시간(약 2.6 ms)이 거의 없어졌다. 랙 실험실은 측정 간 흔들림보다 큰 변화가 없었다(비용이 prover의 satisfier 찾기에 있다).

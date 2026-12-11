@@ -1,4 +1,4 @@
-# ADR-027: 고전 탐색은 grounding하지 않는다. successor는 지금 state에서 lifted로 만들고, h_FF는 목표 projection 위에서 계산한다 — PROPOSED
+# ADR-027: 고전 탐색은 grounding하지 않는다. successor는 지금 state에서 lifted로 만들고, h_FF는 목표 projection 위에서 계산한다 — APPROVED
 
 - 날짜: 2026-12-11
 - 대체: [ADR-023](ADR-023-action-schema-goal-tasks.md)의 "ADR-022에서 이어받는 고전 탐색 결정" 중 **grounding**, **고전 탐색 state**, **GBFS의 후보 순서**, **h_FF**, **취소와 시간** 항목과, "grounding할 수 없을 때"의 크기 상한(`ClassicalLimits`) 항목. 나머지 ADR-023의 결정은 그대로 유효하다.
@@ -44,14 +44,17 @@ projection은 14~46개 action이었고, h_FF 1회는 0.04~0.3 ms였다. 기존 h
 - **안내 문제는 풀지 못한다.** 배달 예제 (16,32)는 지금 해결기도 시제품도 30초 안에 풀지 못한다. 수백 단계 계획을 h가 이끌지 못하는 것이고, 이 ADR의 범위 밖이다.
 - **h가 ∞가 되지 않는다.** 그래서 닿을 수 없는 목표를 빨리 알아내지 못한다.
 
+구현 뒤 실측(2026-12-11, Release, 웜업 뒤 중앙값): 배달 (6,12) 24.3 ms, 70단계(지금 해결기 10 ms, 84단계). 랙 8/96/2는 92 ms, 8단계(지금 해결기는 40.7초 뒤 `ClassicalLimits` 예외), 4/48/6은 34 ms, 16/192/4는 167 ms. 자세한 값은 `docs/evaluation/benchmark.md`의 "lifted 고전 탐색 (ADR-027)"에 있다.
+
 ## Constraint
 
 ### successor
 
 - 고전 탐색은 action을 미리 grounding하지 않는다. 대신 노드를 펼칠 때 action마다 지금 state에서 precondition의 satisfier를 모두 구하고, satisfier마다 ground head를 만든다.
-- satisfier는 precondition의 최상위 `and` 항목을 **join 순서**로 다시 늘어놓은 식으로 구한다.
-  - join 순서: 동적 atom이 먼저, 그다음 인자가 둘 이상인 정적 atom, 마지막으로 인자가 하나인 정적 atom(type atom)이다. 같은 묶음 안에서는 원래 순서를 지킨다.
-  - `or`, `exists`, `forall`, `not` 항목은 원래 자리 순서대로 동적 atom 묶음 뒤, 정적 atom 묶음 앞에 둔다.
+- satisfier는 precondition을 DNF로 바꾼 뒤 연언마다 구한다. 연언의 양의 literal을 **join 순서**로 늘어놓은 식을 증명한다.
+  - join 순서: 동적 atom이 먼저, 그다음 인자가 둘 이상인 정적 atom, 마지막으로 인자가 하나인 정적 atom(type atom과 정적 axiom)이다. 같은 묶음 안에서는 원래 순서를 지킨다.
+  - DNF의 양의 literal은 `or`와 `exists`가 이미 풀린 atom이다. 부정 literal과 `forall`은 satisfier를 구할 때 쓰지 않는다. `OperatorApplication.Apply`가 원래 precondition 전체로 다시 확인한다.
+  - 후보 순서에서 연언은 DNF 순서를 따른다.
   - domain에 적힌 precondition과 ADR-026의 type atom 위치는 바꾸지 않는다. join 순서는 고전 탐색이 satisfier를 구할 때만 쓴다.
 - ground head마다 그 적용은 `OperatorApplication.Apply`로 만든다. 고전 탐색만의 effect 계산을 따로 두지 않는다. 그래서 고전 탐색의 다음 state는 Planner가 같은 action을 같은 state에서 적용한 결과와 언제나 같다.
 - 같은 노드에서 같은 ground head는 한 번만 후보로 둔다.
@@ -62,6 +65,7 @@ projection은 14~46개 action이었고, h_FF 1회는 0.04~0.3 ms였다. 기존 h
 - 목표 state 판정은 prover로 `g`를 그 state에서 증명하는 것이다. GOAL-HOLDS(ADR-023 규칙 1)와 같은 판정이다.
 - 고전 탐색 state는 동적 atom의 집합이다. 정적 atom은 탐색 시작 때 한 번 모아 두고 모든 노드가 함께 쓴다. state의 같음은 동적 atom 집합의 같음이다.
 - 탐색 state(`MixedState`)는 읽기만 한다(ADR-010). 노드를 펼칠 때 쓰는 작업용 state는 고전 탐색이 따로 만들고, 적용한 effect는 그때마다 trail로 되돌린다.
+- 작업용 state는 하나를 노드 사이에 재사용한다. 정적 atom은 한 번만 넣고, 노드마다 동적 atom만 id 순서로 바꿔 넣는다. 그래서 술어마다 atom 순서는 새로 만든 state와 같고, 후보 순서도 바뀌지 않는다.
 
 ### 목표 projection과 h_FF
 
@@ -112,14 +116,15 @@ projection은 14~46개 action이었고, h_FF 1회는 0.04~0.3 ms였다. 기존 h
   - 이유: 두 방식이 지는 모양이 비대칭이다. ground 방식은 큰 domain에서 계획을 내지 못한다(수십 초, `ClassicalLimits` 예외). lifted 방식은 작은 domain에서 수십~수백 ms 느려진다. 그리고 lifted 방식의 약점은 구현으로 줄일 수 있지만, ground 방식의 약점(N이 객체 수의 곱으로 커짐)은 구조에서 나온다. 해결기가 둘이면 서로 다른 계획, 두 배의 테스트, 어느 쪽이 골라졌는지 예측할 수 없는 동작이 생긴다.
   - 대신 작은 domain의 속도는 구현에서 줄인다. 노드를 펼칠 때 state 전체를 복사하지 않고, satisfier는 join 순서로 구한다.
 - 구현은 다음 **받아들이는 기준**을 모두 넘어야 한다. 측정은 Release 빌드에서 하고, `docs/evaluation/benchmark.md`에 기록한다.
-  - 배달 예제(`HybridClassicalExample`) (6,12)의 `FindPlans` 전체 시간이 같은 기계에서 잰 지금 해결기(ADR-023)의 2배 이내다.
+  - 배달 예제(`HybridClassicalExample`) (6,12)의 `FindPlans` 전체 시간이 50 ms 미만이다(Release, 웜업 뒤 중앙값). (2026-12-11 결정: 받아들일 만한 성능이면 배수로 판단하지 않는다.) 처음 기준은 "같은 기계에서 잰 지금 해결기(ADR-023)의 2배 이내"였다. 실측 24.3 ms는 지금 해결기(10 ms)의 2.4배다.
   - 합성 랙 실험실 8랙(tube 96개, 목표 tube 2개)에서 `FindPlans`가 1초 안에 유효한 계획을 낸다.
   - 기존 hybrid 테스트가 모두 통과한다. 이 ADR이 바꾸는 계약(`Groundings` 카운터, 계획 순서 기대값, `ClassicalLimits`)의 테스트는 위 규칙대로 고친 뒤 통과해야 한다.
 - 기준을 넘지 못하면 이 ADR을 APPROVED로 구현하지 않는다. 대신 측정 결과를 기록하고, ground 방식과 함께 두는 설계를 새 ADR로 검토한다.
 
-### 열린 질문 (APPROVED 전에 사용자가 정한다)
+### projection은 `Plans` 호출마다 한 번 만든다
 
-1. **projection 다시 만들기:** 탐색이 시작 state에서 멀어지면 projection의 안내가 약해진다. 지금 규칙은 `Plans` 호출마다 한 번이다. 노드 수나 낙관적 잎 비율로 다시 만드는 규칙이 필요한지 정한다.
+- 노드 수나 낙관적 잎 비율로 projection을 다시 만드는 규칙은 두지 않는다. 측정에서 projection은 한 번에 0.5~1.9 ms였고, 받아들이는 기준의 경우들은 노드 14~248개를 펼쳐 계획을 찾았다. 다시 만들어야 할 근거가 드러나지 않았다.
+- 안내가 약한 긴 계획(배달 (16,32))은 다시 만들기로 풀 문제가 아니라 아래 Consequences의 안내 문제로 둔다.
 
 ## Code references
 
@@ -139,7 +144,7 @@ projection은 14~46개 action이었고, h_FF 1회는 0.04~0.3 ms였다. 기존 h
 - 객체가 많고 목표가 작은 domain(랙 실험실)에서 고전 탐색이 10~100배 이상 빨라지고, 지금은 `ClassicalLimits`나 시간 제한에 걸리는 규모도 풀 수 있다.
 - successor를 Planner와 같은 `OperatorApplication`으로 만든다. 그래서 고전 탐색과 Planner가 어긋날 여지가 줄어든다. 부정 precondition, `forall` 조건과 효과도 Planner와 같은 뜻이 된다.
 - 계획은 지금과 달라질 수 있다. 시제품에서는 같거나 더 짧았다.
-- 노드마다 prover를 부르므로 작은 domain에서는 느려질 수 있다. 그 폭은 받아들이는 기준(배달 예제 (6,12)에서 2배 이내)으로 묶는다.
+- 노드마다 prover를 부르므로 작은 domain에서는 느려질 수 있다. 그 폭은 받아들이는 기준(배달 예제 (6,12)에서 50 ms 미만)으로 묶는다. 실측은 24.3 ms였다.
 - 긴 계획의 안내 문제(배달 (16,32))는 그대로 남는다. 대신 goal method로 목표를 나누거나, 별도 ADR로 탐색 기법을 정한다.
 - `ClassicalGoalSearch.Groundings` 같은 grounding 전제의 내부 카운터와 그것을 쓰는 테스트가 바뀐다.
 - `docs/hybrid.md` 5장의 "grounding" 설명과 크기 상한 설명을 고쳐야 한다.
