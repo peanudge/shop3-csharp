@@ -133,6 +133,19 @@ public class ActionGoalTests
         Assert.Contains("(ON L3)", e.Message);
     }
 
+    [Fact] public void TooManyAtoms_Throws()
+    {
+        // The search meets more dynamic atoms than allowed: the limit, checked at each expansion, names the goal.
+        var reducer = new GoalTaskReducer(new HybridOptions()) { Limits = ClassicalLimits.Default with { MaxDynamicAtoms = 1 } };
+        var e = Assert.Throws<ShopPlanningException>(() => Run(Lights + """
+            (defproblem p light
+              ((lamp l1) (off l1) (lamp l2) (off l2) (lamp l3) (off l3))
+              ((:goal (on l3))))
+            """, reducer: reducer));
+        Assert.Contains("(ON L3)", e.Message);
+        Assert.Contains("dynamic atoms", e.Message);
+    }
+
     [Fact] public void ActionWithDynamicAxiom_Throws()
     {
         // LIT is defined over ON, which !turn-on adds: a dynamic axiom the solver cannot ground (R3b).

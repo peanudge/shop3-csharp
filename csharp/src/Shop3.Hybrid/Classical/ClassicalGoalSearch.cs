@@ -61,7 +61,8 @@ internal sealed class ClassicalGoalSearch
         var test = Guard(goal, () => GoalTest.Create(goal, projection, statics, prover));
 
         // The projection compiled the goal, so its DNF exists and is within the conjunction limit.
-        FormulaCompiler.TryToDnf(goal, statics, out var dnf, out _);
+        if (!FormulaCompiler.TryToDnf(goal, statics, out var dnf, out _))
+            throw new InvalidOperationException("the goal compiled for the projection but not for the reachability check");
         t = Stopwatch.GetTimestamp();
         var verdict = Guard(goal, () => RelaxedReachability.Check(actions, statics, prover, state, dnf, limits, checkLimits));
         Stats.ReachabilityTicks += Stopwatch.GetTimestamp() - t;
