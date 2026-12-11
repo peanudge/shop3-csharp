@@ -51,14 +51,15 @@ internal static class RelaxedReachability
     /// </summary>
     public static Reachability Check(IReadOnlyList<Grounder.LiftedOperator> actions, StaticAnalysis statics,
         TheoremProver prover, MixedState start, IReadOnlyList<LiftedConjunction> goalDnf, ClassicalLimits limits,
-        Action checkLimits)
+        Action checkLimits, JoinStats? stats = null)
     {
         var closure = new MixedState(start.Atoms());
         if (GoalHolds(goalDnf, prover, closure)) return Reachability.Reachable;
 
-        var prepared = actions.Select(op => (Op: op, Conjunctions: op.Dnf.Select(c => Prepare(c, statics)).ToArray()))
+        stats ??= JoinStats.Of(start);
+        var prepared = actions.Select(op => (Op: op, Conjunctions: op.Dnf.Select(c => Prepare(c, statics, stats)).ToArray()))
             .ToArray();
-        var lookahead = new Lookahead(actions, goalDnf, statics, prover, start);
+        var lookahead = new Lookahead(actions, goalDnf, statics, prover, start, stats);
         var pending = new HashSet<object>(LispEqualComparer.Instance);
         var newAtoms = new List<object>();
         HashSet<Symbol>? changed = null; // null: the first layer, which proves everything.
@@ -101,9 +102,9 @@ internal static class RelaxedReachability
         }
     }
 
-    static Conjunction Prepare(LiftedConjunction c, StaticAnalysis statics)
+    static Conjunction Prepare(LiftedConjunction c, StaticAnalysis statics, JoinStats stats)
     {
-        var ordered = JoinOrder.Order(c.Positive, statics);
+        var ordered = JoinOrder.Order(c.Positive, statics, stats);
         var predicates = new List<Symbol>();
         bool always = false;
         foreach (var literal in ordered)
@@ -164,7 +165,7 @@ internal static class RelaxedReachability
         readonly HashSet<object> reached = new(LispEqualComparer.Instance);
 
         public Lookahead(IReadOnlyList<Grounder.LiftedOperator> actions, IReadOnlyList<LiftedConjunction> goalDnf,
-            StaticAnalysis statics, TheoremProver prover, MixedState start)
+            StaticAnalysis statics, TheoremProver prover, MixedState start, JoinStats stats)
         {
             this.prover = prover;
             foreach (var c in goalDnf)
@@ -172,7 +173,7 @@ internal static class RelaxedReachability
                 if (c.Foralls.Count > 0) continue;
                 if (c.Positive.All(Unifier.IsGround)) Add([.. c.Positive], actions);
                 else
-                    foreach (var ground in GroundDynamic(c, statics, start))
+                    foreach (var ground in GroundDynamic(c, statics, start, stats))
                         Add(ground, actions);
             }
         }
@@ -188,12 +189,12 @@ internal static class RelaxedReachability
         /// The conjunction's dynamic literals under each satisfier of its static literals in <paramref name="start"/>;
         /// none when a dynamic literal stays non-ground or the bindings exceed the goal conjunction limit.
         /// </summary>
-        IReadOnlyList<object[]> GroundDynamic(LiftedConjunction c, StaticAnalysis statics, MixedState start)
+        IReadOnlyList<object[]> GroundDynamic(LiftedConjunction c, StaticAnalysis statics, MixedState start, JoinStats stats)
         {
             var dynamic = c.Positive.Where(l => l is Cons { Car: Symbol p } && !statics.IsStatic(p)).ToArray();
             var stat = c.Positive.Where(l => !dynamic.Contains(l)).ToArray();
             var result = new List<object[]>();
-            foreach (var b in Grounder.Satisfiers(prover, Formula(JoinOrder.Order(stat, statics)), start))
+            foreach (var b in Grounder.Satisfiers(prover, Formula(JoinOrder.Order(stat, statics, stats)), start))
             {
                 var ground = dynamic.Select(l => Unifier.Substitute(l, b)).ToArray();
                 if (!ground.All(Unifier.IsGround) || result.Count == ClassicalLimits.MaxGoalConjunctions) return [];

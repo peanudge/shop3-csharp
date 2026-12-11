@@ -55,8 +55,11 @@ internal sealed class ClassicalGoalSearch
         if (IsGoal(prover, goal, state)) return [[]];
 
         long t = Stopwatch.GetTimestamp();
-        var projection = Guard(goal, () => GoalProjection.Build(actions, statics, prover, state, goal, limits, checkLimits));
+        // One set of fact counts for every join order of this call (ADR-030).
+        var stats = JoinStats.Of(state);
+        var projection = Guard(goal, () => GoalProjection.Build(actions, statics, prover, state, goal, limits, checkLimits, stats));
         Stats.Projections++;
+        Stats.ProjectionActions = projection.Actions.Count;
         Stats.ProjectionTicks += Stopwatch.GetTimestamp() - t;
         var test = Guard(goal, () => GoalTest.Create(goal, projection, statics, prover));
 
@@ -64,7 +67,7 @@ internal sealed class ClassicalGoalSearch
         if (!FormulaCompiler.TryToDnf(goal, statics, out var dnf, out _))
             throw new InvalidOperationException("the goal compiled for the projection but not for the reachability check");
         t = Stopwatch.GetTimestamp();
-        var verdict = Guard(goal, () => RelaxedReachability.Check(actions, statics, prover, state, dnf, limits, checkLimits));
+        var verdict = Guard(goal, () => RelaxedReachability.Check(actions, statics, prover, state, dnf, limits, checkLimits, stats));
         Stats.ReachabilityTicks += Stopwatch.GetTimestamp() - t;
         Stats.LastReachability = verdict;
         if (verdict == Reachability.Unreachable)
@@ -73,7 +76,7 @@ internal sealed class ClassicalGoalSearch
             return [];
         }
 
-        var successors = new LiftedSuccessors(domain, actions, statics, prover, state);
+        var successors = new LiftedSuccessors(domain, actions, statics, prover, state, stats);
         var heuristic = new ProjectedHeuristic(successors.Atoms, projection, test);
         var search = new LiftedGbfs(successors, heuristic.Evaluate, working => IsGoal(prover, goal, working));
         return Search(goal, search, successors, maxDepth, checkLimits);
@@ -158,6 +161,8 @@ internal sealed class ClassicalSearchStats
     /// <summary>Goal projections built: one per <c>Plans</c> call whose start state is not a goal state.</summary>
     public int Projections { get; internal set; }
     public long ProjectionTicks { get; internal set; }
+    /// <summary>The ground actions of the latest goal projection, leaves included.</summary>
+    public int ProjectionActions { get; internal set; }
     public long ReachabilityTicks { get; internal set; }
     /// <summary>The verdict of the latest relaxed reachability check; null before the first.</summary>
     public Reachability? LastReachability { get; internal set; }

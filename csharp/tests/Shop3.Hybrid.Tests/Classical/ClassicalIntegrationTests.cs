@@ -214,6 +214,28 @@ public class ClassicalIntegrationTests
         Assert.NotEmpty(prover.FindSatisfiers(goal.Sexpr, final, Bindings.Empty, justOne: true));
     }
 
+    [Fact] public void PickLab_DisjointDynamicAtoms_PlansWithinTenSeconds()
+    {
+        // Issue #24: !pick's (location ?l ?from) and (occupied ?to false) share no variable. With the fixed join order
+        // of ADR-027 one expansion took about 2.6 s here and the goal timed out; the cost-based order (ADR-030) plans
+        // it in about 1.3 s.
+        var lib = new Shop3Library();
+        var domain = PickLab.BuildDomain();
+        lib.AddDomain(domain);
+        // w400 (a tip rack in z14n24) and w399 (a plate in z14n23) go to the empty zone 15, through the transfer nests.
+        var goal = new[] { (400, PickLab.Nest(15, 2)), (399, PickLab.Nest(15, 3)) };
+        var problem = PickLab.BuildProblem(20, 30, 400, goal);
+        var r = new HybridShop3Library(lib).FindPlans(problem,
+            options: new PlanOptions { TimeLimit = TimeSpan.FromSeconds(10), CollectState = true },
+            hybrid: new HybridOptions { MaxStepsPerGoal = 400 });
+        Assert.False(r.TimedOut);
+        Assert.NotEmpty(r.Plans);
+        var prover = new TheoremProver(domain, new Evaluator(lib.Functions));
+        var final = new MixedState([.. r.FinalStates![0]]);
+        foreach (var (w, nest) in goal)
+            Assert.Contains($"(LOCATION W{w} {nest.ToUpperInvariant()})", final.Atoms().Select(a => SExprPrinter.Prin1(a)));
+    }
+
     [Fact] public void Classical_OuterFailure_SecondPlanFromGenerator()
     {
         // The first plan reaches b; !check-c then fails and the planner asks the solver for the next goal state, c.

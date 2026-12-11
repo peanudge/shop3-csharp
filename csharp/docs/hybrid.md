@@ -304,7 +304,7 @@ goal method로 풀리지 않으면, goal task는 **고전 탐색(classical searc
   - 단, `(:operator (!!assert ?g) () () ?g)`처럼 effect 자리가 변수인 operator가 하나라도 있으면 어떤 사실이든 바뀔 수 있다. 그러면 정적 predicate는 하나도 없다. type이 후보를 거르지 못하므로 탐색이 느려지고, 정적 bounds가 필요한 `forall`은 쓸 수 없다.
 - **lifted successor** — "이 state에서 지금 적용할 수 있는 action은?"
   - 노드를 펼칠 때 action마다 precondition을 그 state에서 증명해서 variable에 값을 넣는다. 예: 트럭 `t1`이 `h1`에 있으면 `(!drive ?v ?from ?to)`의 `(at ?v ?from)`이 `?v = t1`, `?from = h1`을 정하고, `(connected h1 ?to)`가 갈 수 있는 곳만 남긴다.
-  - precondition은 DNF 연언마다 **join 순서**로 증명한다. 바뀌는 사실(동적 atom)을 먼저 맞춰 variable을 묶고, 정적 관계와 type atom은 묶인 값으로 확인만 한다.
+  - precondition은 DNF 연언마다 **join 순서**로 증명한다. "어떤 차례로 증명해야 일이 가장 적은가?"를 시작 state의 술어별 사실 수로 추정해 고른다(ADR-030). 인자가 모두 묶인 atom은 해시 확인 한 번이고, 그 밖의 atom은 그 술어의 사실을 모두 훑는다. 그래서 큰 관계(예: slot 1,536개의 `(slot-of ?s ?r)`)는 변수가 다 묶인 뒤 확인으로만 쓰고, 작은 술어로 먼저 변수를 묶는다.
   - 다음 state는 Planner와 같은 `OperatorApplication.Apply`로 만든다. 그래서 고전 탐색이 찾은 계획을 Planner가 적용하면 언제나 같은 state에 닿는다.
   - 예전 방식(grounding)은 가능한 action을 미리 다 만들었다. 비유하면 함수를 가능한 인자마다 미리 호출해 표로 만들어 두는 것이다. 객체가 많으면 그 표가 수십만 줄이 되어 계획하지 못했다(`docs/evaluation/benchmark.md`의 랙 실험실).
 - **목표 projection** — "목표를 이루는 데 관련된 action은?"

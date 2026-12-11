@@ -20,8 +20,11 @@ internal static class GoalProjection
 
     const int LeafOrder = 999;
 
-    /// <summary>One action conjunction, its positive literals in join order with their dynamic flags.</summary>
-    sealed record Conjunction(object[] Literals, bool[] Dynamic, object[] DynamicPositives);
+    /// <summary>
+    /// One action conjunction: its positive literals, which <see cref="Builder"/>'s <c>Join</c> orders as it binds,
+    /// and, of those, the dynamic ones.
+    /// </summary>
+    sealed record Conjunction(JoinOrder.JoinLiterals Literals, object[] DynamicPositives);
 
     /// <summary>An action with what the projection reads of it: its plain add atoms and its compiled conjunctions.</summary>
     sealed record Achiever(Grounder.LiftedOperator Op, Cons[] Adds, Conjunction[] Conjunctions);
@@ -33,8 +36,9 @@ internal static class GoalProjection
     /// subgoal.
     /// </summary>
     public static Grounding Build(IReadOnlyList<Grounder.LiftedOperator> actions, StaticAnalysis statics,
-        TheoremProver prover, MixedState start, object goal, ClassicalLimits limits, Action checkLimits) =>
-        new Builder(actions, statics, prover, start, limits, checkLimits).Run(goal);
+        TheoremProver prover, MixedState start, object goal, ClassicalLimits limits, Action checkLimits,
+        JoinStats? stats = null) =>
+        new Builder(actions, statics, prover, start, limits, checkLimits, stats ?? JoinStats.Of(start)).Run(goal);
 
     sealed class Builder
     {
@@ -44,6 +48,7 @@ internal static class GoalProjection
         readonly MixedState start;
         readonly ClassicalLimits limits;
         readonly Action checkLimits;
+        readonly JoinStats stats;
 
         readonly AtomTable atoms = new();
         readonly List<GroundAction> result = [];
@@ -52,9 +57,10 @@ internal static class GoalProjection
         readonly Queue<object> queue = new();
 
         public Builder(IReadOnlyList<Grounder.LiftedOperator> actions, StaticAnalysis statics, TheoremProver prover,
-            MixedState start, ClassicalLimits limits, Action checkLimits)
+            MixedState start, ClassicalLimits limits, Action checkLimits, JoinStats stats)
         {
             this.statics = statics;
+            this.stats = stats;
             this.prover = prover;
             this.start = start;
             this.limits = limits;
@@ -69,13 +75,14 @@ internal static class GoalProjection
             var conjunctions = new Conjunction[op.Dnf.Count];
             for (int i = 0; i < conjunctions.Length; i++)
             {
-                var literals = JoinOrder.Order(op.Dnf[i].Positive, statics).ToArray();
-                var dynamic = literals.Select(IsDynamic).ToArray();
                 var dynamicPositives = op.Dnf[i].Positive.Where(IsDynamic).ToArray();
-                conjunctions[i] = new Conjunction(literals, dynamic, dynamicPositives);
+                conjunctions[i] = new Conjunction(Prepare(op.Dnf[i].Positive), dynamicPositives);
             }
             return new Achiever(op, adds, conjunctions);
         }
+
+        JoinOrder.JoinLiterals Prepare(IReadOnlyList<object> positives) =>
+            new(positives, statics, stats, boundDynamicFirst: true);
 
         public Grounding Run(object goal)
         {
@@ -130,9 +137,8 @@ internal static class GoalProjection
 
         void SeedJointly(LiftedConjunction conjunction, object[] dynamicPositives, Bindings outer)
         {
-            var literals = JoinOrder.Order(conjunction.Positive, statics).ToArray();
             var complete = new List<object[]>();
-            Join(literals, literals.Select(IsDynamic).ToArray(), 0, outer,
+            Join(Prepare(conjunction.Positive), outer,
                 b => complete.Add([.. dynamicPositives.Select(l => Unifier.Substitute(l, b))]));
             if (complete.Count == 0)
             {
@@ -189,24 +195,37 @@ internal static class GoalProjection
         }
 
         bool Bind(Achiever achiever, Conjunction conjunction, Bindings b) =>
-            Join(conjunction.Literals, conjunction.Dynamic, 0, b, complete => Emit(achiever, conjunction, complete));
+            Join(conjunction.Literals, b, complete => Emit(achiever, conjunction, complete));
 
         /// <summary>
-        /// Binds literal <paramref name="i"/> and onward from the start state, calling <paramref name="complete"/>
-        /// for each complete binding. A dynamic literal that no start answer carries to a complete binding is skipped,
-        /// to become a subgoal; a static literal must hold. True when some complete binding was reached.
+        /// Binds the literals from the start state, calling <paramref name="complete"/> for each complete binding. A
+        /// dynamic literal that no start answer carries to a complete binding is skipped, to become a subgoal; a static
+        /// literal must hold. True when some complete binding was reached.
         /// </summary>
-        bool Join(object[] literals, bool[] dynamic, int i, Bindings b, Action<Bindings> complete)
+        bool Join(JoinOrder.JoinLiterals literals, Bindings b, Action<Bindings> complete) =>
+            Join(literals, new bool[literals.Atoms.Length], literals.Atoms.Length, b, complete);
+
+        /// <summary>
+        /// One step of the join: the next literal is chosen by <see cref="JoinOrder.JoinLiterals.Next"/> from the
+        /// variables <paramref name="b"/> binds now (ADR-030). After a skipped
+        /// dynamic literal its variables stay unbound, so the order of the rest is chosen again: a static relation
+        /// that shares a bound variable is proved before a static literal whose variables are all unbound, which
+        /// would list every object.
+        /// </summary>
+        bool Join(JoinOrder.JoinLiterals literals, bool[] done, int remaining, Bindings b, Action<Bindings> complete)
         {
-            if (i == literals.Length)
+            if (remaining == 0)
             {
                 complete(b);
                 return true;
             }
+            int i = literals.Next(done, v => b.TryLookup(v, out _));
+            done[i] = true;
             bool any = false;
-            foreach (var answer in prover.FindSatisfiers(literals[i], start, b, justOne: false))
-                if (Join(literals, dynamic, i + 1, Compose(b, answer), complete)) any = true;
-            if (!any && dynamic[i]) any = Join(literals, dynamic, i + 1, b, complete);
+            foreach (var answer in prover.FindSatisfiers(literals.Atoms[i], start, b, justOne: false))
+                if (Join(literals, done, remaining - 1, Compose(b, answer), complete)) any = true;
+            if (!any && literals.Dynamic[i]) any = Join(literals, done, remaining - 1, b, complete);
+            done[i] = false;
             return any;
         }
 

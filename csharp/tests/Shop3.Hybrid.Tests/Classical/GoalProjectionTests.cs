@@ -203,6 +203,29 @@ public class GoalProjectionTests
         Assert.Equal("the goal projection has more than 1 actions (ClassicalLimits)", e.Message);
     }
 
+    static Grounding ProjectPickLab(Problem problem, object goal)
+    {
+        var domain = PickLab.BuildDomain();
+        var lib = new Shop3Library();
+        lib.AddDomain(domain);
+        var statics = StaticAnalysis.Of(domain);
+        var prover = new TheoremProver(domain, new Evaluator(lib.Functions));
+        return GoalProjection.Build(Grounder.Compile(domain, statics), statics, prover, new MixedState(problem.State), goal,
+            ClassicalLimits.Default, () => { });
+    }
+
+    [Fact]
+    public void Achiever_PlaceThatReachesTheTarget_IsNotSkipped()
+    {
+        // w1 sits in z1n2, which reaches z1n4. The achiever's (location w1 ?from) holds for z1n2 and completes, so it is
+        // not skipped: the projection has one !pick of w1 into z1n4, not one from every nest that reaches z1n4 (ADR-030
+        // keeps ADR-027's skip, decided once per binding of the bound dynamic literals).
+        var problem = PickLab.BuildProblem(2, 6, 3, [(1, PickLab.Nest(1, 4))]);
+        var g = ProjectPickLab(problem, Shop3.Building.Dsl.Fact("location", "w1", PickLab.Nest(1, 4)).Sexpr);
+        var picks = Heads(g).Where(h => h.StartsWith("(!PICK W1 ", StringComparison.Ordinal)).ToList();
+        Assert.Equal(["(!PICK W1 Z1N2 Z1N4 TIPRACK TIP-NEST TIPRACK TIP-NEST)"], picks);
+    }
+
     [Fact]
     public void CheckLimits_CalledPerSubgoal()
     {
