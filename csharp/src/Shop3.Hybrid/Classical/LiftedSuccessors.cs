@@ -48,7 +48,13 @@ internal sealed class LiftedSuccessors
         }
         staticAtoms = [.. staticList];
         Start = SearchState.From(dynamicIds);
+        shared = new MixedState(staticAtoms);
+        sharedTag = shared.Tag();
     }
+
+    // The working state Load reuses: the static atoms, built once; Load adds a node's dynamic atoms after sharedTag.
+    readonly MixedState shared;
+    readonly int sharedTag;
 
     PreparedAction Prepare(Grounder.LiftedOperator op, OperatorDef def) =>
         new(op, def, op.Dnf.Select(c => Formula(JoinOrder.Order(c.Positive, statics))).ToArray());
@@ -72,12 +78,27 @@ internal sealed class LiftedSuccessors
     }
 
     /// <summary>
+    /// The same working state as <see cref="Materialize"/>(s), without rebuilding the static atoms: one shared state
+    /// holds them, and each call takes out the previous node's dynamic atoms and adds <paramref name="s"/>'s in id
+    /// order. Every predicate is static or dynamic, so each predicate's atom list ends up in the order
+    /// <see cref="Materialize"/> gives it, and so do the satisfiers <see cref="Expand"/> finds. Only the order of the
+    /// predicates in <see cref="MixedState.Atoms"/> may differ. The result is valid until the next call; use
+    /// <see cref="Materialize"/> to hold several working states at once.
+    /// </summary>
+    public MixedState Load(SearchState s)
+    {
+        shared.RetractTo(sharedTag);
+        foreach (var id in s.Ids) shared.Add(Atoms.Atom(id));
+        return shared;
+    }
+
+    /// <summary>
     /// The successors of <paramref name="s"/>: each applicable ground head once, in action definition order, then
-    /// conjunction order, then satisfier order. <paramref name="working"/> is <see cref="Materialize"/>(s); every change
-    /// made to it is undone before returning, so it holds the same atoms afterwards. A predicate's atom order may differ
-    /// (undoing a delete puts the atom at the front, as after the planner's own backtracking), so every satisfier is
-    /// found before the first action is applied, and <paramref name="working"/> must not be reused for another node or
-    /// another order-sensitive call: materialize each node afresh.
+    /// conjunction order, then satisfier order. <paramref name="working"/> is <see cref="Materialize"/>(s) or
+    /// <see cref="Load"/>(s); every change made to it is undone before returning, so it holds the same atoms afterwards.
+    /// A predicate's atom order may differ (undoing a delete puts the atom at the front, as after the planner's own
+    /// backtracking), so every satisfier is found before the first action is applied, and <paramref name="working"/>
+    /// must not be reused for another order-sensitive call: get each node's working state afresh.
     /// </summary>
     public IReadOnlyList<(object Head, SearchState Next)> Expand(SearchState s, MixedState working)
     {

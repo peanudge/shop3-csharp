@@ -174,6 +174,78 @@ public class LiftedSuccessorsTests
     }
 
     [Fact]
+    public void Load_ExpandsLikeMaterialize_SameSuccessorsInTheSameOrder()
+    {
+        // Load reuses one working state across nodes; walking from node to node, each node's successors and their
+        // order must be exactly those of a freshly materialized state.
+        var s = GrounderTests.Load(GrounderTests.RichDelivery);
+        var random = new Random(20261212);
+        int compared = 0;
+        for (int i = 0; i < 30; i++)
+        {
+            var successors = Make(s, GrounderTests.RandomSmallState(random));
+            var node = successors.Start;
+            for (int step = 0; step < 6; step++)
+            {
+                var expected = successors.Expand(node, successors.Materialize(node));
+                var loaded = successors.Load(node);
+                Assert.Equal(Sorted(successors.Materialize(node).Atoms()), Sorted(loaded.Atoms()));
+                var actual = successors.Expand(node, loaded);
+                Assert.Equal(expected.Select(e => SExprPrinter.Prin1(e.Head)), actual.Select(e => SExprPrinter.Prin1(e.Head)));
+                Assert.Equal(expected.Select(e => e.Next), actual.Select(e => e.Next));
+                compared += actual.Count;
+                if (actual.Count == 0) break;
+                node = actual[random.Next(actual.Count)].Next;
+            }
+        }
+        Assert.True(compared > 500, $"only {compared} successors compared");
+    }
+
+    /// <summary>
+    /// The heads in the order the prover gives for each action's join-ordered conjunctions, applicable ones
+    /// only, each once: the order Expand must produce.
+    /// </summary>
+    static List<string> ProverOrder(GrounderTests.Setup s, MixedState state)
+    {
+        var heads = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var op in Grounder.Compile(s.Domain, s.Statics))
+            foreach (var c in op.Dnf)
+                foreach (var b in Grounder.Satisfiers(s.Prover, JoinOrder.Order(c.Positive, s.Statics), state))
+                {
+                    var head = Shop3.Unification.Unifier.Substitute(op.Head, b);
+                    var text = SExprPrinter.Prin1(head);
+                    if (seen.Add(text) && Planner(s, state, head) is not null) heads.Add(text);
+                }
+        return heads;
+    }
+
+    [Fact]
+    public void Expand_HeadOrder_IsTheProversOrderForEachConjunction()
+    {
+        // Walking with the reused working state (Load), each node's heads come in exactly the prover's order for the
+        // action's join-ordered conjunctions, as proved on a freshly materialized state.
+        var s = GrounderTests.Load(GrounderTests.RichDelivery);
+        var random = new Random(20261213);
+        int compared = 0;
+        for (int i = 0; i < 30; i++)
+        {
+            var successors = Make(s, GrounderTests.RandomSmallState(random));
+            var node = successors.Start;
+            for (int step = 0; step < 6; step++)
+            {
+                var expected = ProverOrder(s, successors.Materialize(node));
+                var actual = successors.Expand(node, successors.Load(node));
+                Assert.Equal(expected, actual.Select(e => SExprPrinter.Prin1(e.Head)));
+                compared += actual.Count;
+                if (actual.Count == 0) break;
+                node = actual[random.Next(actual.Count)].Next;
+            }
+        }
+        Assert.True(compared > 500, $"only {compared} successors compared");
+    }
+
+    [Fact]
     public void Expand_CandidateOrder_IsTheNodesNotReshuffledByEarlierApplications()
     {
         // Undoing CUT's delete of (p x3) puts it back at the front of P's list; MARK must still see the node's order.

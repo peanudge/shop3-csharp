@@ -62,7 +62,7 @@ internal sealed class LiftedGbfs(LiftedSuccessors successors, Func<SearchState, 
             if (depth > node.Depth) continue; // superseded by a shorter path
 
             long t = Stopwatch.GetTimestamp();
-            var working = successors.Materialize(state);
+            var working = successors.Load(state);
             SuccessorTicks += Stopwatch.GetTimestamp() - t;
 
             if (isGoal(working))
