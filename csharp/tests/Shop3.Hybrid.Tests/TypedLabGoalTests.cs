@@ -95,7 +95,6 @@ public class TypedLabGoalTests
             .SelectMany(p => new[] { Fact("adjacent", p.First, p.Second), Fact("adjacent", p.Second, p.First) })
             .ToArray();
         return new ProblemBuilder("measure-plate1", "lab-plates")
-            .Types(t.Hierarchy)
             .Objects(
                 ("arm1", t.Arm),
                 ("plate1", t.Plate),
@@ -162,7 +161,6 @@ public class TypedLabGoalTests
         var steps = Solve(domain, goalProblem).Plans[0].Steps;
 
         var replay = new ProblemBuilder("replay", "lab-plates")
-            .Types(t.Hierarchy)
             .Tasks([.. steps.Select(s => new TaskExpr(s.Action))])
             .Build() with { State = goalProblem.State };
         var lib = new Shop3Library();

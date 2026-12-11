@@ -285,7 +285,6 @@ public class DocsExamplesTests
                 add: [Fact("at", p, room)])
             .Build();
         var problem = new ProblemBuilder("move-p1", "courier")
-            .Types(types)
             .Objects(("t1", truckT), ("r1", roomT), ("r2", roomT), ("h1", hallwayT), ("p1", parcelT))
             .Facts(
                 Fact("at", "t1", "h1"), Fact("at", "p1", "r1"),

@@ -40,7 +40,6 @@ public class TypedPlanningTests
                 subtasks: [Task("!b", x)])
             .Build();
         var problem = new ProblemBuilder("p", "d")
-            .Types(types)
             .Objects(("p1", packageT), ("box9", boxT))  // box9 is an object of another type
             .Tasks(Task("deliver", obj))
             .Build();
@@ -61,7 +60,6 @@ public class TypedPlanningTests
                 add: [Fact("awake", r)])
             .Build();
         var problem = new ProblemBuilder("p", "d")
-            .Types(types)
             .Objects(("b1", boxT))
             .Tasks(Task("!wake", "b1"))
             .Build();
@@ -81,7 +79,6 @@ public class TypedPlanningTests
             .Operator(head: Task("!enter", l))
             .Build();
         var problem = new ProblemBuilder("p", "d")
-            .Types(types)
             .Objects(("lab1", lab))
             .Tasks(Task("!enter", "lab1"))
             .Build();
@@ -101,7 +98,6 @@ public class TypedPlanningTests
             .Operator(head: Task("!enter", Var("l", place)))
             .Build();
         var problem = new ProblemBuilder("p", "d")
-            .Types(types)
             .Objects(("room1", room))
             .Tasks(Task("!enter", "room1"))
             .Build();

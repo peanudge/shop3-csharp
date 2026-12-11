@@ -15,7 +15,7 @@ namespace GettingStarted.Examples;
 //
 // 묻는 질문: "목표만 주면, 고전 계획처럼 type으로 action을 줄이고 GBFS로 빠르게 찾나?"
 // 써 볼 기능: Goal(...), DomainBuilder.Action(...), TypeHierarchy, Var(name, type), DomainBuilder.Types(...),
-//             ProblemBuilder.Types(...)/Objects(...), HybridOptions.MaxStepsPerGoal, PlanOptions.TimeLimit
+//             ProblemBuilder.Objects(...), HybridOptions.MaxStepsPerGoal, PlanOptions.TimeLimit
 // 자세한 규칙: docs/hybrid.md 3장(action과 operator)과 5장(고전 탐색), docs/adr/ADR-023-action-schema-goal-tasks.md,
 //             docs/adr/ADR-026-builder-types.md(빌더의 type)
 //
@@ -141,7 +141,6 @@ public static class HybridClassicalExample
 
         var goals = Enumerable.Range(1, packages).Select(i => (Cond)Fact("at", $"p{i}", $"room{rooms + 1 - i}")).ToArray();
         return new ProblemBuilder($"deliver-{packages}-{rooms}", "hybrid-courier")
-            .Types(Types.Hierarchy)
             .Objects([.. objects])
             .Facts([.. facts])
             .Tasks(Goal(goals.Length == 1 ? goals[0] : And(goals)))

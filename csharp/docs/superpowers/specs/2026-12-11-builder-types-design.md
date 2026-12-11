@@ -9,7 +9,7 @@ C# 빌더에서도 `.lisp` 텍스트처럼 type 계층을 선언하고 변수에
 
 ## 목표 / 비목표
 
-- 목표: `TypeHierarchy`/`TypeSpec`, `Var(name, type)`, 변수를 묶는 모든 자리에서 type atom을 맨 앞에 넣기, `DomainBuilder.Types`, `ProblemBuilder.Types`/`Objects`, 읽기 API, 텍스트와의 일치 테스트, `HybridClassicalExample` 재작성.
+- 목표: `TypeHierarchy`/`TypeSpec`, `Var(name, type)`, 변수를 묶는 모든 자리에서 type atom을 맨 앞에 넣기, `DomainBuilder.Types`, `ProblemBuilder.Objects`(계층은 객체의 type에서 얻는다. problem은 계층을 등록하지 않는다), 읽기 API, 텍스트와의 일치 테스트, `HybridClassicalExample` 재작성.
 - 비목표: 후보 추천 기능, JSON 지원, Grounder 최적화, 사실 인자의 type 검사(`:predicates`), domain과 problem의 계층이 같은지 검사.
 - 실패로 볼 것: 같은 내용의 `.lisp` 텍스트와 다른 `Domain`이 나오는 것. type이 조용히 무시되는 자리가 남는 것.
 
@@ -26,6 +26,7 @@ C# 빌더에서도 `.lisp` 텍스트처럼 type 계층을 선언하고 변수에
 - operator·method에서 type이 맞지 않으면 오류가 아니라 적용할 수 없음(backtrack)이다. type이 없는 변수는 지금처럼 아무 값이나 받는다.
 - `Term`/`TaskExpr`에 type을 담고, 같음은 `Sexpr`만으로 비교한다.
 - 읽기 API를 함께 만든다.
+- type 계층은 domain에서 정의하는 고정된 정보다. problem에서 계층을 등록하지 않는다(`ProblemBuilder.Types` 없음). ADR-026을 PR #20 안에서 직접 고쳐 기록한다.
 
 ## 구현 중 정한 것 (빌더의 판단)
 

@@ -65,14 +65,14 @@ type을 action에만 적용하는 안도 검토했다. SHOP3 텍스트의 `:oper
 
 ### 객체의 type
 
-- problem에도 계층을 등록한다: `ProblemBuilder.Types(TypeHierarchy types)`. 한 번만 부른다. 두 번 부르면 `ArgumentException`을 던진다.
+- type 계층은 domain의 고정된 정보다. problem은 계층을 등록하지 않는다. `ProblemBuilder`에 `Types` 메서드를 두지 않는다. problem은 객체의 type이 가진 계층(`TypeSpec.Hierarchy`)을 쓴다.
 - `ProblemBuilder.Objects(params (Term Obj, TypeSpec Type)[] objects)`는 객체마다 사실 `(type obj)`를 더한다. `Facts(Fact(type, obj))`와 같은 결과이고, 부른 순서대로 사실 목록에 붙는다. 사실의 순서는 후보 순서를 정하므로, 순서를 바꾸지 않는다.
 - type이 정의되지 않은 객체는 **등록하는 순간** 오류다. `Objects`는 부를 때 바로 검사하고, 다음 경우 그 객체와 type을 밝혀 `ArgumentException`을 던진다. `Build()`까지 미루지 않는다.
-  - `Types`를 아직 부르지 않았다.
   - type이 `null`이다.
-  - type이 problem에 등록한 계층에 속하지 않는다.
+  - type이 그 problem에 먼저 등록한 객체들의 type과 다른 계층에 속한다. 한 problem의 객체는 모두 한 계층의 type을 쓴다. 첫 객체의 계층이 기준이고, 실패한 호출은 기준을 정하지 않는다.
+  - "정의되지 않은 type"은 따로 검사할 것이 없다. `TypeSpec`은 `TypeHierarchy.Type`으로만 만들어지므로, 모든 type은 어떤 계층에 정의되어 있다.
 - 같은 객체를 `Objects`로 두 번 등록하면 `ArgumentException`을 던진다. 객체 하나는 type 하나다.
-- domain과 problem이 서로 다른 계층 객체를 등록한 경우는 이 ADR에서 검사하지 않는다. domain과 problem을 같은 `TypeHierarchy`로 만든다.
+- domain의 계층과 problem 객체의 type이 속한 계층이 다른 경우는 이 ADR에서 검사하지 않는다(problem은 domain을 이름으로만 안다). domain과 problem을 같은 `TypeHierarchy`의 type으로 만든다.
 - 가장 아래 type만 적는다. 상위 type은 axiom이 증명한다. `(:objects t1 - truck)`을 `(truck t1)`로 바꾸는 Lisp 원본 PDDL 로더와 같다(`pddl.lisp:1149`).
 
 ### 일치 보장
@@ -85,7 +85,7 @@ type을 action에만 적용하는 안도 검토했다. SHOP3 텍스트의 `:oper
 - `src/Shop3/Building/Dsl.cs` — `Term`(:22), `TaskExpr`(:47), `Var`(:182), `Task`(:384), `Forall`/`Exists`(:229, :233), `ForallEffect`(:444). `Var(name, type)`를 더하고 `Term`/`TaskExpr`의 같음을 정의할 곳
 - `src/Shop3/Building/` — `TypeHierarchy`, `TypeSpec`을 새로 둘 곳
 - `src/Shop3/Building/DomainBuilder.cs` — `Action`(:98), `Operator`(:76): head의 type을 `pre:` 앞에 넣는 곳. `Method`(:119), `AddMethod`: 모든 branch의 precondition 앞에 넣는 곳. `Types`를 더하고 `Build()`(:191)에서 계층 소속을 검사할 곳
-- `src/Shop3/Building/ProblemBuilder.cs` — `Facts`(:35) 옆에 `Types`, `Objects`를 더할 곳
+- `src/Shop3/Building/ProblemBuilder.cs` — `Facts`(:35) 옆에 `Objects`, `ObjectsOf`를 더할 곳
 - `src/Shop3/Parsing/PddlAction.cs` — 텍스트 경로의 기준: `Translate`(:77-85), `TypeAtom`(:136), `TypeAxioms`(:405)
 - `src/Shop3/Parsing/DomainParser.cs:36-42`, `:109` — `:types` 항목을 맨 뒤로 옮기고 axiom으로 펼치는 곳
 - `samples/GettingStarted/Examples/HybridClassicalExample.cs` — 이 문법으로 다시 쓸 예제
@@ -115,7 +115,6 @@ new DomainBuilder("hybrid-courier")
         add: [Fact("at", robot, to)]);
 
 new ProblemBuilder("deliver", "hybrid-courier")
-    .Types(types)
     .Objects(("r1", robotT), ("room1", room), ("hall1", hallway))  // → (robot r1) (room room1) (hallway hall1)
     .Facts(Fact("at", "r1", "hall1"));
 ```
@@ -124,11 +123,11 @@ new ProblemBuilder("deliver", "hybrid-courier")
 
 - 텍스트와 빌더가 같은 방식으로 type을 적는다. 빌더 domain을 `.lisp`로 옮기거나 그 반대로 옮기기 쉽다.
 - type atom이 항상 precondition 맨 앞에 와서, grounding이 후보를 줄이는 순서가 작성자 실수로 나빠지지 않는다.
-- type 이름의 오타는 C# 지역 변수라 컴파일 오류가 된다. 계층에 없는 type은 `Build()`에서, type이 정의되지 않은 객체는 `Objects`를 부르는 순간 오류로 드러난다. 하위 type의 axiom이 빠져 조용히 "no plan"이 되는 경우가 없다.
+- type 이름의 오타는 C# 지역 변수라 컴파일 오류가 된다. 계층에 없는 type은 `Build()`에서, type이 없는 객체, 한 problem 안에서 계층이 섞인 객체는 `Objects`를 부르는 순간 오류로 드러난다. 하위 type의 axiom이 빠져 조용히 "no plan"이 되는 경우가 없다.
 - 엔진, Grounder, 탐색은 바뀌지 않는다. 같은 atom을 직접 적은 domain과 grounding 결과, 계획이 같다. 성능 이득은 없다.
 - operator와 method에 type을 붙이면 domain이 바뀐다. 전에는 성공하던 호출이 type이 맞지 않으면 backtrack이 되어, 기존 domain의 계획이 달라질 수 있다. 의도된 결과다. 추가되는 검사는 대개 변수 없는 atom이라 MixedState의 집합 조회 한 번이다.
 - 같은 지역 변수를 action, operator, method에 함께 쓸 수 있고, type이 조용히 무시되는 자리가 없다.
 - `Term`과 `TaskExpr`에 빌더 전용 내부 값이 생긴다. 같음은 `Sexpr`만으로 비교하므로 기존 비교 결과는 바뀌지 않는다. 대신 출력이 같은 두 값이 type은 다를 수 있다.
-- domain과 problem이 서로 다른 `TypeHierarchy`를 쓰면 검사되지 않는다. 계층을 일부러 둘 만들어야 생기는 경우라 범위에서 뺐다.
+- type 계층은 domain에만 등록한다. problem은 같은 계층을 다시 건네지 않고 객체의 type에서 얻는다. domain과 problem이 서로 다른 `TypeHierarchy`의 type을 쓰면 검사되지 않는다. 계층을 일부러 둘 만들어야 생기는 경우라 범위에서 뺐다.
 - 기존 방식(조건에 type atom을 직접 적고 `.Axiom`으로 계층을 적는 것)도 계속 동작한다. 새 문법은 선택 사항이다.
 - type 정보는 atom으로 바뀐 뒤에도 빌더 쪽에서 읽을 수 있게 남긴다. `TypeHierarchy`는 type 목록과 상위·하위 관계를, `ProblemBuilder`는 type별 객체 목록을 돌려준다. 나중에 task를 정의할 때 type으로 후보 값을 고르는 기능의 바탕이다. 그 기능 자체는 이 ADR에 없고, 별도 ADR로 정한다.

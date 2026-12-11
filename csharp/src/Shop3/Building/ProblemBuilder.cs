@@ -20,7 +20,7 @@ public sealed class ProblemBuilder
     readonly List<object> facts = [];
     readonly List<object> tasks = [];
     readonly List<(Symbol Obj, TypeSpec Type)> objects = [];
-    TypeHierarchy? hierarchy;
+    TypeHierarchy? hierarchy; // taken from the first registered object's type
 
     /// <summary>
     /// Starts a problem. <paramref name="domainName"/> is the domain it is solved in; empty means the domain added
@@ -41,41 +41,31 @@ public sealed class ProblemBuilder
     }
 
     /// <summary>
-    /// The type hierarchy the objects' types come from (ADR-026); the same one the domain registers. Call it once,
-    /// before <see cref="Objects"/>.
-    /// </summary>
-    public ProblemBuilder Types(TypeHierarchy types)
-    {
-        ArgumentNullException.ThrowIfNull(types);
-        if (hierarchy is not null) throw new ArgumentException("Types was already called for this problem", nameof(types));
-        hierarchy = types;
-        return this;
-    }
-
-    /// <summary>
-    /// Registers objects with their (most specific) type: each adds the fact <c>(type obj)</c>, in call order, after
-    /// the facts added so far. The domain's <c>(:types ...)</c> axioms make the object one of the ancestor types too.
-    /// An object must be a plain symbol, registered once, with a type of the hierarchy given to <see cref="Types"/>;
-    /// otherwise this throws at once and adds none of the objects.
+    /// Registers objects with their (most specific) type (ADR-026): each adds the fact <c>(type obj)</c>, in call
+    /// order, after the facts added so far. The types are the domain's: the problem registers no hierarchy, it takes
+    /// it from the types (<see cref="TypeSpec.Hierarchy"/>), and every object of one problem must use the same one.
+    /// The domain's <c>(:types ...)</c> axioms make the object one of the ancestor types too. An object must be a
+    /// plain symbol, registered once, with a non-null type; otherwise this throws at once and adds none of the objects.
     /// </summary>
     public ProblemBuilder Objects(params (Term Obj, TypeSpec Type)[] objects)
     {
         var added = new List<(Symbol Obj, TypeSpec Type)>();
+        var h = hierarchy;
         foreach (var (o, type) in objects)
         {
             var x = Dsl.Req(o.Sexpr, "object");
             if (x is not Symbol { IsKeyword: false, IsVariable: false } obj || Lisp.IsNil(x))
                 throw new ArgumentException($"object {SExprPrinter.Prin1(x)} must be a plain symbol (not a number, string, keyword or variable)", nameof(objects));
-            if (hierarchy is null)
-                throw new ArgumentException($"object {obj.Name}: call Types(...) before Objects(...)", nameof(objects));
             if (type is null)
                 throw new ArgumentException($"object {obj.Name} has no type", nameof(objects));
-            if (!hierarchy.Contains(type))
-                throw new ArgumentException($"object {obj.Name} has type {type.Name}, which belongs to another TypeHierarchy than the one given to Types(...)", nameof(objects));
+            h ??= type.Hierarchy;
+            if (!h.Contains(type))
+                throw new ArgumentException($"object {obj.Name} has type {type.Name}, from another TypeHierarchy than the problem's other objects", nameof(objects));
             if (this.objects.Concat(added).Any(p => ReferenceEquals(p.Obj, obj)))
                 throw new ArgumentException($"object {obj.Name} is already registered", nameof(objects));
             added.Add((obj, type));
         }
+        hierarchy = h;
         foreach (var (obj, type) in added)
         {
             this.objects.Add((obj, type));
@@ -84,12 +74,13 @@ public sealed class ProblemBuilder
         return this;
     }
 
-    /// <summary>The objects of <paramref name="type"/> or one of its subtypes, in registration order.</summary>
+    /// <summary>The objects of <paramref name="type"/> or one of its subtypes, in registration order (none before any is registered).</summary>
     public IReadOnlyList<Term> ObjectsOf(TypeSpec type)
     {
         ArgumentNullException.ThrowIfNull(type);
-        if (hierarchy is null || !hierarchy.Contains(type))
-            throw new ArgumentException($"type {type.Name} is not in the hierarchy given to Types(...)", nameof(type));
+        if (hierarchy is null) return [];
+        if (!hierarchy.Contains(type))
+            throw new ArgumentException($"type {type.Name} is from another TypeHierarchy than the problem's objects", nameof(type));
         return [.. objects.Where(p => p.Type.IsUnder(type)).Select(p => new Term(p.Obj))];
     }
 
