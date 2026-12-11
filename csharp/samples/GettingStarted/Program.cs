@@ -62,6 +62,10 @@ HybridClassicalExample.Run(packages: 2, rooms: 4);
 HybridClassicalExample.Run(packages: 4, rooms: 8);
 HybridClassicalExample.Run(packages: 6, rooms: 12);
 
+// 12. HybridShop3: goal task 여러 개를 차례로 풀기 (Examples/HybridErrandsExample.cs).
+HybridErrandsExample.Run("errands, one goal at a time", HybridErrandsExample.Errands());
+HybridErrandsExample.Run("all goals at once", HybridErrandsExample.AllAtOnce());
+
 
 
 static void Print(string title, PlanResult result)
