@@ -26,7 +26,7 @@ public class LiftedSuccessorsTests
         """;
 
     sealed record Run(GrounderTests.Setup Setup, LiftedSuccessors Successors, MixedState Start,
-        IReadOnlyList<(object Head, SearchState Next)> Expanded);
+        IReadOnlyList<Successor> Expanded);
 
     static LiftedSuccessors Make(GrounderTests.Setup s, MixedState start, bool indexedJoin = true) =>
         new(s.Domain, Grounder.Compile(s.Domain, s.Statics), s.Statics, s.Prover, start, indexedJoin: indexedJoin);
@@ -55,6 +55,15 @@ public class LiftedSuccessorsTests
         var op = s.Domain.Operators[(Symbol)((Cons)head).Car];
         return OperatorApplication.Apply(s.Prover, copy, head, op, null, ProtectionList.Empty) is null
             ? null : Sorted(GrounderTests.DynamicAtoms(s, copy));
+    }
+
+    [Fact]
+    public void Added_AreTheIdsTheChildHasAndTheParentLacks()
+    {
+        var r = Expand(Lights, "((lamp lamp1) (lamp lamp2) (off lamp1) (broken lamp2))");
+        Assert.NotEmpty(r.Expanded);
+        foreach (var e in r.Expanded)
+            Assert.Equal(e.Next.Ids.Except(r.Successors.Start.Ids).Order(), e.Added.Order());
     }
 
     [Fact]

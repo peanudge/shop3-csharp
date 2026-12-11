@@ -11,7 +11,8 @@ namespace Shop3.Hybrid.Classical;
 /// effects, and each achiever's precondition is bound against the start state. A dynamic precondition atom the start
 /// state cannot bind is left as a further subgoal; a static one must hold. The result only feeds
 /// <see cref="RelaxedPlanHeuristic"/>, which orders the search and never prunes it, so the projection need not be
-/// complete: an atom with no achiever in it gets a "leaf" action that adds it with no precondition.
+/// complete: an atom with no achiever in it gets a "leaf" action that adds it with no precondition, and an atom of the
+/// start state that has achievers gets a fallback leaf, which h uses only when it would otherwise be null (ADR-035).
 /// </summary>
 internal static class GoalProjection
 {
@@ -100,7 +101,7 @@ internal static class GoalProjection
                 foreach (var achiever in achievers) Achieve(achiever, target);
             }
 
-            AddLeaves();
+            var fallback = AddLeaves();
 
             var closure = new MixedState(start.Atoms());
             for (int id = 0; id < atoms.Count; id++)
@@ -108,7 +109,7 @@ internal static class GoalProjection
                 var atom = atoms.Atom(id);
                 if (!closure.Contains(atom)) closure.Add(atom);
             }
-            return new Grounding(atoms, result, closure);
+            return new Grounding(atoms, result, closure, fallback);
         }
 
         /// <summary>
@@ -257,15 +258,26 @@ internal static class GoalProjection
             Add(new GroundAction(head, achiever.Op.Order, [.. preIds], [], [], [.. addIds]));
         }
 
-        /// <summary>A leaf action for every atom no projection action adds.</summary>
-        void AddLeaves()
+        /// <summary>
+        /// A leaf action for every atom no projection action adds. Returns the fallback leaves (ADR-035): one for every
+        /// atom of the start state that some projection action adds, which h adds only when it finds no relaxed plan
+        /// without them. An atom true at the start is never queued, so its achievers are only those that happened to
+        /// be bound for other subgoals; once a search state has lost it (an arm picked up a blocker), they may all
+        /// need it back first, and h would be null.
+        /// </summary>
+        List<GroundAction> AddLeaves()
         {
             var achieved = new bool[atoms.Count];
             foreach (var a in result)
                 foreach (var id in a.Add) achieved[id] = true;
+            var fallback = new List<GroundAction>();
             for (int id = 0; id < achieved.Length; id++)
-                if (!achieved[id])
-                    Add(new GroundAction(Lisp.List(Leaf, atoms.Atom(id)), LeafOrder, [], [], [], [id]));
+            {
+                var leaf = new GroundAction(Lisp.List(Leaf, atoms.Atom(id)), LeafOrder, [], [], [], [id]);
+                if (!achieved[id]) Add(leaf);
+                else if (start.Contains(atoms.Atom(id))) fallback.Add(leaf);
+            }
+            return fallback;
         }
 
         void Add(GroundAction action)
