@@ -124,7 +124,7 @@ public class ActionGoalTests
 
     [Fact] public void TooLarge_Throws()
     {
-        var reducer = new GoalTaskReducer(new HybridOptions()) { Limits = ClassicalLimits.Default with { MaxGroundActions = 2 } };
+        var reducer = new GoalTaskReducer(new HybridOptions()) { Limits = ClassicalLimits.Default with { MaxProjectionActions = 1 } };
         var e = Assert.Throws<ShopPlanningException>(() => Run(Lights + """
             (defproblem p light
               ((lamp l1) (off l1) (lamp l2) (off l2) (lamp l3) (off l3))

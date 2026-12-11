@@ -1,26 +1,27 @@
+using System.Diagnostics;
 using Shop3.Model;
 using Shop3.Planning;
 using Shop3.Proving;
 using Shop3.State;
 using Shop3.Syntax;
+using Shop3.Unification;
 
 namespace Shop3.Hybrid.Classical;
 
 /// <summary>
 /// Which plans of ground actions reach a goal from this state? The goal reducer's entry to classical search
-/// (spec 2026-12-11 §4.4). It plans with the domain's declared actions only (<see cref="OperatorKind.Action"/>). It
-/// compiles them once, grounds them once, and keeps that grounding while the states it is asked about stay inside its
-/// closure; a state with a dynamic atom outside it is grounded again. What it cannot handle throws
-/// <see cref="ShopPlanningException"/> naming the goal; nothing falls back. One instance per <c>FindPlans</c> call
-/// (ADR-007).
+/// (spec 2026-12-11 §4.4), searched lifted (ADR-027): nothing is grounded ahead. It plans with the domain's declared
+/// actions only (<see cref="OperatorKind.Action"/>), compiled once. Each <see cref="Plans"/> call builds a goal
+/// projection for h_FF from its state, checks relaxed reachability, then runs greedy best-first search over
+/// <see cref="LiftedSuccessors"/>. What it cannot handle throws <see cref="ShopPlanningException"/> naming the goal;
+/// nothing falls back. One instance per <c>FindPlans</c> call (ADR-007).
 /// </summary>
 internal sealed class ClassicalGoalSearch
 {
+    readonly Domain domain;
     readonly StaticAnalysis statics;
     readonly ClassicalLimits limits;
     readonly IReadOnlyList<Grounder.LiftedOperator> actions;
-    Grounding? grounding;
-    RelaxedPlanHeuristic? heuristic;
 
     /// <summary>
     /// Compiles the domain's actions. Throws <see cref="ShopPlanningException"/>, naming <paramref name="goal"/> (the
@@ -28,6 +29,7 @@ internal sealed class ClassicalGoalSearch
     /// </summary>
     public ClassicalGoalSearch(Domain domain, ClassicalLimits limits, object goal)
     {
+        this.domain = domain;
         statics = StaticAnalysis.Of(domain);
         this.limits = limits;
         actions = Guard(goal, () => Grounder.Compile(domain, statics));
@@ -36,35 +38,83 @@ internal sealed class ClassicalGoalSearch
     /// <summary>Does the domain declare any action? Without one the solver has nothing to plan with.</summary>
     public bool HasActions => actions.Count > 0;
 
-    /// <summary>Grounding runs so far: the first, and one more each time a state leaves the closure.</summary>
-    internal int Groundings { get; private set; }
+    /// <summary>What the searches so far did and how long it took (ADR-007: internal, for tests and measurements).</summary>
+    internal ClassicalSearchStats Stats { get; } = new();
 
     /// <summary>
-    /// Plans from <paramref name="state"/> to <paramref name="goal"/> of at most <paramref name="maxDepth"/> actions,
-    /// lazily, one per goal state; none when the goal is unreachable with the actions within the depth. Grounds
-    /// eagerly, so it throws <see cref="ShopPlanningException"/> naming the goal, before any plan, when the goal cannot
-    /// be grounded or a limit is exceeded. <paramref name="state"/> is only read. <paramref name="checkLimits"/> runs
-    /// during grounding and search.
+    /// Plans (lists of ground action heads) from <paramref name="state"/> to <paramref name="goal"/> of at most
+    /// <paramref name="maxDepth"/> actions, lazily, one per goal state; none when the goal is unreachable with the
+    /// actions within the depth. A goal that holds already gives one empty plan. The goal projection and the goal test
+    /// are built eagerly, so this throws <see cref="ShopPlanningException"/> naming the goal, before any plan, when the
+    /// goal cannot be compiled or a limit is exceeded. <paramref name="state"/> is only read.
+    /// <paramref name="checkLimits"/> runs during the projection, the reachability check and the search.
     /// </summary>
-    public IEnumerable<IReadOnlyList<GroundAction>> Plans(TheoremProver prover, MixedState state, object goal,
+    public IEnumerable<IReadOnlyList<object>> Plans(TheoremProver prover, MixedState state, object goal,
         int maxDepth, Action checkLimits)
     {
-        var start = grounding is null ? null : SolverState.From(state, grounding, statics);
-        if (start is null)
+        if (IsGoal(prover, goal, state)) return [[]];
+
+        long t = Stopwatch.GetTimestamp();
+        var projection = Guard(goal, () => GoalProjection.Build(actions, statics, prover, state, goal, limits, checkLimits));
+        Stats.Projections++;
+        Stats.ProjectionTicks += Stopwatch.GetTimestamp() - t;
+        var test = Guard(goal, () => GoalTest.Create(goal, projection, statics, prover));
+
+        // The projection compiled the goal, so its DNF exists and is within the conjunction limit.
+        FormulaCompiler.TryToDnf(goal, statics, out var dnf, out _);
+        t = Stopwatch.GetTimestamp();
+        var verdict = Guard(goal, () => RelaxedReachability.Check(actions, statics, prover, state, dnf, limits, checkLimits));
+        Stats.ReachabilityTicks += Stopwatch.GetTimestamp() - t;
+        Stats.LastReachability = verdict;
+        if (verdict == Reachability.Unreachable)
         {
-            grounding = null;
-            heuristic = null;
-            Groundings++;
-            var g = Guard(goal, () => Grounder.Ground(actions, statics, prover, state, limits, checkLimits));
-            grounding = g;
-            heuristic = new RelaxedPlanHeuristic(g);
-            // The closure starts from the state's own atoms, so the state is inside it.
-            start = SolverState.From(state, g, statics)
-                ?? throw new InvalidOperationException("state outside the closure grounded from it");
+            Stats.UnreachableVerdicts++;
+            return [];
         }
-        var test = Guard(goal, () => GoalTest.Create(goal, grounding!, statics, prover));
-        return new GbfsSearch(grounding!, test, heuristic!).Plans(start, maxDepth, checkLimits);
+
+        var successors = new LiftedSuccessors(domain, actions, statics, prover, state);
+        var heuristic = new ProjectedHeuristic(successors.Atoms, projection, test);
+        var search = new LiftedGbfs(successors, heuristic.Evaluate, working => IsGoal(prover, goal, working));
+        return Search(goal, search, successors, maxDepth, checkLimits);
     }
+
+    /// <summary>
+    /// The search's plans, with its counters added to <see cref="Stats"/> after every step. A limit
+    /// (<see cref="LiftedSuccessors.CheckAtomLimit"/>, checked at each expansion) or another solver error becomes a
+    /// <see cref="ShopPlanningException"/> naming the goal.
+    /// </summary>
+    IEnumerable<IReadOnlyList<object>> Search(object goal, LiftedGbfs search, LiftedSuccessors successors, int maxDepth,
+        Action checkLimits)
+    {
+        using var plans = search.Plans(maxDepth, () =>
+        {
+            checkLimits();
+            successors.CheckAtomLimit(limits);
+        }).GetEnumerator();
+        int expansions = 0;
+        long successorTicks = 0, heuristicTicks = 0;
+        while (true)
+        {
+            bool more;
+            try
+            {
+                more = Guard(goal, plans.MoveNext);
+            }
+            finally
+            {
+                Stats.Expansions += search.Expansions - expansions;
+                Stats.SuccessorTicks += search.SuccessorTicks - successorTicks;
+                Stats.HeuristicTicks += search.HeuristicTicks - heuristicTicks;
+                (expansions, successorTicks, heuristicTicks) = (search.Expansions, search.SuccessorTicks, search.HeuristicTicks);
+            }
+            if (!more) yield break;
+            yield return plans.Current;
+        }
+    }
+
+    /// <summary>GOAL-HOLDS (ADR-023 rule 1): the goal proves in the state.</summary>
+    static bool IsGoal(TheoremProver prover, object goal, MixedState state) =>
+        prover.FindSatisfiers(goal, state, Bindings.Empty, justOne: true).Count > 0;
 
     static T Guard<T>(object goal, Func<T> f)
     {
@@ -78,4 +128,41 @@ internal sealed class ClassicalGoalSearch
                 $"goal task (:goal {SExprPrinter.Prin1(goal)}) cannot be planned: {e.Message}");
         }
     }
+
+    /// <summary>
+    /// h_FF of a search state over the goal projection. The search's atom ids are mapped to the projection's once
+    /// each, as the search meets them; atoms the projection does not know are left out.
+    /// </summary>
+    sealed class ProjectedHeuristic(AtomTable searchAtoms, Grounding projection, GoalTest test)
+    {
+        readonly RelaxedPlanHeuristic ff = new(projection);
+        readonly List<int> map = []; // search atom id -> projection atom id, or -1
+        readonly List<int> ids = [];
+
+        public int? Evaluate(SearchState s)
+        {
+            for (int id = map.Count; id < searchAtoms.Count; id++)
+                map.Add(projection.Atoms.TryGet(searchAtoms.Atom(id), out var pid) ? pid : -1);
+            ids.Clear();
+            foreach (var id in s.Ids)
+                if (map[id] >= 0) ids.Add(map[id]);
+            return ff.Evaluate(SolverState.FromIds(ids, projection.Atoms.Count), test);
+        }
+    }
+}
+
+/// <summary>Counters and timings of a <see cref="ClassicalGoalSearch"/>, summed over its <c>Plans</c> calls.</summary>
+internal sealed class ClassicalSearchStats
+{
+    /// <summary>Goal projections built: one per <c>Plans</c> call whose start state is not a goal state.</summary>
+    public int Projections { get; internal set; }
+    public long ProjectionTicks { get; internal set; }
+    public long ReachabilityTicks { get; internal set; }
+    /// <summary>The verdict of the latest relaxed reachability check; null before the first.</summary>
+    public Reachability? LastReachability { get; internal set; }
+    /// <summary>Checks that proved the goal unreachable, so no search ran.</summary>
+    public int UnreachableVerdicts { get; internal set; }
+    public int Expansions { get; internal set; }
+    public long SuccessorTicks { get; internal set; }
+    public long HeuristicTicks { get; internal set; }
 }

@@ -11,7 +11,7 @@ public class SolverStateTests
     public void From_StateOutsideClosure_ReturnsNull()
     {
         var s = GrounderTests.Load(GrounderTests.Delivery);
-        var g = GrounderTests.GroundOk(s, GrounderTests.State(GrounderTests.DeliveryState));
+        var g = SmallGrounding.Delivery(s, GrounderTests.State(GrounderTests.DeliveryState));
         Assert.NotNull(SolverState.From(GrounderTests.State(GrounderTests.DeliveryState), g, s.Statics));
         Assert.Null(SolverState.From(GrounderTests.State("((robot r1) (at r1 a) (at r1 z))"), g, s.Statics));
     }
@@ -20,19 +20,19 @@ public class SolverStateTests
     public void From_IgnoresStaticAtoms_AndHasReflectsState()
     {
         var s = GrounderTests.Load(GrounderTests.Delivery);
-        var g = GrounderTests.GroundOk(s, GrounderTests.State(GrounderTests.DeliveryState));
+        var g = SmallGrounding.Delivery(s, GrounderTests.State(GrounderTests.DeliveryState));
         var st = SolverState.From(GrounderTests.State(GrounderTests.DeliveryState), g, s.Statics)!;
-        Assert.True(st.Has(GrounderTests.Id(g, "(at r1 a)")));
-        Assert.False(st.Has(GrounderTests.Id(g, "(at r1 b)")));
+        Assert.True(st.Has(SmallGrounding.Id(g, "(at r1 a)")));
+        Assert.False(st.Has(SmallGrounding.Id(g, "(at r1 b)")));
     }
 
     [Fact]
     public void Apply_DeleteThenAdd()
     {
         var s = GrounderTests.Load(GrounderTests.Delivery);
-        var g = GrounderTests.GroundOk(s, GrounderTests.State(GrounderTests.DeliveryState));
+        var g = SmallGrounding.Delivery(s, GrounderTests.State(GrounderTests.DeliveryState));
         var st = SolverState.From(GrounderTests.State(GrounderTests.DeliveryState), g, s.Statics)!;
-        var at = GrounderTests.Id(g, "(at r1 a)");
+        var at = SmallGrounding.Id(g, "(at r1 a)");
         var both = new GroundAction(SExprReader.ReadOne("(!noop)"), 0, [at], [], [at], [at]);
         Assert.True(st.Apply(both).Has(at));
 
@@ -40,7 +40,7 @@ public class SolverStateTests
         Assert.True(st.IsApplicable(move));
         var after = st.Apply(move);
         Assert.False(after.Has(at));
-        Assert.True(after.Has(GrounderTests.Id(g, "(at r1 b)")));
+        Assert.True(after.Has(SmallGrounding.Id(g, "(at r1 b)")));
         Assert.False(after.IsApplicable(move));
         Assert.True(st.Has(at)); // immutable
     }
@@ -49,9 +49,9 @@ public class SolverStateTests
     public void IsApplicable_NegativeAtomBlocks()
     {
         var s = GrounderTests.Load(GrounderTests.Delivery);
-        var g = GrounderTests.GroundOk(s, GrounderTests.State(GrounderTests.DeliveryState));
+        var g = SmallGrounding.Delivery(s, GrounderTests.State(GrounderTests.DeliveryState));
         var st = SolverState.From(GrounderTests.State(GrounderTests.DeliveryState), g, s.Statics)!;
-        var blocked = new GroundAction(SExprReader.ReadOne("(!x)"), 0, [], [GrounderTests.Id(g, "(at r1 a)")], [], []);
+        var blocked = new GroundAction(SExprReader.ReadOne("(!x)"), 0, [], [SmallGrounding.Id(g, "(at r1 a)")], [], []);
         Assert.False(st.IsApplicable(blocked));
     }
 
@@ -59,7 +59,7 @@ public class SolverStateTests
     public void EqualStates_EqualHash()
     {
         var s = GrounderTests.Load(GrounderTests.Delivery);
-        var g = GrounderTests.GroundOk(s, GrounderTests.State(GrounderTests.DeliveryState));
+        var g = SmallGrounding.Delivery(s, GrounderTests.State(GrounderTests.DeliveryState));
         var a = SolverState.From(GrounderTests.State(GrounderTests.DeliveryState), g, s.Statics)!;
         var b = SolverState.From(GrounderTests.State(GrounderTests.DeliveryState), g, s.Statics)!;
         Assert.Equal(a, b);
@@ -75,7 +75,7 @@ public class SolverStateTests
         var conn = string.Join(" ", Enumerable.Range(0, N - 1).Select(i => $"(connected l{i} l{i + 1})"));
         var init = GrounderTests.State($"((robot r1) {conn} (at r1 l0))");
         var s = GrounderTests.Load(GrounderTests.Delivery);
-        var g = GrounderTests.GroundOk(s, init);
+        var g = SmallGrounding.Delivery(s, init);
         Assert.True(g.Atoms.Count > 64);
         var st = SolverState.From(init, g, s.Statics)!;
         var seen = new HashSet<SolverState> { st };
@@ -84,8 +84,8 @@ public class SolverStateTests
             var move = g.Actions.Single(a => SExprPrinter.Prin1(a.Head) == $"(!MOVE R1 L{i} L{i + 1})");
             Assert.True(st.IsApplicable(move));
             var next = st.Apply(move);
-            Assert.False(next.Has(GrounderTests.Id(g, $"(at r1 l{i})")));
-            Assert.True(next.Has(GrounderTests.Id(g, $"(at r1 l{i + 1})")));
+            Assert.False(next.Has(SmallGrounding.Id(g, $"(at r1 l{i})")));
+            Assert.True(next.Has(SmallGrounding.Id(g, $"(at r1 l{i + 1})")));
             Assert.True(seen.Add(next));
             var again = SolverState.From(GrounderTests.State($"((robot r1) {conn} (at r1 l{i + 1}))"), g, s.Statics)!;
             Assert.Equal(next, again);

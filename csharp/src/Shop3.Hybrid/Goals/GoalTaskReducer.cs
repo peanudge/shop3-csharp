@@ -118,7 +118,7 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
             {
                 context.CheckLimits();
                 var goalTask = GoalTask(goal);
-                var net = Lisp.List([OrderedKw, .. plan.Select(a => (object)new Cons(TaskKw, a.Head)), goalTask]);
+                var net = Lisp.List([OrderedKw, .. plan.Select(h => (object)new Cons(TaskKw, h)), goalTask]);
                 planRePosts.Add(goalTask);
                 try
                 {
@@ -160,8 +160,7 @@ internal sealed class GoalTaskReducer(HybridOptions options) : ITaskReducer
     }
 
     /// <summary>
-    /// On the first goal task: sets up classical search with the planner's domain, its compiled actions and its
-    /// grounding cache. Throws <see cref="ShopPlanningException"/>, naming <paramref name="goal"/>, for an action the
+    /// On the first goal task: sets up classical search with the planner's domain and its compiled actions. Throws <see cref="ShopPlanningException"/>, naming <paramref name="goal"/>, for an action the
     /// solver cannot compile, even when the goal already holds.
     /// </summary>
     void Prepare(TaskReductionContext context, object goal) =>

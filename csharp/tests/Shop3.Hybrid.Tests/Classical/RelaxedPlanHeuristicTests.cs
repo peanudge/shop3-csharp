@@ -29,7 +29,7 @@ public class RelaxedPlanHeuristicTests
     {
         var s = GrounderTests.Load(Lights);
         var m = GrounderTests.State($"((lamp lamp1) (lamp lamp2) {state[1..]}");
-        var g = GrounderTests.GroundOk(s, m);
+        var g = SmallGrounding.Lights(s, m);
         var t = GoalTest.Create(SExprReader.ReadOne(goal), g, s.Statics, s.Prover);
         var init = SolverState.From(m, g, s.Statics)!;
         return new RelaxedPlanHeuristic(g).Evaluate(init, t);

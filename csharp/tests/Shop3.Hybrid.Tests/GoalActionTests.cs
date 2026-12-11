@@ -120,8 +120,15 @@ public class GoalActionTests
             (defproblem p light
               ((off lamp1) (off lamp2))
               ((prepare-room)))
-            """);
-        Assert.Equal(["(!OPEN-DOOR)", "(!TURN-ON LAMP1)", "(!TURN-ON LAMP2)", "(!START-MEETING)"], Steps(r));
+            """, new PlanOptions { CollectState = true });
+        // ADR-027: the solver's action order is not part of the contract; its length and the goal it reaches are.
+        var steps = Steps(r);
+        Assert.Equal(4, steps.Length);
+        Assert.Equal("(!OPEN-DOOR)", steps[0]);
+        Assert.Equal("(!START-MEETING)", steps[^1]);
+        var atoms = Assert.Single(r.FinalStates!).Select(a => SExprPrinter.Prin1(a)).ToList();
+        Assert.Contains("(ON LAMP1)", atoms);
+        Assert.Contains("(ON LAMP2)", atoms);
     }
 
     [Fact] public void AndGoal_NotSplit_SolvedByActions()
@@ -185,7 +192,11 @@ public class GoalActionTests
             (defproblem p light
               ((light lamp1) (light lamp2) (off lamp1) (off lamp2))
               ((:goal (forall (?l) ((lamp ?l)) ((on ?l))))))
-            """);
-        Assert.Equal(["(!TURN-ON LAMP1)", "(!TURN-ON LAMP2)"], Steps(r));
+            """, new PlanOptions { CollectState = true });
+        // ADR-027: the solver's action order is not part of the contract; its length and the goal it reaches are.
+        Assert.Equal(2, Steps(r).Length);
+        var atoms = Assert.Single(r.FinalStates!).Select(a => SExprPrinter.Prin1(a)).ToList();
+        Assert.Contains("(ON LAMP1)", atoms);
+        Assert.Contains("(ON LAMP2)", atoms);
     }
 }

@@ -8,7 +8,7 @@ internal sealed record ClassicalLimits
 {
     public static readonly ClassicalLimits Default = new();
 
-    public int MaxGroundActions { get; init; } = 200_000;
+    /// <summary>Distinct dynamic atoms one lifted search may meet (ADR-027).</summary>
     public int MaxDynamicAtoms { get; init; } = 100_000;
     /// <summary>Ground actions of a goal projection, leaves included (ADR-027).</summary>
     public int MaxProjectionActions { get; init; } = 200_000;
