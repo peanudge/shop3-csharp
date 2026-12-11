@@ -190,7 +190,48 @@ var result = hybrid.FindPlans(lib.GetProblem("two-lamps"));
 ((AT ?V ?TO))
 ```
 
-C# 빌더에는 type 문법이 없다. type은 `pre:`에 atom으로 쓰고, type 계층은 `.Axiom(...)`으로 쓴다(`samples/GettingStarted/Examples/HybridClassicalExample.cs`).
+C# 빌더에서는 type 계층을 `TypeHierarchy` 하나로 만들고, 변수에 type을 붙인다([ADR-026](adr/ADR-026-builder-types.md)). 위 domain의 `!drive`와 problem은 이렇게 쓴다.
+
+```csharp
+var types = new TypeHierarchy();
+var vehicleT = types.Type("vehicle");
+var truckT = types.Type("truck", parent: vehicleT);
+var placeT = types.Type("place");
+var roomT = types.Type("room", parent: placeT);
+var hallwayT = types.Type("hallway", parent: placeT);
+var parcelT = types.Type("parcel");
+
+var v = Var("v", vehicleT);
+var from = Var("from", placeT);
+var to = Var("to", placeT);
+
+var domain = new DomainBuilder("courier")
+    .Types(types)                               // (:types truck - vehicle room - place hallway - place vehicle place parcel)
+    .Action(
+        head: Task("!drive", v, from, to),      // pre 맨 앞에 (vehicle ?v) (place ?from) (place ?to)
+        pre: And(
+            Fact("at", v, from),
+            Fact("connected", from, to)),
+        delete: [Fact("at", v, from)],
+        add: [Fact("at", v, to)])
+    // !load-parcel, !unload-parcel도 같은 방식이다.
+    .Build();
+
+var problem = new ProblemBuilder("move-p1", "courier")
+    .Objects(("t1", truckT), ("r1", roomT), ("r2", roomT), ("h1", hallwayT), ("p1", parcelT))
+    .Facts(
+        Fact("at", "t1", "h1"), Fact("at", "p1", "r1"),
+        Fact("connected", "h1", "r1"), Fact("connected", "r1", "h1"),
+        Fact("connected", "h1", "r2"), Fact("connected", "r2", "h1"))
+    .Tasks(Goal(Fact("at", "p1", "r2")))
+    .Build();
+```
+
+- `.Types(types)`는 계층 전체를 `(:types …)` 항목 하나로 넣는다. 계층에 없는 type을 변수에 쓰거나 `.Types`를 부르지 않으면 `Build()`가 `ArgumentException`을 낸다.
+- type이 붙은 변수를 묶는 자리(action·operator·method head, `Forall`/`Exists`/`ForallEffect`의 변수 목록)마다 type atom이 조건 맨 앞에 들어간다. 만들어진 `!drive`는 위 `.lisp`의 것과 같다.
+- operator와 method head에서는 type이 맞지 않는 값이면 그 operator나 method를 적용할 수 없을 뿐이다(backtrack). 원본의 `enforce`처럼 오류를 내지 않는다.
+- `Objects`는 객체마다 `(type obj)` 사실을 넣는다. type이 없거나 계층에 없는 객체, 같은 객체를 두 번 넣으면 그 자리에서 `ArgumentException`이 난다.
+- `pre:`에 type atom을 직접 쓰고 `.Axiom(...)`으로 계층을 적는 이전 방식도 계속 동작한다.
 
 ### 정의할 때의 검사
 
@@ -226,7 +267,7 @@ action (!DRIVE ?TRUCK ?TO): ?FROM is not a parameter; every variable must be a p
 
 ### action 작성 팁
 
-- **type atom을 더한다.** parameter가 precondition의 어떤 atom에도 나오지 않으면 R2에 걸린다. `.lisp`에서는 `?r - room`처럼 type을 붙이고, 빌더에서는 `Fact("room", r)`을 `pre:`에 더한다. type은 grounding의 후보도 줄인다. 연결된 장소 쌍마다 `!drive`를 하나씩만 만들고, 소포를 장소 자리에 넣은 조합은 만들지 않는다.
+- **type atom을 더한다.** parameter가 precondition의 어떤 atom에도 나오지 않으면 R2에 걸린다. `.lisp`에서는 `?r - room`처럼 type을 붙이고, 빌더에서는 `Var("r", room)`처럼 변수에 type을 붙인다. type은 grounding의 후보도 줄인다. 연결된 장소 쌍마다 `!drive`를 하나씩만 만들고, 소포를 장소 자리에 넣은 조합은 만들지 않는다.
 - **`eval` 조건은 fact로 바꾼다.** `(eval (< ?a ?b))`, `(call + ?n 1)` 같은 계산은 R3a에 걸린다. 계산 결과를 problem의 fact로 둔다. 예: `(less 1 2) (less 2 3) …`, `(next 1 2) (next 2 3) …`. 이런 fact는 어떤 action도 바꾸지 않으므로 type처럼 정적 사실(5장)이 된다.
 - **고르는 변수는 head에 둔다.** operator가 precondition에서 골라 쓰던 변수(어느 트럭, 어느 출발지)는 action에서는 parameter다. 고전 탐색이 그 값마다 다른 action을 만들어 고른다. 위의 `?from`이 그 예다. method가 action을 부를 때도 그 값을 넘겨야 한다. method의 precondition으로 먼저 찾는다. 예: `((at ?t ?from)) ((!drive ?t ?from ?to))`.
 - **goal task에 쓰지 않는 행동은 operator로 둬도 된다.** method만 부르는 행동, 계산이 필요한 행동은 그대로 `:operator`다. 다만 operator의 효과도 "이 사실이 바뀌나?"(정적 판정, 5장)에는 들어간다.

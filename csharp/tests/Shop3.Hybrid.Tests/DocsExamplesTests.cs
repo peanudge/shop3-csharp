@@ -241,6 +241,67 @@ public class DocsExamplesTests
             new[] { drive.Head, drive.Precondition, drive.Delete, drive.Add }.Select(x => SExprPrinter.Prin1(x))));
     }
 
+    [Fact] public void Courier_Builder_SamePlanAndDriveOperatorAsLisp()
+    {
+        // The guide's builder version of the courier (ADR-026): one TypeHierarchy, typed head variables, typed objects.
+        var types = new TypeHierarchy();
+        var vehicleT = types.Type("vehicle");
+        var truckT = types.Type("truck", parent: vehicleT);
+        var placeT = types.Type("place");
+        var roomT = types.Type("room", parent: placeT);
+        var hallwayT = types.Type("hallway", parent: placeT);
+        var parcelT = types.Type("parcel");
+
+        var v = Var("v", vehicleT);
+        var truck = Var("v", truckT);
+        var from = Var("from", placeT);
+        var to = Var("to", placeT);
+        var p = Var("p", parcelT);
+        var l = Var("l", placeT);
+        var room = Var("l", roomT);
+
+        var domain = new DomainBuilder("courier")
+            .Types(types)
+            .Action(
+                head: Task("!drive", v, from, to),
+                pre: And(
+                    Fact("at", v, from),
+                    Fact("connected", from, to)),
+                delete: [Fact("at", v, from)],
+                add: [Fact("at", v, to)])
+            .Action(
+                head: Task("!load-parcel", p, truck, l),
+                pre: And(
+                    Fact("at", p, l),
+                    Fact("at", truck, l)),
+                delete: [Fact("at", p, l)],
+                add: [Fact("in", p, truck)])
+            .Action(
+                head: Task("!unload-parcel", p, truck, room),
+                pre: And(
+                    Fact("in", p, truck),
+                    Fact("at", truck, room)),
+                delete: [Fact("in", p, truck)],
+                add: [Fact("at", p, room)])
+            .Build();
+        var problem = new ProblemBuilder("move-p1", "courier")
+            .Objects(("t1", truckT), ("r1", roomT), ("r2", roomT), ("h1", hallwayT), ("p1", parcelT))
+            .Facts(
+                Fact("at", "t1", "h1"), Fact("at", "p1", "r1"),
+                Fact("connected", "h1", "r1"), Fact("connected", "r1", "h1"),
+                Fact("connected", "h1", "r2"), Fact("connected", "r2", "h1"))
+            .Tasks(Goal(Fact("at", "p1", "r2")))
+            .Build();
+
+        var lib = new Shop3Library();
+        lib.AddDomain(domain);
+        var result = new HybridShop3Library(lib).FindPlans(problem);
+        Assert.Equal(OneLine(CourierPlan), Steps(result));
+        var drive = domain.Operators.Single(o => o.Key.Name == "!DRIVE").Value;
+        Assert.Equal(CourierDriveOperator, string.Join("\n",
+            new[] { drive.Head, drive.Precondition, drive.Delete, drive.Add }.Select(x => SExprPrinter.Prin1(x))));
+    }
+
     [Fact] public void Courier_UndeclaredVariable_IsADefinitionError()
     {
         var truck = Var("truck");

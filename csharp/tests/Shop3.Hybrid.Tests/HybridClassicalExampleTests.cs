@@ -1,6 +1,10 @@
 using GettingStarted.Examples;
+using Shop3.Evaluation;
+using Shop3.Hybrid.Classical;
 using Shop3.Model;
 using Shop3.Planning;
+using Shop3.Proving;
+using Shop3.State;
 using Shop3.Syntax;
 
 namespace Shop3.Hybrid.Tests;
@@ -73,5 +77,25 @@ public class HybridClassicalExampleTests
         var operators = HybridClassicalExample.BuildDomain().Operators;
         foreach (var name in new[] { "!MOVE", "!PICK", "!DROP" })
             Assert.Equal(OperatorKind.Action, operators.Single(o => o.Key.Name == name).Value.Kind);
+    }
+
+    [Fact]
+    public void Example_GroundActionCounts_Unchanged()
+    {
+        // Types narrow grounding: connected place pairs for !move, package × place for !pick/!drop
+        // (vs 9^3 = 729 per action untyped). Fixed before the example moved to builder types (ADR-026).
+        var lib = new Shop3Library();
+        var domain = HybridClassicalExample.BuildDomain();
+        lib.AddDomain(domain);
+        var statics = StaticAnalysis.Of(domain);
+        var prover = new TheoremProver(domain, new Evaluator(lib.Functions));
+        var state = new MixedState([.. HybridClassicalExample.Deliver(packages: 2, rooms: 4).State]);
+
+        var g = Grounder.Ground(Grounder.Compile(domain, statics), statics, prover, state, ClassicalLimits.Default, () => { });
+
+        var counts = g.Actions.GroupBy(a => ((Symbol)((Cons)a.Head).Car).Name).ToDictionary(x => x.Key, x => x.Count());
+        Assert.Equal(10, counts["!MOVE"]);
+        Assert.Equal(8, counts["!PICK"]);
+        Assert.Equal(8, counts["!DROP"]);
     }
 }

@@ -31,6 +31,13 @@ public readonly record struct Term(object Sexpr)
     public static implicit operator Term(double n) => new(n);
     /// <summary>A Lisp single-float (text <c>1.0</c>, SBCL's default float).</summary>
     public static implicit operator Term(float n) => new(n);
+
+    /// <summary>The type of a variable made by <see cref="Dsl.Var(string, TypeSpec)"/>; builder-only, never printed (ADR-026).</summary>
+    internal TypeSpec? Type { get; init; }
+
+    /// <summary>Equal when the S-expressions are equal: a typed and an untyped <c>?X</c> are the same term.</summary>
+    public bool Equals(Term other) => EqualityComparer<object>.Default.Equals(Sexpr, other.Sexpr);
+    public override int GetHashCode() => EqualityComparer<object>.Default.GetHashCode(Sexpr!);
 }
 
 /// <summary>A logical atom <c>(predicate args...)</c>, made by <see cref="Dsl.Fact"/>. Usable as a condition, an effect or a fact.</summary>
@@ -44,7 +51,17 @@ public readonly record struct Cond(object Sexpr)
 }
 
 /// <summary>A task <c>(name args...)</c> or a task network (<see cref="Dsl.Ordered"/>, <see cref="Dsl.Unordered"/>, <see cref="Dsl.Immediate"/>).</summary>
-public readonly record struct TaskExpr(object Sexpr);
+public readonly record struct TaskExpr(object Sexpr)
+{
+    static readonly IReadOnlyList<(Symbol Var, TypeSpec Type)> NoTypes = [];
+
+    /// <summary>The typed variables among the task's arguments, in order, once each; builder-only (ADR-026).</summary>
+    internal IReadOnlyList<(Symbol Var, TypeSpec Type)> ParamTypes { get => field ?? NoTypes; init; }
+
+    /// <summary>Equal when the S-expressions are equal; argument types are not compared.</summary>
+    public bool Equals(TaskExpr other) => EqualityComparer<object>.Default.Equals(Sexpr, other.Sexpr);
+    public override int GetHashCode() => EqualityComparer<object>.Default.GetHashCode(Sexpr!);
+}
 
 /// <summary>
 /// A Lisp expression evaluated at plan time (cost, <c>assign</c>, <c>eval</c>, <c>call</c> arguments). Terms and
@@ -188,6 +205,17 @@ public static class Dsl
         return new(Symbol.Intern("?" + name.ToUpperInvariant()));
     }
 
+    /// <summary>
+    /// The variable <c>?NAME</c> of type <paramref name="type"/> (ADR-026). It prints like <see cref="Var(string)"/>;
+    /// where it is bound (an action/operator/method head, a <c>Forall</c>/<c>Exists</c>/<c>ForallEffect</c> variable
+    /// list) the builder puts <c>(type ?NAME)</c> first in the condition. Elsewhere it is a plain variable.
+    /// </summary>
+    public static Term Var(string name, TypeSpec type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        return Var(name) with { Type = type };
+    }
+
     /// <summary>An anonymous variable <c>?_</c>: each occurrence is a distinct variable.</summary>
     public static Term AnonVar() => new(Symbol.Intern("?_"));
 
@@ -227,11 +255,11 @@ public static class Dsl
 
     /// <summary><c>(forall (vars) bounds cond)</c>: every binding of <paramref name="bounds"/> satisfies <paramref name="cond"/>.</summary>
     public static Cond Forall(Term[] vars, Cond bounds, Cond cond) =>
-        new(L.List(ForallS, VarList(vars, "forall"), GoalList(bounds), GoalList(new(Nested(cond, "Forall")))));
+        new(TypeAtoms.Quantifier(ForallS, vars, VarList(vars, "forall"), GoalList(bounds), GoalList(new(Nested(cond, "Forall")))));
 
     /// <summary><c>(exists (vars) bounds cond)</c>: some binding of <paramref name="bounds"/> satisfies <paramref name="cond"/>.</summary>
     public static Cond Exists(Term[] vars, Cond bounds, Cond cond) =>
-        new(L.List(ExistsS, VarList(vars, "exists"), GoalList(bounds), GoalList(new(Nested(cond, "Exists")))));
+        new(TypeAtoms.Quantifier(ExistsS, vars, VarList(vars, "exists"), GoalList(bounds), GoalList(new(Nested(cond, "Exists")))));
 
     /// <summary><c>(setof term cond result)</c>: binds <paramref name="result"/> to the distinct values of <paramref name="term"/>.</summary>
     public static Cond SetOf(Term term, Cond cond, Term result) =>
@@ -385,7 +413,22 @@ public static class Dsl
     {
         var s = Name(name, "task name");
         if (s.IsKeyword) throw new ArgumentException($"task name '{name}' must not be a keyword", nameof(name));
-        return new(new Cons(s, ListOf(args.Select(a => Req(a.Sexpr, "task argument")))));
+        return new(new Cons(s, ListOf(args.Select(a => Req(a.Sexpr, "task argument"))))) { ParamTypes = TypedVars(args, $"task {s.Name}") };
+    }
+
+    /// <summary>The typed variables of <paramref name="vars"/>, in order, once each; one variable with two types is an error.</summary>
+    internal static List<(Symbol Var, TypeSpec Type)> TypedVars(IEnumerable<Term> vars, string where)
+    {
+        var typed = new List<(Symbol Var, TypeSpec Type)>();
+        foreach (var t in vars)
+        {
+            if (t.Type is not { } type || t.Sexpr is not Symbol v) continue;
+            var i = typed.FindIndex(p => ReferenceEquals(p.Var, v));
+            if (i < 0) typed.Add((v, type));
+            else if (typed[i].Type != type)
+                throw new ArgumentException($"{where}: variable {v.Name} has two types, {typed[i].Type.Name} and {type.Name}");
+        }
+        return typed;
     }
 
     /// <summary><c>(:immediate name args...)</c>: the task is expanded before any other pending task.</summary>
@@ -442,7 +485,7 @@ public static class Dsl
 
     /// <summary><c>(forall (vars) bounds (effects...))</c>: the effects once for every binding of <paramref name="bounds"/>.</summary>
     public static Effect ForallEffect(Term[] vars, Cond bounds, params Atom[] effects) =>
-        new(L.List(ForallS, VarList(vars, "forall"), GoalList(bounds), ListOf(effects.Select(e => Req(e.Sexpr, "effect")))));
+        new(TypeAtoms.Quantifier(ForallS, vars, VarList(vars, "forall"), GoalList(bounds), ListOf(effects.Select(e => Req(e.Sexpr, "effect")))));
 
     // ---- internals ----
 
