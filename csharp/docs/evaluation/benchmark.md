@@ -126,6 +126,54 @@ python3 scripts/bench/gen-lab.py --positions 16384 --empty 32 --moves 8 --out je
 - **GBFS 탐색 시간에는 type 덕이 거의 없다.** A의 계획 시간이 B보다 조금 길었는데, 순서가 바뀌어 다른(더 긴 것도 짧은 것도 있는) 계획을 찾았기 때문이다. (16, 32)에서는 세 domain 모두 20 s 안에 계획을 찾지 못했다. 이 크기에서 grounding은 수십~수백 ms라, 막히는 곳은 grounding이 아니라 GBFS와 h_FF 탐색이다.
 - B가 예전 예제와 같은 88단계를 낸 것으로, 예제 단계 수가 바뀐 원인이 초기 사실의 순서가 아니라 precondition 안 atom의 순서임을 확인했다.
 
+### lifted 고전 탐색 (ADR-027)
+
+"grounding을 없앤 lifted 고전 탐색(ADR-027)이 받아들이는 기준을 넘나?"를 잰 것이다 (2026-12-11, 위와 같은 기기, Release). **결과: 기준 1을 넘지 못했다. 그래서 ADR-027은 PROPOSED로 남는다.**
+
+- 경우: 배달 예제 `HybridClassicalExample.Deliver(6, 12)`, 합성 랙 실험실 `RackLab.BuildProblem(랙, tube, 목표 tube)`. 모두 `MaxStepsPerGoal = 400`, `TimeLimit` 90 s.
+- 시간: 프로세스 안 `FindPlans` 한 번의 wall time(Stopwatch). 같은 프로세스에서 배달은 15회, 랙 8·4랙은 5회, 16랙은 3회, 참고값은 1회 돌렸고 아래는 가운데 값이다. 배달 15회 중 하나는 39.5 ms로 튀었고 나머지는 23.2~24.7 ms였다.
+- 내부 값은 `GoalTaskReducer.Solver.Stats`(internal)에서 읽었다. projection과 도달 검사는 `Plans` 호출마다 한 번, 노드당 시간은 successor(작업용 state 준비 + `LiftedSuccessors.Expand`)와 h_FF를 펼친 노드 수로 나눈 값이다.
+- 기준선은 Task 1에서 같은 기기로 잰 지금 해결기(pre-grounding) 값이다.
+- 측정 코드는 임시 테스트(`TmpAcceptance.cs`)로 돌리고 지웠다.
+
+| 경우 | 기준선 | 새 시간 | 계획 길이 (기준선 → 새) | projection | 도달 검사 (결과) | 펼친 노드 | 노드당 successor | 노드당 h |
+|---|---|---|---|---|---|---|---|---|
+| 배달 (6, 12) | 10 ms | **24.3 ms** | 84 → 70 | 0.49 ms | 2.7 ms (가능) | 248 | 70 µs | 5.6 µs |
+| 랙 8 / 96 / 2 | 40.7 s 뒤 `ClassicalLimits` 예외 | 92 ms | — → 8 | 1.9 ms | 12 ms (가능) | 14 | 4.9 ms | 0.56 ms |
+| 랙 4 / 48 / 6 | 5,976 ms | 34 ms | 18 → 16 | 0.56 ms | 1.6 ms (가능) | 18 | 1.6 ms | 0.05 ms |
+| 랙 16 / 192 / 4 | 90 s 시간 초과 | 167 ms | — → 12 | 1.2 ms | 15 ms (가능) | 26 | 5.5 ms | 0.05 ms |
+
+참고값("여러 물체를 옮기는" 경우, 안내 품질 지표. 기준이 아니다):
+
+| 경우 | 결과 | 펼친 노드 | 노드당 successor | 노드당 h |
+|---|---|---|---|---|
+| 랙 8 / 96 / 10 | 204 ms, 24단계 | 30 | 4.9 ms | 1.6 ms |
+| 배달 (16, 32) | 90 s 시간 초과, 계획 없음 | 736,806 | 116 µs | 2.1 µs |
+
+**기준 판정**
+
+| 기준 | 값 | 판정 |
+|---|---|---|
+| 1. 배달 (6, 12) ≤ 2 × 기준선 (20 ms) | 24.3 ms (2.4배) | **넘지 못함** |
+| 2. 랙 8랙이 1초 안에 유효한 계획 | 92 ms, 8단계 | 넘음 |
+| 3. 전체 테스트 통과 | `Shop3.Hybrid.Tests` 261, `Shop3.Tests` 1,027 (OracleLarge 제외) 모두 통과 | 넘음 |
+
+- **계획 길이:** 기준선보다 긴 경우는 없다. 배달 (6, 12)는 84 → 70단계, 랙 4/48/6은 18 → 16단계로 짧아졌다. 랙 8랙과 16랙은 기준선이 계획을 내지 못했다.
+- **이슈 #21 코멘트의 기준과 비교:** 준비 시간(projection + 도달 검사)은 모든 경우 16 ms 이하로 "1초 미만"보다 작다. 노드당 비용(successor + h)은 배달 0.08 ms, 랙 1.6~5.5 ms로 "수 ms" 안이다.
+- **배달이 느린 곳:** 노드 수(248)는 작지만 노드당 successor가 70 µs다. 그 안에서 큰 몫은 플래너의 theorem prover가 precondition의 satisfier를 찾는 시간(노드당 약 37 µs)과, 후보마다 `OperatorApplication.Apply`로 다음 state를 만드는 시간(노드당 약 19 µs)이다. 지금 해결기는 grounding한 ground action을 id로 훑었으므로 노드당 비용이 훨씬 작았다. 준비 시간(약 3 ms)과 h(1.4 ms)는 작은 몫이다.
+- **배달 (16, 32):** 지금 해결기도 20 s 안에 풀지 못했다(위 "type이 grounding에 주는 효과"). 새 해결기는 90 s 동안 노드 73만 개를 펼치고도 계획을 찾지 못했다. h_FF의 안내가 이 크기에서 약하다.
+
+**작업용 state를 만드는 비용 조정 (spec 8장, 구현자 재량)**
+
+기준 1을 넘으려고 노드당 successor 비용을 줄였다(커밋 `perf(hybrid): reuse one working state across search nodes`).
+
+- 바꾼 것: GBFS는 노드마다 정적 atom 전체와 노드의 동적 atom으로 새 `MixedState`를 만들었다. 이제 `LiftedSuccessors.Load`가 정적 atom을 담은 state 하나를 재사용하고, 노드의 동적 atom만 id 순서로 바꿔 넣는다. 술어마다 atom 목록의 순서가 새로 만든 state와 같으므로 satisfier와 후보 순서도 같다. 새 테스트 두 개가 이를 확인한다(`Load`와 `Materialize`의 펼침 결과·순서·다음 state가 같다, `Expand`의 head 순서가 prover가 각 conjunction에 주는 순서와 같다).
+- 결과(배달 (6, 12), 데운 뒤 가운데 값): 전체 약 26 ms → 22~24 ms, 노드당 successor 80 µs → 63~70 µs. 작업용 state를 만드는 시간(약 2.6 ms)이 거의 없어졌다. 랙 실험실은 측정 간 흔들림보다 큰 변화가 없었다(비용이 prover의 satisfier 찾기에 있다).
+- 시도했다가 되돌린 것: conjunction을 동적 앞부분과 정적 뒷부분으로 나눠 뒷부분의 답을 재사용했다. 배달은 빨라지지 않았고 랙 실험실은 느려졌다(랙 8랙 노드당 successor 약 4 ms → 8 ms). 비용이 정적 atom이 아니라 동적 atom의 조인에 있었다.
+- 남은 비용은 플래너의 theorem prover와 `OperatorApplication.Apply`다. `Apply`로 다음 state를 만드는 것은 ADR-027 Constraint다. prover 대신 고전 탐색 전용 조인을 쓰려면 prover와 같은 satisfier 순서를 내는 새 증명 코드가 필요하다. 이는 작업용 state 비용 조정(구현자 재량)을 넘는 설계 변경이라 여기서 멈췄다. `MaxReachabilityAtoms` 기본값은 바꾸지 않았다(배달의 도달 검사는 2.7 ms다).
+
+이슈 #21 코멘트의 2·3번(계획 길이 상한 분리, 결과 구분, 공개 API, 진행 상황, 상태 수 한도, 취소)은 이 측정의 범위 밖이다. 후속 ADR-028(계획 길이 상한과 결과 구분)과 ADR-029(공개 탐색 API, 진행 상황, 상태 수 한도, 취소)로 다룬다.
+
 ### 기록: 810d7a9 시점 측정 (Classical vs DepthFirst)
 
 ADR-022 때의 측정이다. 그때는 goal task가 operator를 추측해서 쓰는 고전 탐색(Classical)과 깊이 우선 경로(DepthFirst)를 골라 쓸 수 있었다. 깊이 우선 경로는 ADR-023에서 없어졌으므로 이 표는 다시 잴 수 없다. 기록으로만 남긴다.
