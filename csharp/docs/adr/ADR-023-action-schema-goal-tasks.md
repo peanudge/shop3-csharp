@@ -35,7 +35,7 @@ ADR-022의 고전 해결기는 SHOP3 operator를 고전 계획의 action schema�
   - 이름에 `!`가 없으면 붙인다. 이름은 `!!`로 시작하지 않는다. `!!`는 internal operator 표시이고, 해결기는 그런 이름을 쓰지 않는다.
   - head는 `(!name ?p1 … ?pn)`이다. parameter를 **전부** 순서대로, 한 번씩 적는다. 같은 변수가 두 번 나오면 정의 오류다.
   - type이 있는 parameter `?x - t`는 atom `(t ?x)`로 precondition **앞에** 넣는다. type이 없거나 `object`이면 atom을 넣지 않는다.
-  - `:precondition`의 `and`, `or`, `not`, `exists`, `forall`, `imply`는 SHOP3 식으로 옮긴다. `:effect`의 `and`, `(not atom)`, atom, `forall`은 delete list와 add list로 나눈다.
+  - `:precondition`의 `and`, `or`, `not`, `exists`, `forall`은 SHOP3 식으로 옮긴다. `imply`는 R3a가 거부한다. `:effect`의 `and`, `(not atom)`, atom, `forall`은 delete list와 add list로 나눈다.
   - `:cost`가 없으면 비용은 1.0이다.
 - `:types a b - c`는 subtype마다 정적 axiom `(:- (c ?x) (a ?x))`로 바꾼다. supertype이 `object`이면 axiom을 만들지 않는다. `:predicates`와 `:requirements`는 무시한다.
   - 원본처럼(`pddl.lisp:318-329`) 첫 `:types` 항목을 항목 목록의 맨 뒤로 옮긴 뒤 거꾸로 읽는다. 그래서 `:types` axiom은 어디에 적었든 같은 predicate의 사용자 axiom보다 뒤에 온다.
@@ -50,7 +50,8 @@ action을 정의할 때 아래를 검사한다. 어기면 parser는 `DomainParse
 
 - **R1 이름이 완전한 주소:** precondition, effect, `:cost` 식의 자유 변수는 모두 parameter다. `exists`나 `forall`이 묶는 변수만 예외다.
 - **R2 parameter마다 조회:** 각 parameter는 precondition의 최상위 `and`에 있는 양의 atom에 나온다. type atom도 센다. 비교 atom(`=`, `<` 등)은 세지 않는다(R3a가 먼저 거부한다). 오류 메시지는 "type을 붙이거나 조회 atom을 더하라"를 알려 준다.
-- **R3a 고정된 사실로만:** 다음을 쓰지 않는다. `eval`, `call`, `assign`, `assign*`, `:external`, `setof`, `bagof`, `sort-by`, `:first`, `:random`, `%cut%`, `enforce`, 변수 predicate, precondition의 비교 atom `=`, `<`, `>`, `<=`, `>=`, effect의 `when`과 `assign`.
+- **R3a 고정된 사실로만:** 다음을 쓰지 않는다. `eval`, `call`, `assign`, `assign*`, `:external`, `setof`, `bagof`, `sort-by`, `:first`, `:random`, `%cut%`, `enforce`, 변수 predicate, precondition의 비교 atom `=`, `<`, `>`, `<=`, `>=`, precondition의 `imply`와 atom 하나가 아닌 식을 감싼 `not`, effect의 `when`과 `assign`.
+  - `imply`와 복합식을 감싼 `not`은 고전 해결기가 다루지 못한다. 정의는 통과하고 첫 goal task에서 실패하는 대신, 정의할 때 거부한다. `(imply a b)`는 `(or (not a) b)`로, `(not (and a b))`는 `(or (not a) (not b))`로 쓴다.
   - 비교 atom은 SHOP3 precondition에서 뜻이 없다. 그대로 두면 `(not (= ?a ?b))`는 늘 참, `(= ?a ?b)`는 늘 거짓인 보통 fact 조회가 된다. 그래서 거부한다. 대신 정적 사실을 쓴다. 예: `(not (= ?a ?b))` 대신 problem에 다른 쌍마다 적은 `(different ?a ?b)`.
   - 그 밖에 SHOP3 operator로 옮길 수 없는 PDDL 형식도 정의 오류다: numeric fluent 갱신(`increase`, `decrease`, `scale-up`, `scale-down`), `either` type, type 없는 `forall` 변수, effect 안에 겹친 `forall`.
   - 대신 계산이 필요한 조건은 사실로 바꿔 state에 둔다. 예: `(eval (< ?a ?b))` 대신 정적 사실 `(less ?a ?b)`.
@@ -108,7 +109,7 @@ ADR-021(goal task의 정의)의 Constraint는 그대로 유효하다. 다만 ADR
 
 아래는 ADR-022의 결정을 바꾸지 않고 옮긴 것이다. ADR-022의 전환(깊이 우선 경로), `GoalSearch`, `ActionOrdering`, `PruneUnreachableGoals`, `Operators`, 모호한 적용 처리는 이어받지 않는다.
 
-- **정적 분석:** 동적 predicate는 domain의 **모든** operator와 action의 delete list나 add list(`forall` 효과 안쪽 포함)에 나오는 predicate다. 나머지는 정적이다. 정적 axiom은 본문이 정적 predicate와 정적 axiom만 쓰고 단조인 axiom이다. 정적 사실 표는 처음 grounding할 때 그때 state에서 한 번 계산한다.
+- **정적 분석:** 동적 predicate는 domain의 **모든** operator와 action의 delete list나 add list(`forall` 효과 안쪽 포함)에 나오는 predicate다. 나머지는 정적이다. 단, effect 자리가 변수인 operator가 하나라도 있으면(`(:operator (!!assert ?g) () () ?g)`처럼) 어떤 predicate든 바뀔 수 있으므로 모든 predicate를 동적으로 본다. 정적 axiom은 본문이 정적 predicate와 정적 axiom만 쓰고 단조인 axiom이다. 정적 사실 표는 처음 grounding할 때 그때 state에서 한 번 계산한다.
 - **grounding:** 지금 state에서 delete를 무시한 도달 가능 사실을 고정점까지 구하고, 그 고정점에서 각 action의 precondition satisfier를 ground action으로 만든다. 정적 atom을 먼저 join한다. `or`와 `exists`는 DNF의 연언마다 head가 같은 ground action으로 나눈다. 만든 grounding은 state가 그 고정점 안에 있는 동안 재사용하고, 밖의 사실이 있으면 다시 grounding한다.
 - **해결기 state:** 동적 ground atom id의 비트 집합이다. 탐색 state(`MixedState`)는 읽기만 한다(ADR-010). effect는 delete 먼저, add 다음이다(`OperatorApplication`과 같다).
 - **GBFS:** open list는 (h, 넣은 순서) 순서이고, 후보 순서는 action 정의 순서, 그다음 satisfier 순서다. 결과는 결정적이다. closed에는 state마다 도달한 최소 깊이를 두고, 더 짧은 경로로 다시 닿으면 다시 연다. 목표 state는 펼치지 않는다. 깊이 상한은 `MaxStepsPerGoal`에서 그 pursuit가 이미 쓴 단계를 뺀 값이다.
@@ -131,7 +132,7 @@ ADR-021(goal task의 정의)의 Constraint는 그대로 유효하다. 다만 ADR
 - **`object`:** 원본은 type이 없는 변수에 `(object ?v)`를 넣고 `object`의 axiom도 만든다. C#은 type이 없거나 `object`인 변수에 atom을 넣지 않고, `object` axiom도 만들지 않는다.
 - **선언하지 않은 supertype:** 원본은 `:types`의 supertype이 따로 선언되어 있지 않으면 거부한다. C#은 받는다.
 - **이름:** 원본은 `!LOAD`처럼 Common Lisp 패키지에 이미 있는 이름의 action을 정의하지 못한다(SBCL 패키지 잠금). C#에는 이 제약이 없다.
-- **R3a 밖의 거부:** numeric fluent 갱신, `either`, type 없는 `forall` 변수, 겹친 effect `forall`은 원본이 받지만 C#은 정의 오류로 거부한다. SHOP3 operator로 옮길 수 없거나 옮기는 방법이 모호하기 때문이다. `!!`로 시작하는 action 이름도 거부한다.
+- **R3a 밖의 거부:** numeric fluent 갱신, `either`, type 없는 `forall` 변수, 겹친 effect `forall`은 원본이 받지만 C#은 정의 오류로 거부한다. SHOP3 operator로 옮길 수 없거나 옮기는 방법이 모호하기 때문이다. `!!`로 시작하는 action 이름도 거부한다. precondition의 `imply`와 복합식을 감싼 `not`도 원본은 받지만 C#은 거부한다(고전 해결기가 다루지 못한다).
 - **비교 atom:** 원본 `pddl-domain`은 `equality-mixin`으로 equality axiom `(:- (= ?x ?x) nil)`을 더해 `=`에 뜻을 준다(`pddl.lisp:306-316`). C#은 그 axiom을 더하지 않고, action precondition의 `=`, `<`, `>`, `<=`, `>=`를 정의 오류(R3a)로 거부한다. 같은 domain 텍스트가 원본과 다른 계획을 조용히 내지 않게 하기 위해서다. 대신 정적 사실 `(different ?a ?b)`를 쓴다.
 - **`:predicates`와 `:requirements`:** 원본은 `simple-pddl-domain` 계열에서만 둘을 무시한다. C#은 domain의 `:type`과 상관없이 무시한다.
 

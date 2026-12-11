@@ -318,9 +318,18 @@ internal static class PddlAction
             throw new RuleViolation(
                 $"the comparison {P(expr)} is not allowed in an action precondition: SHOP3 gives {P(s)} no built-in meaning here. "
                 + "Use a static fact instead, e.g. (different ?a ?b) listed in the problem for each pair that differs");
-        if (ReferenceEquals(s, And) || ReferenceEquals(s, Or) || ReferenceEquals(s, Not) || ReferenceEquals(s, Imply))
+        if (ReferenceEquals(s, Imply))
+            throw new RuleViolation(
+                $"IMPLY is not allowed in an action precondition: the classical solver cannot plan with it. "
+                + $"Write (imply a b) as (or (not a) b), with each NOT around a single atom: {P(expr)}");
+        if (ReferenceEquals(s, Not)
+            && (Lisp.Length(c) != 2 || ((Cons)c.Cdr).Car is not Cons { Car: Symbol { IsKeyword: false } a } || IsConnective(a)))
+            throw new RuleViolation(
+                $"NOT in an action precondition may only wrap a single atom, as the classical solver negates only atoms; "
+                + $"move the NOT inward (e.g. (not (and a b)) as (or (not a) (not b))): {P(expr)}");
+        if (ReferenceEquals(s, And) || ReferenceEquals(s, Or) || ReferenceEquals(s, Not))
         {
-            foreach (var a in Lisp.Iterate(c.Cdr)) CheckLogical(a, bound, free);
+            foreach (var g in Lisp.Iterate(c.Cdr)) CheckLogical(g, bound, free);
             return;
         }
         if (ReferenceEquals(s, Exists) || ReferenceEquals(s, Forall))

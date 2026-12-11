@@ -61,7 +61,7 @@ public class ActionParsingTests
         var op = Load("""
             (:action unload-all
               :parameters (?t - truck)
-              :precondition (and (exists (?p - pkg) (in ?p ?t)) (forall (?q - pkg) (imply (in ?q ?t) (ok ?q))))
+              :precondition (and (exists (?p - pkg) (in ?p ?t)) (forall (?q - pkg) (ok ?q)))
               :effect (forall (?p - pkg) (and (not (in ?p ?t)) (out ?p))))
             """).Operators[S("!UNLOAD-ALL")];
         var pre = P(op.Precondition);
@@ -202,6 +202,38 @@ public class ActionParsingTests
         Assert.Contains("(different ?a ?b)", e.Message);
     }
 
+    [Theory]
+    [InlineData("(imply (in ?x) (ok ?x))")]
+    [InlineData("(or (ready ?x) (imply (in ?x) (ok ?x)))")]
+    [InlineData("(forall (?y - thing) (imply (in ?y) (ok ?y)))")]
+    public void R3a_Imply_Throws_SuggestsOrNot(string expr)
+    {
+        // The classical solver cannot plan with IMPLY, so it is rejected when the action is defined.
+        var e = Rejects($"(:action e :parameters (?x - thing) :precondition (and (thing ?x) {expr}) :effect (done ?x))");
+        Assert.Contains("IMPLY", e.Message);
+        Assert.Contains("(or (not a) b)", e.Message);
+    }
+
+    [Theory]
+    [InlineData("(not (and (in ?x) (ok ?x)))")]
+    [InlineData("(not (or (in ?x) (ok ?x)))")]
+    [InlineData("(not (exists (?y - thing) (in ?y)))")]
+    [InlineData("(exists (?y - thing) (not (not (in ?y))))")]
+    public void R3a_NotAroundCompound_Throws(string expr)
+    {
+        // The classical solver only negates a single atom.
+        var e = Rejects($"(:action e :parameters (?x - thing) :precondition (and (thing ?x) {expr}) :effect (done ?x))");
+        Assert.Contains("NOT", e.Message);
+        Assert.Contains("single atom", e.Message);
+    }
+
+    [Fact] public void NotAroundAtom_Accepted()
+    {
+        var op = Load("(:action e :parameters (?x - thing) :precondition (and (thing ?x) (not (in ?x))) :effect (done ?x))")
+            .Operators[S("!E")];
+        Assert.Contains("(NOT (IN ?X))", P(op.Precondition));
+    }
+
     [Fact] public void DoubleBangName_Throws()
     {
         var e = Rejects("(:action !!x :parameters (?a - thing) :effect (done ?a))");
@@ -304,7 +336,7 @@ public class ActionParsingTests
             (defdomain q
               ((:action unload-all
                  :parameters (?t - truck)
-                 :precondition (and (exists (?p) (in ?p ?t)) (forall (?q - pkg) (imply (in ?q ?t) (ok ?q))))
+                 :precondition (and (exists (?p) (in ?p ?t)) (forall (?q - pkg) (ok ?q)))
                  :effect (forall (?p - pkg) (and (not (in ?p ?t)) (out ?p))))))
             (defproblem p q ((truck t) (pkg a) (pkg b) (in a t) (in b t) (ok a) (ok b)) ((!unload-all t) (!unload-all t)))
             (defproblem p1 q ((truck t) (pkg a) (pkg b) (in a t) (in b t) (ok a) (ok b)) ((!unload-all t)))

@@ -114,6 +114,26 @@ public class ActionBuilderTests
         Assert.Contains("(different ?a ?b)", ex.Message);
     }
 
+    [Fact] public void Action_Imply_Throws()
+    {
+        var x = Var("x");
+        var ex = Assert.Throws<ArgumentException>(() => new DomainBuilder("d").Action(
+            head: Task("!e", x),
+            pre: And(Fact("thing", x), Imply(Fact("in", x), Fact("ok", x))),
+            add: [Fact("done", x)]));
+        Assert.Contains("IMPLY", ex.Message);
+    }
+
+    [Fact] public void Action_NotAroundCompound_Throws()
+    {
+        var x = Var("x");
+        var ex = Assert.Throws<ArgumentException>(() => new DomainBuilder("d").Action(
+            head: Task("!e", x),
+            pre: And(Fact("thing", x), Not(And(Fact("in", x), Fact("ok", x)))),
+            add: [Fact("done", x)]));
+        Assert.Contains("single atom", ex.Message);
+    }
+
     [Fact] public void Action_DoubleBangName_Throws()
     {
         var x = Var("x");
