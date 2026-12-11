@@ -205,13 +205,13 @@ public class LiftedSuccessorsTests
     /// The heads in the order the prover gives for each action's join-ordered conjunctions, applicable ones
     /// only, each once: the order Expand must produce.
     /// </summary>
-    static List<string> ProverOrder(GrounderTests.Setup s, MixedState state)
+    static List<string> ProverOrder(GrounderTests.Setup s, MixedState state, JoinStats stats)
     {
         var heads = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var op in Grounder.Compile(s.Domain, s.Statics))
             foreach (var c in op.Dnf)
-                foreach (var b in Grounder.Satisfiers(s.Prover, JoinOrder.Order(c.Positive, s.Statics), state))
+                foreach (var b in Grounder.Satisfiers(s.Prover, JoinOrder.Order(c.Positive, s.Statics, stats), state))
                 {
                     var head = Shop3.Unification.Unifier.Substitute(op.Head, b);
                     var text = SExprPrinter.Prin1(head);
@@ -230,11 +230,14 @@ public class LiftedSuccessorsTests
         int compared = 0;
         for (int i = 0; i < 30; i++)
         {
-            var successors = Make(s, GrounderTests.RandomSmallState(random));
+            var start = GrounderTests.RandomSmallState(random);
+            var successors = Make(s, start);
+            // The successors chose their join order from the start state's fact counts (ADR-030).
+            var stats = JoinStats.Of(start);
             var node = successors.Start;
             for (int step = 0; step < 6; step++)
             {
-                var expected = ProverOrder(s, successors.Materialize(node));
+                var expected = ProverOrder(s, successors.Materialize(node), stats);
                 var actual = successors.Expand(node, successors.Load(node));
                 Assert.Equal(expected, actual.Select(e => SExprPrinter.Prin1(e.Head)));
                 compared += actual.Count;

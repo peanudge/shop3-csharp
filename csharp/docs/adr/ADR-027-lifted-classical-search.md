@@ -2,6 +2,7 @@
 
 - 날짜: 2026-12-11
 - 대체: [ADR-023](ADR-023-action-schema-goal-tasks.md)의 "ADR-022에서 이어받는 고전 탐색 결정" 중 **grounding**, **고전 탐색 state**, **GBFS의 후보 순서**, **h_FF**, **취소와 시간** 항목과, "grounding할 수 없을 때"의 크기 상한(`ClassicalLimits`) 항목. 나머지 ADR-023의 결정은 그대로 유효하다.
+- 일부 대체 제안: [ADR-030](ADR-030-cost-based-join-order.md)(PROPOSED)이 아래 **join 순서**, **후보 순서**, projection의 literal 순서를 비용 기반 순서로 바꾼다. ADR-030이 APPROVED가 되면 그 항목은 ADR-030을 따른다.
 - 관련: [ADR-021](ADR-021-goal-task-definition.md)(goal task의 정의), [ADR-024](ADR-024-classical-search-term.md)(용어), [ADR-025](ADR-025-htn-engine-performance-settled.md)(HTN 엔진 성능 확정, 고전 탐색은 범위 밖), [ADR-026](ADR-026-builder-types.md)(type atom을 precondition 앞에 둔다), 근거 이슈 [#21](https://github.com/peanudge/shop3-csharp/issues/21)
 
 ## Context

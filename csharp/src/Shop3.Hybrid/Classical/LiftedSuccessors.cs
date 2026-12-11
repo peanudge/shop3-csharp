@@ -32,12 +32,13 @@ internal sealed class LiftedSuccessors
     readonly object[] staticAtoms;
 
     public LiftedSuccessors(Domain domain, IReadOnlyList<Grounder.LiftedOperator> actions, StaticAnalysis statics,
-        TheoremProver prover, MixedState start)
+        TheoremProver prover, MixedState start, JoinStats? stats = null)
     {
         this.statics = statics;
         this.prover = prover;
+        var joinStats = stats ?? JoinStats.Of(start);
 
-        this.actions = actions.Select(op => Prepare(op, domain.Operators[(Symbol)((Cons)op.Head).Car])).ToArray();
+        this.actions = actions.Select(op => Prepare(op, domain.Operators[(Symbol)((Cons)op.Head).Car], joinStats)).ToArray();
 
         var staticList = new List<object>();
         var dynamicIds = new List<int>();
@@ -56,8 +57,9 @@ internal sealed class LiftedSuccessors
     readonly MixedState shared;
     readonly int sharedTag;
 
-    PreparedAction Prepare(Grounder.LiftedOperator op, OperatorDef def) =>
-        new(op, def, op.Dnf.Select(c => Formula(JoinOrder.Order(c.Positive, statics))).ToArray());
+    /// <summary>The action's conjunctions in <see cref="JoinOrder"/>, chosen once from the start state's fact counts.</summary>
+    PreparedAction Prepare(Grounder.LiftedOperator op, OperatorDef def, JoinStats stats) =>
+        new(op, def, op.Dnf.Select(c => Formula(JoinOrder.Order(c.Positive, statics, stats))).ToArray());
 
     static object Formula(IReadOnlyList<object> positives) =>
         positives.Count == 0 ? Symbol.Nil : Lisp.List([And, .. positives]);
