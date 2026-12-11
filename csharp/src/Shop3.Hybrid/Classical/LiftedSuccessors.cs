@@ -10,7 +10,9 @@ namespace Shop3.Hybrid.Classical;
 /// <summary>
 /// Which actions apply in a search state, and where does each lead (spec 2026-12-11 lifted classical search §5.3)?
 /// Each declared action's precondition is proved lifted against the state, conjunction by conjunction, its positive
-/// atoms in <see cref="JoinOrder"/>. Each ground head is applied with the planner's own
+/// atoms in <see cref="JoinOrder"/>: joined over an argument index of the facts (<see cref="IndexedJoin"/>, ADR-033),
+/// the static facts indexed once and the node's dynamic facts per expansion, or by the prover when a conjunction has an
+/// atom the index cannot answer (an axiom's). Each ground head is applied with the planner's own
 /// <see cref="OperatorApplication.Apply"/>, so negatives, FORALLs and effects mean exactly what they mean to the planner,
 /// and the change to the dynamic atoms is read off the action's expanded effect lists. Static atoms are collected once
 /// from the start state; dynamic atoms get ids in <see cref="Atoms"/> as the search meets them.
@@ -24,28 +26,42 @@ internal sealed class LiftedSuccessors
     /// variable of an action's effects is a parameter (<c>PddlAction.CheckActionRules</c>), so the satisfier that
     /// grounds the head grounds the effects exactly as the planner's own first satisfier would.
     /// </summary>
-    sealed record PreparedAction(Grounder.LiftedOperator Lifted, OperatorDef Def, object[] Conjunctions);
+    sealed record PreparedAction(Grounder.LiftedOperator Lifted, OperatorDef Def, Conjunction[] Conjunctions);
+
+    /// <summary>One precondition conjunction: compiled for the index (<see cref="Join"/>), else a formula for the prover.</summary>
+    sealed record Conjunction(IndexedJoin? Join, object Formula);
 
     readonly PreparedAction[] actions;
     readonly StaticAnalysis statics;
     readonly TheoremProver prover;
     readonly object[] staticAtoms;
+    readonly FactIndex staticIndex = new();
+    readonly bool anyIndexed;
 
+    /// <summary>
+    /// <paramref name="indexedJoin"/> false proves every conjunction with the prover, as before ADR-033 (tests compare
+    /// the two).
+    /// </summary>
     public LiftedSuccessors(Domain domain, IReadOnlyList<Grounder.LiftedOperator> actions, StaticAnalysis statics,
-        TheoremProver prover, MixedState start, JoinStats? stats = null)
+        TheoremProver prover, MixedState start, JoinStats? stats = null, bool indexedJoin = true)
     {
         this.statics = statics;
         this.prover = prover;
         var joinStats = stats ?? JoinStats.Of(start);
 
-        this.actions = actions.Select(op => Prepare(op, domain.Operators[(Symbol)((Cons)op.Head).Car], joinStats)).ToArray();
+        this.actions = actions.Select(op => Prepare(op, domain.Operators[(Symbol)((Cons)op.Head).Car], joinStats, indexedJoin)).ToArray();
+        anyIndexed = this.actions.Any(a => a.Conjunctions.Any(c => c.Join is not null));
 
         var staticList = new List<object>();
         var dynamicIds = new List<int>();
         foreach (var atom in start.Atoms())
         {
             if (IsDynamic(atom)) dynamicIds.Add(Atoms.GetOrAdd(atom));
-            else staticList.Add(atom);
+            else
+            {
+                staticList.Add(atom);
+                if (anyIndexed && FactIndex.Split(atom) is var (p, arguments)) staticIndex.Add(p, arguments);
+            }
         }
         staticAtoms = [.. staticList];
         Start = SearchState.From(dynamicIds);
@@ -57,9 +73,29 @@ internal sealed class LiftedSuccessors
     readonly MixedState shared;
     readonly int sharedTag;
 
-    /// <summary>The action's conjunctions in <see cref="JoinOrder"/>, chosen once from the start state's fact counts.</summary>
-    PreparedAction Prepare(Grounder.LiftedOperator op, OperatorDef def, JoinStats stats) =>
-        new(op, def, op.Dnf.Select(c => Formula(JoinOrder.Order(c.Positive, statics, stats))).ToArray());
+    /// <summary>
+    /// The action's conjunctions in <see cref="JoinOrder"/>, chosen once from the start state's fact counts: costed for
+    /// the index when the conjunction compiles for it, else for the prover's scan.
+    /// </summary>
+    PreparedAction Prepare(Grounder.LiftedOperator op, OperatorDef def, JoinStats stats, bool indexedJoin) =>
+        new(op, def, op.Dnf.Select(c =>
+        {
+            var join = indexedJoin ? IndexedJoin.TryCompile(JoinOrder.Order(c.Positive, statics, stats.Indexed()), statics) : null;
+            return new Conjunction(join, join is null ? Formula(JoinOrder.Order(c.Positive, statics, stats)) : Symbol.Nil);
+        }).ToArray());
+
+    // The dynamic atoms split into predicate and arguments, by id, as the index needs them; filled as ids appear.
+    readonly List<(Symbol Predicate, object[] Arguments)?> split = [];
+
+    /// <summary>An argument index of <paramref name="s"/>'s dynamic atoms, in id order.</summary>
+    FactIndex DynamicIndex(SearchState s)
+    {
+        var index = new FactIndex();
+        while (split.Count < Atoms.Count) split.Add(FactIndex.Split(Atoms.Atom(split.Count)));
+        foreach (var id in s.Ids)
+            if (split[id] is var (p, arguments)) index.Add(p, arguments);
+        return index;
+    }
 
     static object Formula(IReadOnlyList<object> positives) =>
         positives.Count == 0 ? Symbol.Nil : Lisp.List([And, .. positives]);
@@ -112,9 +148,12 @@ internal sealed class LiftedSuccessors
         var added = new List<int>();
         // Candidate order is the node's: all satisfiers come from the state before any application reorders it.
         var candidates = new List<(PreparedAction Action, IReadOnlyList<Bindings> Satisfiers)>();
+        var dynamicIndex = anyIndexed ? DynamicIndex(s) : null;
         foreach (var action in actions)
-            foreach (var formula in action.Conjunctions)
-                candidates.Add((action, Grounder.Satisfiers(prover, formula, working)));
+            foreach (var c in action.Conjunctions)
+                candidates.Add((action, c.Join is { } join
+                    ? join.Satisfiers(staticIndex, dynamicIndex!)
+                    : Grounder.Satisfiers(prover, c.Formula, working)));
         foreach (var (action, satisfiers) in candidates)
             foreach (var b in satisfiers)
             {

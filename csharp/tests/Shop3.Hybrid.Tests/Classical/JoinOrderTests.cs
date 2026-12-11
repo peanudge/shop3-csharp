@@ -93,6 +93,22 @@ public class JoinOrderTests
     }
 
     [Fact]
+    public void Order_PickLab_ScanStartsFromTheTypePairs_IndexFromThePlacedLabware()
+    {
+        // Issue #24 / ADR-033: on a scanning state the tiny (compatible ?lt ?ft) binds the types first, so the large
+        // type-of is read only as a check; on an argument index a bound ?l makes (type-of ?l ?lt) a short list, so the
+        // join starts from where the labware is.
+        var domain = PickLab.BuildDomain();
+        var statics = StaticAnalysis.Of(domain);
+        var start = new Shop3.State.MixedState([.. PickLab.BuildProblem(20, 30, 400, [(400, PickLab.Nest(15, 2))]).State]);
+        var positives = Grounder.Compile(domain, statics).Single().Dnf[0].Positive;
+        var scan = JoinOrder.Order(positives, statics, JoinStats.Of(start));
+        var indexed = JoinOrder.Order(positives, statics, JoinStats.Of(start).Indexed());
+        Assert.StartsWith("(COMPATIBLE ", SExprPrinter.Prin1(scan[0]));
+        Assert.StartsWith("(LOCATION ", SExprPrinter.Prin1(indexed[0]));
+    }
+
+    [Fact]
     public void Order_TypeAtomsFirst_StillStartFromTheSmallDynamicAtom()
     {
         // (rack ?r) and (rack-at ?r ?from) are both small; (adjacent ?from ?to) is proved once ?from is bound.
