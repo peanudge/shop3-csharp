@@ -1,3 +1,4 @@
+using Shop3;
 using Shop3.Building;
 using Shop3.Hybrid;
 using Shop3.Model;
@@ -14,7 +15,7 @@ namespace GettingStarted.Examples;
 // 자세한 규칙: docs/hybrid.md, docs/adr/ADR-023-action-schema-goal-tasks.md
 //
 // 세계
-// - 0번 전등 domain에 !repair(고장 → 꺼짐)를 더했다.
+// - 01번 전등 domain에 !repair(고장 → 꺼짐)를 더했다.
 // - goal method는 "꺼진 전등은 켜서 켠다" 하나뿐이다. 고장 난 전등을 켜는 method는 없다.
 // - goal method로 안 되면 고전 탐색이 "지금 state에서 목표까지 가는 action 열은?"을 찾아 한꺼번에 넣는다.
 //   고전 탐색은 .Action(...)으로 선언한 action만 쓴다(.Operator(...)는 쓰지 않는다). action 열이나 method를 쓴 뒤에는
@@ -33,14 +34,8 @@ namespace GettingStarted.Examples;
 //   delete를 무시해도 닿지 않는다. 고전 탐색은 이것을 알아내고 바로 "계획 없음"으로 끝낸다(count = 20이어도 1 ms 안팎).
 //   delete 때문에만 막히는 목표는 이렇게 바로 알 수 없으니 서비스에서는 TimeLimit을 꼭 준다.
 //
-// Program.cs에서 실행 (GettingStarted.csproj가 Shop3.Hybrid를 참조한다):
-//   var lib = new Shop3Library();
-//   lib.AddDomain(HybridLightExample.BuildDomain());
-//   var hybrid = new HybridShop3Library(lib);
-//   PlanResultPrinter.Print("two lamps", hybrid.FindPlans(HybridLightExample.TwoLamps()));
-//   PlanResultPrinter.Print("both on", hybrid.FindPlans(HybridLightExample.BothOn()));
-//   PlanResultPrinter.Print("unreachable", hybrid.FindPlans(HybridLightExample.Unreachable(8),
-//       options: new PlanOptions { TimeLimit = TimeSpan.FromSeconds(2) }));
+// Program.cs에서 실행: dotnet run --project samples/GettingStarted -- 10
+// (GettingStarted.csproj가 Shop3.Hybrid를 참조한다)
 public static class HybridLightExample
 {
     public static Domain BuildDomain()
@@ -101,4 +96,29 @@ public static class HybridLightExample
             .Facts(Enumerable.Range(1, count).Select(i => Fact("off", $"lamp{i}")).ToArray())
             .Tasks(Goal(Fact("on", "missing")))
             .Build();
+
+    public static void Run()
+    {
+        Show.Heading("10. HybridShop3: goal tasks");
+
+        var lib = new Shop3Library();
+        lib.AddDomain(BuildDomain());
+        var hybrid = new HybridShop3Library(lib);
+
+        // A goal task needs HybridShop3Library: Shop3Library alone throws.
+        try
+        {
+            lib.FindPlans(TwoLamps());
+        }
+        catch (ShopPlanningException e)
+        {
+            Console.WriteLine($"== two lamps with Shop3Library: {e.GetType().Name}: {e.Message}");
+            Console.WriteLine();
+        }
+        Show.Plans("two lamps", hybrid.FindPlans(TwoLamps()));
+        Show.Plans("both on, one (and ...) goal", hybrid.FindPlans(BothOn()));
+        Show.Plans("already on", hybrid.FindPlans(AlreadyOn()));
+        Show.Plans("unreachable", hybrid.FindPlans(Unreachable(8),
+            options: new PlanOptions { TimeLimit = TimeSpan.FromSeconds(2) }));
+    }
 }

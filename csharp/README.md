@@ -15,7 +15,7 @@ Common Lisp SHOP3 HTN 플래너를 C# (.NET 10)으로 다시 구현한 프로젝
 
 ```bash
 cd csharp
-dotnet run --project samples/GettingStarted                  # C# 코드로 정의한 배달 예제를 푼다
+dotnet run --project samples/GettingStarted                  # 단계별 예제 01~12 (목록: -- list)
 dotnet test --filter "Category!=OracleLarge"                 # 큰 Lisp 원본 비교를 뺀 테스트
 dotnet run --project src/Shop3.Cli -- plan samples/GettingStarted/delivery.domain.json samples/GettingStarted/morning-mail.problem.json
 ```
@@ -29,7 +29,7 @@ dotnet run --project src/Shop3.Cli -- plan samples/GettingStarted/delivery.domai
 | `src/Shop3` | 라이브러리: 엔진, `.lisp` 텍스트 입력, C# 빌더(`Shop3.Building`), JSON 입력(`Shop3.Json`). `.lisp`는 원본 PDDL `:action`·`:types`도 받는다(빌더 `.Action(...)`) |
 | `src/Shop3.Hybrid` | HybridShop3: goal task `(:goal g)`를 더한다. goal task는 `HybridShop3Library`만 풀고, goal method 다음에 `:action`으로 선언한 action만으로 길을 찾는다. 안내: [docs/hybrid.md](docs/hybrid.md) |
 | `src/Shop3.Cli` | CLI `shop3`: `plan`(`--json`이면 결과도 JSON), `to-lisp`, `validate` |
-| `samples/GettingStarted` | 시작 예제: domain과 problem을 C# 빌더로 정의하고 푼다 |
+| `samples/GettingStarted` | 단계별 예제 12개: 기본 HTN(01~09)과 HybridShop3(10~12). 안내: [README](samples/GettingStarted/README.md) |
 | `tests/` | 일반 테스트, Lisp 원본 비교 테스트(`tests/fixtures`), 실험실 로봇 시나리오 |
 | `scripts/` | Lisp 원본 비교(`compare-cli.sh`, `json/oracle-check.sh`), 저장된 정답 결과 생성(`oracle/`), 벤치마크(`bench/`) |
 | `docs/adr` | 설계 결정(ADR). C# 코드를 바꾸기 전에 `APPROVED`인 ADR을 따른다 |
