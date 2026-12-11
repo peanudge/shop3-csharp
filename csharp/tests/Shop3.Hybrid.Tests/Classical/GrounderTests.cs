@@ -33,7 +33,7 @@ public class GrounderTests
     /// Delivery plus constructs whose semantics are easy to get wrong: OR, EXISTS, a static negative, and a FORALL
     /// effect over a static bound.
     /// </summary>
-    const string RichDelivery = """
+    internal const string RichDelivery = """
         (defdomain delivery
           ((:action move
              :parameters (?r ?from ?to)
@@ -119,27 +119,11 @@ public class GrounderTests
     {
         var s = Load(RichDelivery);
         var random = new Random(20261210);
-        string[] robots = ["r1", "r2"], packages = ["p1", "p2"], places = ["a", "b", "c", "d"];
         const int WalkSteps = 3;
         int compared = 0, walked = 0;
         for (int i = 0; i < 50; i++)
         {
-            var atoms = new List<string>();
-            atoms.AddRange(robots.Select(r => $"(robot {r})"));
-            atoms.AddRange(packages.Select(p => $"(package {p})"));
-            atoms.AddRange(places.Select(l => $"(place {l})"));
-            foreach (var from in places)
-                foreach (var to in places)
-                    if (random.Next(3) == 0) atoms.Add($"(connected {from} {to})"); // self-loops included
-            foreach (var r in robots) atoms.Add($"(at {r} {places[random.Next(places.Length)]})");
-            foreach (var p in packages)
-            {
-                // Independent, so a package can be held and lying somewhere at once: (not (holding ...)) matters.
-                if (random.Next(3) == 0) atoms.Add($"(holding {robots[random.Next(robots.Length)]} {p})");
-                if (random.Next(3) == 0) atoms.Add($"(dropped {p})");
-                if (random.Next(3) != 0) atoms.Add($"(at {p} {places[random.Next(places.Length)]})");
-            }
-            var state = State("(" + string.Join(" ", atoms) + ")");
+            var state = RandomSmallState(random);
             var g = GroundOk(s, state);
             // A short random walk inside the closure: the planner's state is kept in lockstep with the ground actions.
             for (int step = 0; ; step++)
@@ -155,6 +139,31 @@ public class GrounderTests
         }
         Assert.True(walked >= 140, $"only {walked} walk steps taken");
         Assert.True(compared > 1000, $"only {compared} actions compared");
+    }
+
+    /// <summary>
+    /// A random start state for <see cref="RichDelivery"/>: two robots, two packages, four places, random roads (self-loops
+    /// included) and random positions, holdings and drops. Shared with the lifted-search tests.
+    /// </summary>
+    internal static MixedState RandomSmallState(Random random)
+    {
+        string[] robots = ["r1", "r2"], packages = ["p1", "p2"], places = ["a", "b", "c", "d"];
+        var atoms = new List<string>();
+        atoms.AddRange(robots.Select(r => $"(robot {r})"));
+        atoms.AddRange(packages.Select(p => $"(package {p})"));
+        atoms.AddRange(places.Select(l => $"(place {l})"));
+        foreach (var from in places)
+            foreach (var to in places)
+                if (random.Next(3) == 0) atoms.Add($"(connected {from} {to})"); // self-loops included
+        foreach (var r in robots) atoms.Add($"(at {r} {places[random.Next(places.Length)]})");
+        foreach (var p in packages)
+        {
+            // Independent, so a package can be held and lying somewhere at once: (not (holding ...)) matters.
+            if (random.Next(3) == 0) atoms.Add($"(holding {robots[random.Next(robots.Length)]} {p})");
+            if (random.Next(3) == 0) atoms.Add($"(dropped {p})");
+            if (random.Next(3) != 0) atoms.Add($"(at {p} {places[random.Next(places.Length)]})");
+        }
+        return State("(" + string.Join(" ", atoms) + ")");
     }
 
     /// <summary>
@@ -206,11 +215,11 @@ public class GrounderTests
     static string EffectKey(GroundAction a) =>
         string.Join(",", a.Del.Order()) + "|" + string.Join(",", a.Add.Order());
 
-    static List<object> DynamicAtoms(Setup s, MixedState state) =>
+    internal static List<object> DynamicAtoms(Setup s, MixedState state) =>
         state.Atoms().Where(a => a is Cons { Car: Symbol p } && !s.Statics.IsStatic(p)).ToList();
 
     /// <summary>Every head of every operator over the constants of the state.</summary>
-    static IEnumerable<object> AllHeads(Domain domain, MixedState state)
+    internal static IEnumerable<object> AllHeads(Domain domain, MixedState state)
     {
         var constants = state.Atoms().SelectMany(a => Lisp.Iterate(((Cons)a).Cdr)).Distinct(LispEqualComparer.Instance).ToList();
         foreach (var op in domain.Operators.Values.Where(o => o.Kind == OperatorKind.Action))

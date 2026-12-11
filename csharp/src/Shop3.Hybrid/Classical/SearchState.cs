@@ -26,21 +26,31 @@ internal sealed class SearchState : IEquatable<SearchState>
     /// <summary>The state after an action: deletes apply first, then adds, so an atom both deleted and added stays.</summary>
     public SearchState With(IReadOnlyCollection<int> deleted, IReadOnlyCollection<int> added)
     {
-        var result = new List<int>(ids.Length + added.Count);
+        // The delta is a handful of ids: sort the adds, then merge them into the kept ids in one pass.
+        ReadOnlySpan<int> dels = deleted switch
+        {
+            int[] array => array,
+            List<int> list => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(list),
+            _ => deleted.ToArray(),
+        };
+        var adds = added.Count == 0 ? [] : added.ToArray();
+        if (adds.Length > 1) Array.Sort(adds);
+        var result = new int[ids.Length + adds.Length];
+        int n = 0, j = 0;
         foreach (var id in ids)
-            if (!Contains(deleted, id)) result.Add(id);
-        foreach (var id in added) result.Add(id);
-        var array = result.ToArray();
-        Array.Sort(array);
-        return new SearchState(Distinct(array));
-    }
+        {
+            if (dels.Contains(id)) continue;
+            while (j < adds.Length && adds[j] < id) Append(adds[j++]);
+            Append(id);
+        }
+        while (j < adds.Length) Append(adds[j++]);
+        if (n < result.Length) Array.Resize(ref result, n);
+        return new SearchState(result);
 
-    static bool Contains(IReadOnlyCollection<int> items, int id)
-    {
-        if (items.Count == 0) return false;
-        foreach (var item in items)
-            if (item == id) return true;
-        return false;
+        void Append(int id)
+        {
+            if (n == 0 || result[n - 1] != id) result[n++] = id;
+        }
     }
 
     static int[] Distinct(int[] sorted)

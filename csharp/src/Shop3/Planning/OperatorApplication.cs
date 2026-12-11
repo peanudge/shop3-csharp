@@ -134,7 +134,7 @@ internal static class OperatorApplication
     /// <c>(shop-union (list atom) acc :test #'equal)</c> (:226/:227, :242/:243), which puts it in front and drops an
     /// EQUAL atom already collected — so the result is in reverse order.
     /// </summary>
-    static List<object> ProcessEffectList(TheoremProver prover, MixedState state, object effects)
+    internal static List<object> ProcessEffectList(TheoremProver prover, MixedState state, object effects)
     {
         var acc = new UnionAccumulator();
         foreach (var e in Lisp.Iterate(effects))
