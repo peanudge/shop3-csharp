@@ -20,10 +20,13 @@ internal enum Reachability
 /// <summary>
 /// Can the goal be reached at all? Grows the delete relaxation of the start state layer by layer (spec 2026-12-11
 /// lifted classical search §5.6, ADR-027): each layer proves every action's positive literals (in
-/// <see cref="JoinOrder"/>) against the closure, expands its add effects (FORALL effects over their condition's
-/// satisfiers, as <see cref="OperatorApplication.ProcessEffectList"/> does), and adds the atoms the closure lacked at
-/// the layer's end. Deletes, negative literals and precondition FORALLs are ignored, as in any delete relaxation, so
-/// "unreachable" is a proof and "reachable" only a hint.
+/// <see cref="JoinOrder"/>) against the closure, joined over an argument index of it that grows at each layer's end
+/// (<see cref="IndexedJoin"/>, ADR-034), or by the prover when a conjunction has an atom the index cannot answer (an
+/// axiom's). Each layer expands the add effects (FORALL effects over their condition's satisfiers, as
+/// <see cref="OperatorApplication.ProcessEffectList"/> does) and adds the atoms the closure lacked at the layer's end;
+/// that set does not depend on the satisfiers' order, so neither does the verdict. Deletes, negative literals and
+/// precondition FORALLs are ignored, as in any delete relaxation, so "unreachable" is a proof and "reachable" only a
+/// hint.
 /// </summary>
 /// <remarks>
 /// Semi-naive at the conjunction level: after the first layer, a conjunction is proved again only when one of its
@@ -38,8 +41,11 @@ internal static class RelaxedReachability
 {
     static readonly Symbol And = Symbol.Intern("AND"), Protection = Symbol.Keyword("PROTECTION");
 
-    /// <summary>One precondition conjunction: its positive literals as one join-ordered formula, and their predicates.</summary>
-    sealed record Conjunction(object Formula, Symbol[] Predicates, bool AlwaysProve);
+    /// <summary>
+    /// One precondition conjunction: compiled for the index (<see cref="Join"/>), else its positive literals as one
+    /// join-ordered formula for the prover; and their predicates.
+    /// </summary>
+    sealed record Conjunction(IndexedJoin? Join, object Formula, Symbol[] Predicates, bool AlwaysProve);
 
     /// <summary>
     /// The verdict for <paramref name="goalDnf"/> from <paramref name="start"/>, which is only read. A goal conjunction
@@ -51,14 +57,22 @@ internal static class RelaxedReachability
     /// </summary>
     public static Reachability Check(IReadOnlyList<Grounder.LiftedOperator> actions, StaticAnalysis statics,
         TheoremProver prover, MixedState start, IReadOnlyList<LiftedConjunction> goalDnf, ClassicalLimits limits,
-        Action checkLimits, JoinStats? stats = null)
+        Action checkLimits, JoinStats? stats = null, bool indexedJoin = true)
     {
         var closure = new MixedState(start.Atoms());
         if (GoalHolds(goalDnf, prover, closure)) return Reachability.Reachable;
 
         stats ??= JoinStats.Of(start);
-        var prepared = actions.Select(op => (Op: op, Conjunctions: op.Dnf.Select(c => Prepare(c, statics, stats)).ToArray()))
+        var prepared = actions.Select(op => (Op: op, Conjunctions: op.Dnf.Select(c => Prepare(c, statics, stats, indexedJoin)).ToArray()))
             .ToArray();
+        // The closure as an argument index (ADR-033), static facts apart: it grows with the closure, layer by layer.
+        FactIndex? staticIndex = null, dynamicIndex = null;
+        if (prepared.Any(a => a.Conjunctions.Any(c => c.Join is not null)))
+        {
+            staticIndex = new FactIndex();
+            dynamicIndex = new FactIndex();
+            foreach (var atom in start.Atoms()) Index(atom, statics, staticIndex, dynamicIndex);
+        }
         var lookahead = new Lookahead(actions, goalDnf, statics, prover, start, stats);
         var pending = new HashSet<object>(LispEqualComparer.Instance);
         var newAtoms = new List<object>();
@@ -76,7 +90,10 @@ internal static class RelaxedReachability
                 foreach (var conjunction in conjunctions)
                 {
                     if (changed is not null && !conjunction.AlwaysProve && !Touches(conjunction, changed)) continue;
-                    foreach (var b in Grounder.Satisfiers(prover, conjunction.Formula, closure))
+                    var satisfiers = conjunction.Join is { } join
+                        ? join.Satisfiers(staticIndex!, dynamicIndex!)
+                        : Grounder.Satisfiers(prover, conjunction.Formula, closure);
+                    foreach (var b in satisfiers)
                         foreach (var atom in OperatorApplication.ProcessEffectList(prover, closure, Unifier.Substitute(op.Add, b)))
                         {
                             if (atom is Cons { Car: var p } && ReferenceEquals(p, Protection)) continue;
@@ -96,21 +113,33 @@ internal static class RelaxedReachability
             {
                 closure.Add(atom);
                 if (atom is Cons { Car: Symbol p }) changed.Add(p);
+                if (dynamicIndex is not null) Index(atom, statics, staticIndex!, dynamicIndex);
             }
             added += newAtoms.Count;
             if (GoalHolds(goalDnf, prover, closure)) return Reachability.Reachable;
         }
     }
 
-    static Conjunction Prepare(LiftedConjunction c, StaticAnalysis statics, JoinStats stats)
+    /// <summary>
+    /// The conjunction in <see cref="JoinOrder"/>: costed for the index and compiled for it when it can be
+    /// (<see cref="IndexedJoin.TryCompile"/>), else costed for the prover's scan.
+    /// </summary>
+    static Conjunction Prepare(LiftedConjunction c, StaticAnalysis statics, JoinStats stats, bool indexedJoin)
     {
-        var ordered = JoinOrder.Order(c.Positive, statics, stats);
         var predicates = new List<Symbol>();
         bool always = false;
-        foreach (var literal in ordered)
+        foreach (var literal in c.Positive)
             if (literal is Cons { Car: Symbol p }) predicates.Add(p);
             else always = true;
-        return new Conjunction(Formula(ordered), [.. predicates], always);
+        var join = indexedJoin ? IndexedJoin.TryCompile(JoinOrder.Order(c.Positive, statics, stats.Indexed()), statics) : null;
+        var formula = join is null ? Formula(JoinOrder.Order(c.Positive, statics, stats)) : Symbol.Nil;
+        return new Conjunction(join, formula, [.. predicates], always);
+    }
+
+    static void Index(object atom, StaticAnalysis statics, FactIndex staticIndex, FactIndex dynamicIndex)
+    {
+        if (FactIndex.Split(atom) is var (p, arguments))
+            (statics.IsStatic(p) ? staticIndex : dynamicIndex).Add(p, arguments);
     }
 
     static bool Touches(Conjunction c, HashSet<Symbol> changed)
