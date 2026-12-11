@@ -32,6 +32,8 @@ public sealed class DomainBuilder
     readonly List<object> options = [];
     readonly List<object> items = [];
     readonly List<(string Name, Delegate Fn)> functions = [];
+    readonly List<(Symbol Var, TypeSpec Type, string Where)> typeUses = [];
+    TypeHierarchy? hierarchy;
 
     /// <summary>Starts a domain named <paramref name="name"/> (upper-cased, as the reader would).</summary>
     public DomainBuilder(string name)
@@ -48,6 +50,27 @@ public sealed class DomainBuilder
         options.Add(k);
         options.Add(Dsl.Req(value.Sexpr, "option value"));
         return this;
+    }
+
+    /// <summary>
+    /// Registers the whole type hierarchy (ADR-026): adds the item <c>(:types sub - parent ... root ...)</c>, whose
+    /// axioms make an object of a subtype also one of its ancestors. Every type of a typed <see cref="Dsl.Var(string, TypeSpec)"/>
+    /// used in this domain must belong to <paramref name="types"/>; <see cref="Build"/> checks it. Call it once.
+    /// </summary>
+    public DomainBuilder Types(TypeHierarchy types)
+    {
+        ArgumentNullException.ThrowIfNull(types);
+        if (hierarchy is not null) throw new ArgumentException("Types was already called for this domain: register one TypeHierarchy holding every type", nameof(types));
+        hierarchy = types;
+        if (TypeAtoms.TypesItem(types) is Cons item) items.Add(item);
+        return this;
+    }
+
+    /// <summary>Records the typed head variables for <see cref="Build"/> and puts their type atoms first in <paramref name="goalList"/>.</summary>
+    object WithHeadTypes(object goalList, TaskExpr head, string kind)
+    {
+        foreach (var (v, t) in head.ParamTypes) typeUses.Add((v, t, $"{kind} {SExprPrinter.Prin1(head.Sexpr)}"));
+        return TypeAtoms.Prepend(goalList, head.ParamTypes);
     }
 
     /// <summary>
@@ -80,7 +103,7 @@ public sealed class DomainBuilder
         var item = new List<object>
         {
             OperatorK, head.Sexpr,
-            pre is { } p ? Dsl.GoalList(p) : Symbol.Nil,
+            WithHeadTypes(pre is { } p ? Dsl.GoalList(p) : Symbol.Nil, head, "operator"),
             delete?.Sexpr ?? Symbol.Nil,
             add?.Sexpr ?? Symbol.Nil,
         };
@@ -99,7 +122,7 @@ public sealed class DomainBuilder
     {
         if (Dsl.Req(head.Sexpr, "action head") is not Cons { Car: Symbol { IsPrimitive: true } })
             throw new ArgumentException($"action head {SExprPrinter.Prin1(head.Sexpr)} must be a primitive task (Task(\"!name\", ...))", nameof(head));
-        object preList = pre is { } p ? Dsl.GoalList(p) : Symbol.Nil;
+        object preList = WithHeadTypes(pre is { } p ? Dsl.GoalList(p) : Symbol.Nil, head, "action");
         object delList = delete?.Sexpr ?? Symbol.Nil, addList = add?.Sexpr ?? Symbol.Nil;
         try
         {
@@ -147,11 +170,12 @@ public sealed class DomainBuilder
         var item = new List<object> { MethodK };
         if (id is not null) item.Add(id);
         item.Add(head.Sexpr);
+        WithHeadTypes(Symbol.Nil, head, "method");
         foreach (var b in branches)
         {
             ArgumentNullException.ThrowIfNull(b, nameof(branches));
             if (b.Label is not null) item.Add(b.Label);
-            item.Add(b.Precondition);
+            item.Add(TypeAtoms.Prepend(b.Precondition, head.ParamTypes));
             item.Add(b.TaskNet);
         }
         items.Add(Lisp.List([.. item]));
@@ -190,6 +214,7 @@ public sealed class DomainBuilder
     /// </summary>
     public Domain Build(FunctionRegistry? functions = null)
     {
+        CheckTypes();
         var lambdas = new Dictionary<LambdaRef, (Symbol Name, string Item)>(ReferenceEqualityComparer.Instance);
         var copied = items.Select(i => NameLambdas(i, lambdas, Describe(i))).ToArray();
 
@@ -211,6 +236,18 @@ public sealed class DomainBuilder
         foreach (var (n, f) in local) domain.LocalFunctions.Register(n, f);
         domain.LocalFunctions.Freeze();
         return domain;
+    }
+
+    /// <summary>Every type a typed variable uses belongs to the hierarchy given to <see cref="Types"/> (ADR-026).</summary>
+    void CheckTypes()
+    {
+        foreach (var (v, t, where) in typeUses)
+        {
+            if (hierarchy is null)
+                throw new ArgumentException($"{where}: variable {v.Name} has type {t.Name}, but Types(...) was not called for domain {name.Name}");
+            if (!hierarchy.Contains(t))
+                throw new ArgumentException($"{where}: variable {v.Name} has type {t.Name}, which belongs to another TypeHierarchy than the one given to Types(...)");
+        }
     }
 
     static LispFunction Wrap(string name, Delegate fn)
@@ -239,6 +276,7 @@ public sealed class DomainBuilder
     static string Describe(object item)
     {
         var parts = Lisp.Iterate(item).ToList();
+        if (parts[0] is Symbol { Name: "TYPES", IsKeyword: true }) return "types item";
         var kind = ReferenceEquals(parts[0], OperatorK) ? "operator" : ReferenceEquals(parts[0], ActionK) ? "action" : ReferenceEquals(parts[0], MethodK) ? "method" : "axiom";
         var head = parts.Skip(1).FirstOrDefault(p => p is Cons) ?? Symbol.Nil;
         return $"{kind} {SExprPrinter.Prin1(head)}";

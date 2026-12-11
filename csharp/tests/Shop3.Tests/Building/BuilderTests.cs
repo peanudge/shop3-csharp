@@ -616,7 +616,7 @@ public class BuilderTests
     /// order. Uninterned symbols (generated labels, standardized variables) are numbered by first appearance, since
     /// their counters differ between two loads; numbers carry their C# type.
     /// </summary>
-    static string DumpDomain(Domain d, bool methods = true)
+    internal static string DumpDomain(Domain d, bool methods = true)
     {
         var names = new Dictionary<Symbol, int>(ReferenceEqualityComparer.Instance);
         var sb = new StringBuilder();
@@ -640,7 +640,7 @@ public class BuilderTests
         return sb.ToString();
     }
 
-    static string DumpOperator(OperatorDef op) =>
+    internal static string DumpOperator(OperatorDef op) =>
         Dump(Lisp.List(Symbol.Intern("OPERATOR"), op.Head, op.Precondition, op.Delete, op.Add, op.Cost),
              new Dictionary<Symbol, int>(ReferenceEqualityComparer.Instance));
 
