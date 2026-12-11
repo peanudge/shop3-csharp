@@ -27,6 +27,8 @@ public sealed class DomainBuilder
     static readonly Symbol DefdomainS = Symbol.Intern("DEFDOMAIN");
     static readonly Symbol OperatorK = Symbol.Keyword("OPERATOR"), MethodK = Symbol.Keyword("METHOD"), ActionK = Symbol.Keyword("%ACTION"), AxiomK = Symbol.Keyword("-");
     static long lambdaCounter;
+    /// <summary>Where <see cref="Types"/> was called: <see cref="Build"/> puts the <c>(:types ...)</c> item here.</summary>
+    static readonly object TypesSlot = new();
 
     readonly Symbol name;
     readonly List<object> options = [];
@@ -62,7 +64,7 @@ public sealed class DomainBuilder
         ArgumentNullException.ThrowIfNull(types);
         if (hierarchy is not null) throw new ArgumentException("Types was already called for this domain: register one TypeHierarchy holding every type", nameof(types));
         hierarchy = types;
-        if (TypeAtoms.TypesItem(types) is Cons item) items.Add(item);
+        items.Add(TypesSlot); // filled in by Build(), so types made after this call get their axioms too
         return this;
     }
 
@@ -215,8 +217,11 @@ public sealed class DomainBuilder
     public Domain Build(FunctionRegistry? functions = null)
     {
         CheckTypes();
+        var current = items
+            .Select(i => ReferenceEquals(i, TypesSlot) ? TypeAtoms.TypesItem(hierarchy!) : i)
+            .Where(i => i is Cons);
         var lambdas = new Dictionary<LambdaRef, (Symbol Name, string Item)>(ReferenceEqualityComparer.Instance);
-        var copied = items.Select(i => NameLambdas(i, lambdas, Describe(i))).ToArray();
+        var copied = current.Select(i => NameLambdas(i, lambdas, Describe(i))).ToArray();
 
         var local = new List<(string Name, LispFunction Fn)>();
         foreach (var (n, f) in this.functions) local.Add((n, Wrap(n, f)));

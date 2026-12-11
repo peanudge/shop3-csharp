@@ -87,4 +87,24 @@ public class TypedPlanningTests
 
         Assert.Equal(["(!ENTER LAB1)"], FirstPlan(domain, problem));
     }
+
+    [Fact] public void SubtypeMadeAfterDomainTypes_StillGetsItsAxiom()
+    {
+        // The (:types) item reflects the hierarchy at Build(), not at the Types(...) call: a subtype made later
+        // must not silently leave the planner without its axiom.
+        var types = new TypeHierarchy();
+        var place = types.Type("place");
+        var builder = new DomainBuilder("d").Types(types);
+        var room = types.Type("room", parent: place);
+        var domain = builder
+            .Operator(head: Task("!enter", Var("l", place)))
+            .Build();
+        var problem = new ProblemBuilder("p", "d")
+            .Types(types)
+            .Objects(("room1", room))
+            .Tasks(Task("!enter", "room1"))
+            .Build();
+
+        Assert.Equal(["(!ENTER ROOM1)"], FirstPlan(domain, problem));
+    }
 }
