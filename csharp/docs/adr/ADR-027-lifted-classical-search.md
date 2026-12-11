@@ -2,7 +2,7 @@
 
 - 날짜: 2026-12-11
 - 대체: [ADR-023](ADR-023-action-schema-goal-tasks.md)의 "ADR-022에서 이어받는 고전 탐색 결정" 중 **grounding**, **고전 탐색 state**, **GBFS의 후보 순서**, **h_FF**, **취소와 시간** 항목과, "grounding할 수 없을 때"의 크기 상한(`ClassicalLimits`) 항목. 나머지 ADR-023의 결정은 그대로 유효하다.
-- 일부 대체 제안: [ADR-030](ADR-030-cost-based-join-order.md)(PROPOSED)이 아래 **join 순서**, **후보 순서**, projection의 literal 순서를 비용 기반 순서로 바꾼다. ADR-030이 APPROVED가 되면 그 항목은 ADR-030을 따른다.
+- 일부 대체됨: [ADR-030](ADR-030-cost-based-join-order.md)이 아래 **join 순서**, **후보 순서**, projection의 literal 순서를 비용 기반 순서로 바꾼다. 그 항목은 ADR-030을 따른다.
 - 관련: [ADR-021](ADR-021-goal-task-definition.md)(goal task의 정의), [ADR-024](ADR-024-classical-search-term.md)(용어), [ADR-025](ADR-025-htn-engine-performance-settled.md)(HTN 엔진 성능 확정, 고전 탐색은 범위 밖), [ADR-026](ADR-026-builder-types.md)(type atom을 precondition 앞에 둔다), 근거 이슈 [#21](https://github.com/peanudge/shop3-csharp/issues/21)
 
 ## Context
@@ -53,13 +53,13 @@ projection은 14~46개 action이었고, h_FF 1회는 0.04~0.3 ms였다. 기존 h
 
 - 고전 탐색은 action을 미리 grounding하지 않는다. 대신 노드를 펼칠 때 action마다 지금 state에서 precondition의 satisfier를 모두 구하고, satisfier마다 ground head를 만든다.
 - satisfier는 precondition을 DNF로 바꾼 뒤 연언마다 구한다. 연언의 양의 literal을 **join 순서**로 늘어놓은 식을 증명한다.
-  - join 순서: 동적 atom이 먼저, 그다음 인자가 둘 이상인 정적 atom, 마지막으로 인자가 하나인 정적 atom(type atom과 정적 axiom)이다. 같은 묶음 안에서는 원래 순서를 지킨다.
+  - **(ADR-030이 대체)** join 순서: 동적 atom이 먼저, 그다음 인자가 둘 이상인 정적 atom, 마지막으로 인자가 하나인 정적 atom(type atom과 정적 axiom)이다. 같은 묶음 안에서는 원래 순서를 지킨다.
   - DNF의 양의 literal은 `or`와 `exists`가 이미 풀린 atom이다. 부정 literal과 `forall`은 satisfier를 구할 때 쓰지 않는다. `OperatorApplication.Apply`가 원래 precondition 전체로 다시 확인한다.
   - 후보 순서에서 연언은 DNF 순서를 따른다.
   - domain에 적힌 precondition과 ADR-026의 type atom 위치는 바꾸지 않는다. join 순서는 고전 탐색이 satisfier를 구할 때만 쓴다.
 - ground head마다 그 적용은 `OperatorApplication.Apply`로 만든다. 고전 탐색만의 effect 계산을 따로 두지 않는다. 그래서 고전 탐색의 다음 state는 Planner가 같은 action을 같은 state에서 적용한 결과와 언제나 같다.
 - 같은 노드에서 같은 ground head는 한 번만 후보로 둔다.
-- 후보 순서는 action 정의 순서, 그다음 join 순서로 구한 satisfier 순서다. 결과는 결정적이다. 후보 순서가 바뀌어 계획이 지금과 달라지는 것은 허용한다. 대신 테스트의 기대값은 "계획을 적용한 마지막 state가 목표를 만족하는가"와 계획 길이로 정한다(ADR-023).
+- **(ADR-030이 대체: join 순서는 ADR-030의 순서)** 후보 순서는 action 정의 순서, 그다음 join 순서로 구한 satisfier 순서다. 결과는 결정적이다. 후보 순서가 바뀌어 계획이 지금과 달라지는 것은 허용한다. 대신 테스트의 기대값은 "계획을 적용한 마지막 state가 목표를 만족하는가"와 계획 길이로 정한다(ADR-023).
 
 ### 목표 판정과 고전 탐색 state
 

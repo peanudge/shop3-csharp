@@ -1,6 +1,6 @@
-# ADR-030: 고전 탐색의 join 순서는 술어별 사실 수로 추정한 비용이 가장 작은 순서다 — PROPOSED
+# ADR-030: 고전 탐색의 join 순서는 술어별 사실 수로 추정한 비용이 가장 작은 순서다 — APPROVED
 
-- 날짜: 2026-12-11
+- 날짜: 2026-12-11 (2026-12-11 사용자 승인)
 - 대체: [ADR-027](ADR-027-lifted-classical-search.md)의 "successor" 중 **join 순서** 항목과 **후보 순서** 항목의 "join 순서로 구한 satisfier 순서" 부분, "목표 projection과 h_FF" 중 achiever와 변수가 있는 목표 연언을 "join 순서로 하나씩" 증명한다는 부분. 나머지 ADR-027의 결정은 그대로 유효하다.
 - 관련: [ADR-025](ADR-025-htn-engine-performance-settled.md)(HTN 엔진의 성능은 고치지 않는다), [ADR-026](ADR-026-builder-types.md)(type atom을 precondition 앞에 둔다), 근거 이슈 [#24](https://github.com/peanudge/shop3-csharp/issues/24)
 
