@@ -192,6 +192,28 @@ public class ClassicalIntegrationTests
         Assert.NotEmpty(prover.FindSatisfiers(RackLab.Goal(8, 2), final, Bindings.Empty, justOne: true));
     }
 
+    [Fact] public void RackLab_EightRacks_VariableGoal_PlansWithinTwoSeconds()
+    {
+        // "t1 into any slot of rack8": the goal's variable is bound only by a static literal (ADR-027 final review I1).
+        var lib = new Shop3Library();
+        var domain = RackLab.BuildDomain();
+        lib.AddDomain(domain);
+        var goal = RackLab.AnySlotGoal(tube: 1, rack: 8);
+        var problem = RackLab.BuildProblem(8, 96, goal);
+        var clock = Stopwatch.StartNew();
+        var r = new HybridShop3Library(lib).FindPlans(problem,
+            options: new PlanOptions { TimeLimit = TimeSpan.FromSeconds(10), CollectState = true },
+            hybrid: new HybridOptions { MaxStepsPerGoal = 400 });
+        clock.Stop();
+
+        Assert.False(r.TimedOut);
+        Assert.NotEmpty(r.Plans);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"took {clock.Elapsed.TotalMilliseconds:F0} ms");
+        var prover = new TheoremProver(domain, new Evaluator(lib.Functions));
+        var final = new MixedState([.. r.FinalStates![0]]);
+        Assert.NotEmpty(prover.FindSatisfiers(goal.Sexpr, final, Bindings.Empty, justOne: true));
+    }
+
     [Fact] public void Classical_OuterFailure_SecondPlanFromGenerator()
     {
         // The first plan reaches b; !check-c then fails and the planner asks the solver for the next goal state, c.

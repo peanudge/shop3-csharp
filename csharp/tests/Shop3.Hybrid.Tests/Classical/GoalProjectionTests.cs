@@ -91,6 +91,36 @@ public class GoalProjectionTests
     }
 
     [Fact]
+    public void RackLab_VariableGoal_StaticLiteralBindsSlots_StartHeuristicFinite()
+    {
+        // t1 sits in rack7, so (tube-in t1 ?s) alone holds at the start; only together with (slot-of ?s rack8) is
+        // the goal false. Proving the two jointly binds ?s to rack8's 96 slots, each a goal alternative.
+        var goalFormula = RackLab.AnySlotGoal(tube: 1, rack: 8);
+        var b = BuildRack(RackLab.BuildDomain(), RackLab.BuildProblem(8, 96, goalFormula), goalFormula.Sexpr);
+        var g = b.Projection;
+        var ids = b.Start.Atoms().Select(a => g.Atoms.TryGet(a, out var id) ? id : -1).Where(id => id >= 0);
+        var s = SolverState.FromIds(ids, g.Atoms.Count);
+        var goal = GoalTest.Create(goalFormula.Sexpr, g, b.Setup.Statics, b.Setup.Prover);
+
+        var h = new RelaxedPlanHeuristic(g).Evaluate(s, goal);
+
+        Assert.Equal(96, goal.Conjunctions.Count);
+        Assert.Contains(g.Actions, a => SExprPrinter.Prin1(a.Head) == "(!PLACE-TUBE T1 R8S1 RACK8 W1)");
+        Assert.NotNull(h);
+        Assert.True(h > 0);
+    }
+
+    [Fact]
+    public void NonGroundGoal_TrueOnlyLiteralByLiteral_SeedsJointlyBoundAtoms()
+    {
+        // (at r1 ?l) holds (at a) and (lot ?l) holds (b), but not for the same ?l: the goal is false, and the
+        // static (lot ?l) binds ?l to b, so (at r1 b) is the subgoal.
+        var g = Project(Roads, "((truck r1) (at r1 a) (road a b) (lot b))", "(and (at r1 ?l) (lot ?l))");
+
+        Assert.Contains("(!DRIVE R1 A B)", Heads(g));
+    }
+
+    [Fact]
     public void AtomTrueAtStartWithoutAchiever_GetsLeaf()
     {
         var g = Project(Lights, "((lamp l1) (off l1) (power))", "(on l1)");

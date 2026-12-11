@@ -51,6 +51,24 @@ public class RelaxedReachabilityTests
     }
 
     [Fact]
+    public void RackLab_VariableGoal_BoundByStaticLiteral_ReachableWithinSmallBudget()
+    {
+        // The goal layer's full join adds about 18,000 atoms (every held tube into every free slot); the lookahead,
+        // applied per binding of (slot-of ?s rack8), answers before that layer.
+        var domain = RackLab.BuildDomain();
+        var lib = new Shop3Library();
+        lib.AddDomain(domain);
+        var setup = new GrounderTests.Setup(domain, StaticAnalysis.Of(domain),
+            new TheoremProver(domain, new Evaluator(lib.Functions)));
+        var goal = RackLab.AnySlotGoal(tube: 1, rack: 8);
+
+        var verdict = Check(setup, new MixedState(RackLab.BuildProblem(8, 96, goal).State), goal.Sexpr,
+            ClassicalLimits.Default with { MaxReachabilityAtoms = 1_000 });
+
+        Assert.Equal(Reachability.Reachable, verdict);
+    }
+
+    [Fact]
     public void RepairThenTurnOn_Reachable() =>
         Assert.Equal(Reachability.Reachable, Check(Lights, LightsState, "(on l2)"));
 

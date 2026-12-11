@@ -107,32 +107,62 @@ internal static class GoalProjection
         /// <summary>
         /// Starts subgoals from a goal conjunction's positive dynamic atoms (negative literals are ignored, as h_FF
         /// ignores them). Every ground goal atom gets an id, so <see cref="GoalTest"/> can name it; a false one is
-        /// queued. A non-ground atom that no start fact satisfies is queued as a pattern; the start facts that do
-        /// satisfy it get ids. A FORALL contributes its body once per satisfier of its static bounds.
+        /// queued. A conjunction with variables is proved jointly against the start state, in <see cref="JoinOrder"/>,
+        /// with the rule <see cref="Bind"/> uses: a dynamic literal no start answer carries to a complete binding is
+        /// skipped, so static literals bind its variables (in <c>(and (tube-in t1 ?s) (slot-of ?s rack8))</c>, <c>?s</c>
+        /// ranges over rack8's slots). The conjunction is already true when some complete binding makes every dynamic
+        /// atom hold; otherwise each binding's dynamic atoms are seeded as for a ground goal. A dynamic atom that stays
+        /// non-ground, or a conjunction whose static literals have no satisfier, is seeded literal by literal: a
+        /// pattern no start fact satisfies is queued, and the start facts that do satisfy it get ids. A FORALL
+        /// contributes its body once per satisfier of its static bounds.
         /// </summary>
         void Seed(LiftedConjunction conjunction, Bindings outer)
         {
-            foreach (var literal in conjunction.Positive)
-            {
-                if (!IsDynamic(literal)) continue;
-                var atom = Unifier.Substitute(literal, outer);
-                if (Unifier.IsGround(atom))
-                {
-                    atoms.GetOrAdd(atom);
-                    if (!start.Contains(atom)) Enqueue(atom);
-                    continue;
-                }
-                var holding = prover.FindSatisfiers(atom, start, Bindings.Empty, justOne: false);
-                if (holding.Count == 0) Enqueue(atom);
-                foreach (var b in holding)
-                {
-                    var fact = Unifier.Substitute(atom, b);
-                    if (Unifier.IsGround(fact)) atoms.GetOrAdd(fact);
-                }
-            }
+            var dynamicPositives = conjunction.Positive.Where(IsDynamic).ToArray();
+            if (conjunction.Positive.All(l => Unifier.IsGround(Unifier.Substitute(l, outer))))
+                foreach (var literal in dynamicPositives) SeedLiteral(Unifier.Substitute(literal, outer));
+            else
+                SeedJointly(conjunction, dynamicPositives, outer);
             foreach (var forall in conjunction.Foralls)
                 foreach (var m in Grounder.Satisfiers(prover, Unifier.Substitute(forall.Bounds, outer), start))
                     Seed(forall.Body, Compose(outer, m));
+        }
+
+        void SeedJointly(LiftedConjunction conjunction, object[] dynamicPositives, Bindings outer)
+        {
+            var literals = JoinOrder.Order(conjunction.Positive, statics).ToArray();
+            var complete = new List<object[]>();
+            Join(literals, literals.Select(IsDynamic).ToArray(), 0, outer,
+                b => complete.Add([.. dynamicPositives.Select(l => Unifier.Substitute(l, b))]));
+            if (complete.Count == 0)
+            {
+                foreach (var literal in dynamicPositives) SeedLiteral(Unifier.Substitute(literal, outer));
+                return;
+            }
+            var holding = complete.FirstOrDefault(binding => binding.All(a => Unifier.IsGround(a) && start.Contains(a)));
+            foreach (var binding in holding is null ? complete : [holding])
+                foreach (var atom in binding) SeedLiteral(atom);
+        }
+
+        /// <summary>
+        /// Seeds one dynamic atom: a ground one gets an id and is queued when false at the start; a non-ground one is
+        /// queued as a pattern when no start fact satisfies it, and the start facts that do get ids.
+        /// </summary>
+        void SeedLiteral(object atom)
+        {
+            if (Unifier.IsGround(atom))
+            {
+                atoms.GetOrAdd(atom);
+                if (!start.Contains(atom)) Enqueue(atom);
+                return;
+            }
+            var holding = prover.FindSatisfiers(atom, start, Bindings.Empty, justOne: false);
+            if (holding.Count == 0) Enqueue(atom);
+            foreach (var b in holding)
+            {
+                var fact = Unifier.Substitute(atom, b);
+                if (Unifier.IsGround(fact)) atoms.GetOrAdd(fact);
+            }
         }
 
         void Enqueue(object atom)
@@ -154,26 +184,29 @@ internal static class GoalProjection
                 foreach (var (v, value) in unifier.Pairs)
                     if (Unifier.IsGround(value) && !b.TryLookup(v, out _)) b = b.Bind(v, value);
                 foreach (var conjunction in achiever.Conjunctions)
-                    Bind(achiever, conjunction, 0, b);
+                    Bind(achiever, conjunction, b);
             }
         }
 
+        bool Bind(Achiever achiever, Conjunction conjunction, Bindings b) =>
+            Join(conjunction.Literals, conjunction.Dynamic, 0, b, complete => Emit(achiever, conjunction, complete));
+
         /// <summary>
-        /// Binds literal <paramref name="i"/> and onward from the start state. A dynamic literal that no start answer
-        /// carries to a complete binding is skipped, to become a subgoal; a static literal must hold. True when some
-        /// complete binding was reached.
+        /// Binds literal <paramref name="i"/> and onward from the start state, calling <paramref name="complete"/>
+        /// for each complete binding. A dynamic literal that no start answer carries to a complete binding is skipped,
+        /// to become a subgoal; a static literal must hold. True when some complete binding was reached.
         /// </summary>
-        bool Bind(Achiever achiever, Conjunction conjunction, int i, Bindings b)
+        bool Join(object[] literals, bool[] dynamic, int i, Bindings b, Action<Bindings> complete)
         {
-            if (i == conjunction.Literals.Length)
+            if (i == literals.Length)
             {
-                Emit(achiever, conjunction, b);
+                complete(b);
                 return true;
             }
             bool any = false;
-            foreach (var answer in prover.FindSatisfiers(conjunction.Literals[i], start, b, justOne: false))
-                if (Bind(achiever, conjunction, i + 1, Compose(b, answer))) any = true;
-            if (!any && conjunction.Dynamic[i]) any = Bind(achiever, conjunction, i + 1, b);
+            foreach (var answer in prover.FindSatisfiers(literals[i], start, b, justOne: false))
+                if (Join(literals, dynamic, i + 1, Compose(b, answer), complete)) any = true;
+            if (!any && dynamic[i]) any = Join(literals, dynamic, i + 1, b, complete);
             return any;
         }
 

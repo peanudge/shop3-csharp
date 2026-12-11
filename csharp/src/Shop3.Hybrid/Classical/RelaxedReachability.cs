@@ -29,8 +29,8 @@ internal enum Reachability
 /// Semi-naive at the conjunction level: after the first layer, a conjunction is proved again only when one of its
 /// positive literals' predicates gained atoms in the previous layer. The closure only grows, so a conjunction none of
 /// whose predicates changed has the same satisfiers as before and adds nothing new; the answer equals the naive one.
-/// Before each layer, <see cref="Lookahead"/> asks whether that layer would reach a ground goal conjunction, with one
-/// bound proof per goal atom; if so the check answers "reachable" without the layer's full join (in the rack lab, the
+/// Before each layer, <see cref="Lookahead"/> asks whether that layer would reach a goal conjunction that is ground, or
+/// ground once its static literals are bound, with one bound proof per goal atom; if so the check answers "reachable" without the layer's full join (in the rack lab, the
 /// goal layer's join is the largest by far). Either shortcut can only change an "unknown" into a "reachable" (the
 /// budget is never hit by a layer that is skipped); reachable and unreachable verdicts stay those of the naive check.
 /// </remarks>
@@ -58,7 +58,7 @@ internal static class RelaxedReachability
 
         var prepared = actions.Select(op => (Op: op, Conjunctions: op.Dnf.Select(c => Prepare(c, statics)).ToArray()))
             .ToArray();
-        var lookahead = new Lookahead(actions, goalDnf, prover);
+        var lookahead = new Lookahead(actions, goalDnf, statics, prover, start);
         var pending = new HashSet<object>(LispEqualComparer.Instance);
         var newAtoms = new List<object>();
         HashSet<Symbol>? changed = null; // null: the first layer, which proves everything.
@@ -146,10 +146,15 @@ internal static class RelaxedReachability
     }
 
     /// <summary>
-    /// Will the next layer reach the goal? A cheap, exact shortcut for ground goal conjunctions without FORALLs: each
-    /// positive literal is in the closure or added by some action whose positive literals, bound by unifying one of
-    /// its plain add atoms with the literal, hold in the closure now. Saying yes lets the check stop before the
-    /// layer's full join, usually the largest one; saying no proves nothing, and the layer runs as usual.
+    /// Will the next layer reach the goal? A cheap, exact shortcut for goal conjunctions without FORALLs whose
+    /// dynamic literals are ground, or become ground once their static literals are joined against the start state
+    /// (in <c>(and (tube-in t1 ?s) (slot-of ?s rack8))</c>, one ground conjunction per slot of rack8). Each positive
+    /// literal of such a ground conjunction is in the closure or added by some action whose positive literals, bound
+    /// by unifying one of its plain add atoms with the literal, hold in the closure now. Static literals never change,
+    /// so a binding of them that holds at the start holds in every layer. Saying yes lets the check stop before the
+    /// layer's full join, usually the largest one; saying no proves nothing, and the layer runs as usual. A
+    /// conjunction whose static join leaves a dynamic literal non-ground, or has more than
+    /// <see cref="ClassicalLimits.MaxGoalConjunctions"/> bindings, gets no shortcut.
     /// </summary>
     sealed class Lookahead
     {
@@ -159,16 +164,42 @@ internal static class RelaxedReachability
         readonly HashSet<object> reached = new(LispEqualComparer.Instance);
 
         public Lookahead(IReadOnlyList<Grounder.LiftedOperator> actions, IReadOnlyList<LiftedConjunction> goalDnf,
-            TheoremProver prover)
+            StaticAnalysis statics, TheoremProver prover, MixedState start)
         {
             this.prover = prover;
             foreach (var c in goalDnf)
             {
-                if (c.Foralls.Count > 0 || !c.Positive.All(Unifier.IsGround)) continue;
-                conjunctions.Add([.. c.Positive]);
-                foreach (var goal in c.Positive)
-                    if (!achievers.ContainsKey(goal)) achievers[goal] = Achievers(actions, goal);
+                if (c.Foralls.Count > 0) continue;
+                if (c.Positive.All(Unifier.IsGround)) Add([.. c.Positive], actions);
+                else
+                    foreach (var ground in GroundDynamic(c, statics, start))
+                        Add(ground, actions);
             }
+        }
+
+        void Add(object[] conjunction, IReadOnlyList<Grounder.LiftedOperator> actions)
+        {
+            conjunctions.Add(conjunction);
+            foreach (var goal in conjunction)
+                if (!achievers.ContainsKey(goal)) achievers[goal] = Achievers(actions, goal);
+        }
+
+        /// <summary>
+        /// The conjunction's dynamic literals under each satisfier of its static literals in <paramref name="start"/>;
+        /// none when a dynamic literal stays non-ground or the bindings exceed the goal conjunction limit.
+        /// </summary>
+        IReadOnlyList<object[]> GroundDynamic(LiftedConjunction c, StaticAnalysis statics, MixedState start)
+        {
+            var dynamic = c.Positive.Where(l => l is Cons { Car: Symbol p } && !statics.IsStatic(p)).ToArray();
+            var stat = c.Positive.Where(l => !dynamic.Contains(l)).ToArray();
+            var result = new List<object[]>();
+            foreach (var b in Grounder.Satisfiers(prover, Formula(JoinOrder.Order(stat, statics)), start))
+            {
+                var ground = dynamic.Select(l => Unifier.Substitute(l, b)).ToArray();
+                if (!ground.All(Unifier.IsGround) || result.Count == ClassicalLimits.MaxGoalConjunctions) return [];
+                result.Add(ground);
+            }
+            return result;
         }
 
         /// <summary>The preconditions, bound to add <paramref name="goal"/>, of every action that can add it.</summary>

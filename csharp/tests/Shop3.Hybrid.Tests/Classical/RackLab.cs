@@ -64,7 +64,11 @@ internal static class RackLab
             .Build();
     }
 
-    public static Problem BuildProblem(int racks, int tubes, int goalTubes)
+    public static Problem BuildProblem(int racks, int tubes, int goalTubes) =>
+        BuildProblem(racks, tubes, GoalFormula(racks, goalTubes));
+
+    /// <summary>The lab with <paramref name="goal"/> as its one goal task.</summary>
+    public static Problem BuildProblem(int racks, int tubes, Cond goal)
     {
         var t = Shared;
         var objects = new List<(Term, TypeSpec)>();
@@ -106,12 +110,22 @@ internal static class RackLab
         return new ProblemBuilder("p", "rack-lab")
             .Objects([.. objects])
             .Facts([.. facts])
-            .Tasks(HybridDsl.Goal(GoalFormula(racks, goalTubes)))
+            .Tasks(HybridDsl.Goal(goal))
             .Build();
     }
 
     /// <summary>The goal formula's s-expression: the same object the problem's <c>(:goal ...)</c> task holds.</summary>
     public static object Goal(int racks, int goalTubes) => GoalFormula(racks, goalTubes).Sexpr;
+
+    /// <summary>
+    /// A goal with a variable: <c>t{tube}</c> in any slot of <c>rack{rack}</c>,
+    /// <c>(and (tube-in t{tube} ?s) (slot-of ?s rack{rack}))</c>. Only the static literal binds <c>?s</c>.
+    /// </summary>
+    public static Cond AnySlotGoal(int tube, int rack)
+    {
+        var s = Var("s");
+        return And(Fact("tube-in", $"t{tube}", s), Fact("slot-of", s, $"rack{rack}"));
+    }
 
     static Cond GoalFormula(int racks, int goalTubes)
     {
