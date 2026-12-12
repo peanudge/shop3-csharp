@@ -1,4 +1,4 @@
-# ADR-039: 상태에서 적용 가능한 ground action은 `ApplicableActions`가 prover로 나열한다 — PROPOSED
+# ADR-039: 상태에서 적용 가능한 ground action은 `ApplicableActions`가 prover로 나열한다 — APPROVED
 
 - 날짜: 2026-12-12
 - 관련: [ADR-001](ADR-001-lisp-shop3-as-oracle.md)(Lisp 원본에 충실한 답 순서), [ADR-027](ADR-027-lifted-classical-search.md)(고전 탐색의 lifted successor), [ADR-038](ADR-038-state-argument-index.md)(이 나열의 속도를 좌우하는 상태 색인), 근거 이슈 [#36](https://github.com/peanudge/shop3-csharp/issues/36)
