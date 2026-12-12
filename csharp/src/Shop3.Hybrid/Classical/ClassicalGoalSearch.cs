@@ -15,8 +15,13 @@ namespace Shop3.Hybrid.Classical;
 /// projection for h_FF from its state, checks relaxed reachability, then runs greedy best-first search over
 /// <see cref="LiftedSuccessors"/>. What it cannot handle throws <see cref="ShopPlanningException"/> naming the goal;
 /// nothing falls back. One instance per <c>FindPlans</c> call (ADR-007).
+/// <para>
+/// Public for an embedding program (ADR-043): set it up with <see cref="ClassicalGoalSearch(Domain, ClassicalLimits, object)"/>
+/// and search from a <see cref="ShopState"/> with <see cref="Plans(ShopState, object, int, Action?)"/>. Not safe to use
+/// from several threads at once.
+/// </para>
 /// </summary>
-internal sealed class ClassicalGoalSearch
+public sealed class ClassicalGoalSearch
 {
     readonly Domain domain;
     readonly StaticAnalysis statics;
@@ -24,11 +29,21 @@ internal sealed class ClassicalGoalSearch
     readonly IReadOnlyList<Grounder.LiftedOperator> actions;
 
     /// <summary>
+    /// Compiles the domain's actions, with <see cref="ClassicalLimits.Default"/>. Throws
+    /// <see cref="ShopPlanningException"/>, naming <paramref name="goal"/>, when an action cannot be compiled.
+    /// </summary>
+    public ClassicalGoalSearch(Domain domain, object goal) : this(domain, ClassicalLimits.Default, goal)
+    {
+    }
+
+    /// <summary>
     /// Compiles the domain's actions. Throws <see cref="ShopPlanningException"/>, naming <paramref name="goal"/> (the
     /// goal task that set the solver up), when an action cannot be compiled (spec §4.3 R3b, R4).
     /// </summary>
     public ClassicalGoalSearch(Domain domain, ClassicalLimits limits, object goal)
     {
+        ArgumentNullException.ThrowIfNull(domain);
+        ArgumentNullException.ThrowIfNull(limits);
         this.domain = domain;
         statics = StaticAnalysis.Of(domain);
         this.limits = limits;
@@ -49,7 +64,7 @@ internal sealed class ClassicalGoalSearch
     /// goal cannot be compiled or a limit is exceeded. <paramref name="state"/> is only read.
     /// <paramref name="checkLimits"/> runs during the projection, the reachability check and the search.
     /// </summary>
-    public IEnumerable<IReadOnlyList<object>> Plans(TheoremProver prover, MixedState state, object goal,
+    internal IEnumerable<IReadOnlyList<object>> Plans(TheoremProver prover, MixedState state, object goal,
         int maxDepth, Action checkLimits)
     {
         if (IsGoal(prover, goal, state)) return [[]];
@@ -80,6 +95,44 @@ internal sealed class ClassicalGoalSearch
         var heuristic = new ProjectedHeuristic(successors.Atoms, projection, test);
         var search = new LiftedGbfs(successors, heuristic.Evaluate, working => IsGoal(prover, goal, working), heuristic.Helpful);
         return Search(goal, search, successors, maxDepth, checkLimits);
+    }
+
+    /// <summary>
+    /// Plans (lists of ground action heads such as <c>(!move r1 a b)</c>) from <paramref name="state"/> to
+    /// <paramref name="goal"/> of at most <paramref name="maxDepth"/> actions, lazily, one per goal state: the same
+    /// plans in the same order as the planner's goal tasks get, because the search runs on the state's own atoms and
+    /// prover, not a copy (ADR-043). None when the goal is unreachable with the actions within the depth; one empty plan
+    /// when it holds already. <paramref name="state"/> is only read; do not change it while the plans are enumerated.
+    /// <paramref name="checkLimits"/>, if given, runs during the projection, the reachability check and the search,
+    /// and may throw to stop it.
+    /// </summary>
+    /// <param name="state">The state to search from; a reducer's <see cref="Planning.TaskReductionContext.View"/> too,
+    /// used only within the reducer's callback.</param>
+    /// <param name="goal">The goal, as in a goal task <c>(:goal g)</c>; an s-expression or text to read.</param>
+    /// <param name="maxDepth">The most actions in a plan.</param>
+    /// <param name="checkLimits">Called during the search; null for none.</param>
+    /// <exception cref="ShopPlanningException">The goal cannot be compiled, or one of the <see cref="ClassicalLimits"/>
+    /// was exceeded.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="state"/> is a view used outside its callback.</exception>
+    public IEnumerable<IReadOnlyList<object>> Plans(ShopState state, object goal, int maxDepth, Action? checkLimits = null)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(goal);
+        if (goal is string text) goal = SExprReader.ReadOne(text);
+        var plans = Plans(state.Prover, state.MixedState, Lisp.Canonicalize(goal), maxDepth, checkLimits ?? (() => { }));
+        return WhileUsable(state, plans);
+    }
+
+    /// <summary>The plans, each requested only while <paramref name="state"/> may be used (a view: ADR-043).</summary>
+    static IEnumerable<IReadOnlyList<object>> WhileUsable(ShopState state, IEnumerable<IReadOnlyList<object>> plans)
+    {
+        using var e = plans.GetEnumerator();
+        while (true)
+        {
+            state.EnsureUsable();
+            if (!e.MoveNext()) yield break;
+            yield return e.Current;
+        }
     }
 
     /// <summary>

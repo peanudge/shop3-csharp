@@ -34,4 +34,31 @@ internal sealed record TaskReductionCandidate(Symbol Label, object Reduction, Su
 /// </summary>
 internal sealed record TaskReductionContext(
     Domain Domain, TheoremProver Prover, MixedState State,
-    object Task, object TaskBody, Substitution? InUnifier, Action CheckLimits);
+    object Task, object TaskBody, Substitution? InUnifier, Action CheckLimits)
+{
+    ShopState? view;
+
+    /// <summary>The planner's protections when the task is reduced; <see cref="View"/>'s <c>TryApply</c> keeps them.</summary>
+    internal ProtectionList Protections { get; init; } = ProtectionList.Empty;
+
+    /// <summary>When <see cref="View"/> may be used; the planner activates it around the reducer's code (ADR-043).</summary>
+    internal StateViewLease Lease { get; } = new() { Active = true };
+
+    /// <summary>
+    /// The planner's state as a public <see cref="ShopState"/> (ADR-043): <see cref="State"/> and <see cref="Prover"/>
+    /// themselves, not a copy, so it answers in the planner's atom order and sees the protections of the task's path.
+    /// Use it only while the reducer's code runs for this task: in <see cref="ITaskReducer.Reduce"/> and in the
+    /// candidates' enumeration, up to each <c>yield</c>. Kept and used after a <c>yield</c> returned control to the
+    /// planner, or after the reduction is done, it throws <see cref="InvalidOperationException"/>. Its changes are the
+    /// planner's: retract them before yielding a candidate, as <see cref="ITaskReducer.Reduce"/> requires.
+    /// </summary>
+    public ShopState View
+    {
+        get
+        {
+            view ??= new ShopState(Domain, Prover, State, Protections, Lease);
+            view.EnsureUsable();
+            return view;
+        }
+    }
+}

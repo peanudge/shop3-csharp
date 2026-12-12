@@ -158,6 +158,26 @@ public class ShopStateScenarios
     }
 
     [Fact]
+    public void RetractTo_AStaleTag_Throws_AndTheValidTagStillWorks()
+    {
+        var state = NewState();
+        int start = state.Tag();
+        state.TryApply("(!move r1 a b)");
+        int afterFirst = state.Tag();
+        state.RetractTo(start);
+        state.TryApply("(!move r1 a b)");
+        state.TryApply("(!move r1 b c)");
+
+        // afterFirst was taken after start, and RetractTo(start) went back before it (ADR-043).
+        Assert.Throws<ArgumentException>(() => state.RetractTo(afterFirst));
+        Assert.Throws<ArgumentException>(() => state.RetractTo(12345));
+        Assert.True(state.Holds("(at r1 c)"));
+
+        state.RetractTo(start);
+        Assert.True(state.Holds("(at r1 a)"));
+    }
+
+    [Fact]
     public void AnActionOfNoOperator_IsAnArgumentError()
     {
         var state = NewState();
