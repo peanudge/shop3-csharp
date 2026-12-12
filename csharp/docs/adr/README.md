@@ -73,3 +73,4 @@
 | [ADR-038](ADR-038-state-argument-index.md) | 대화형 상태 질의에 응답 시간 목표를 두고, 그 근거로 MixedState에 인자별 색인을 둔다 | APPROVED |
 | [ADR-039](ADR-039-applicable-actions.md) | 상태에서 적용 가능한 ground action은 `ApplicableActions`가 prover로 나열한다 | APPROVED |
 | [ADR-040](ADR-040-try-apply-failure-cause.md) | `OperatorApplication.TryApply`가 operator를 적용하지 못한 원인을 돌려준다 | PROPOSED |
+| [ADR-041](ADR-041-fluent-atoms-copy.md) | 상태의 가벼운 사본은 동적 atom만 복사한다 (`FluentPredicates`, `MixedState.FluentAtoms`) | PROPOSED |
