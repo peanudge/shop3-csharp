@@ -1,4 +1,4 @@
-# ADR-043: reducer의 상태 view와 고전 탐색의 시작점도 `ShopState`로 한다 — PROPOSED
+# ADR-043: reducer의 상태 view와 고전 탐색의 시작점도 `ShopState`로 한다 — APPROVED
 
 - 날짜: 2026-12-12
 - 관련: [ADR-010](ADR-010-state-journal-backtracking.md)(journal), [ADR-025](ADR-025-htn-engine-performance-settled.md), [ADR-027](ADR-027-lifted-classical-search.md), [ADR-039](ADR-039-applicable-actions.md)(답의 순서), [ADR-042](ADR-042-public-state-api.md), 근거 이슈 [#45](https://github.com/peanudge/shop3-csharp/issues/45)
