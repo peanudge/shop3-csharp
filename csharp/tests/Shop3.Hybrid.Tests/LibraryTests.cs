@@ -77,8 +77,9 @@ public class LibraryTests
             .ToList();
         Assert.Equal(["MaxStepsPerGoal"], properties);
         // No public option enums remain (the goal-search mode and the action ordering went with the depth-first path).
+        // The classical search and its limits are public for a search from a ShopState (ADR-043).
         var publicTypes = typeof(HybridOptions).Assembly.GetExportedTypes().Select(t => t.Name).Order(StringComparer.Ordinal);
-        Assert.Equal(["HybridDsl", "HybridOptions", "HybridShop3Library"], publicTypes);
+        Assert.Equal(["ClassicalGoalSearch", "ClassicalLimits", "HybridDsl", "HybridOptions", "HybridShop3Library"], publicTypes);
     }
 
     [Fact] public void MaxStepsPerGoalBelowOne_Throws()

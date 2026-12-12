@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Shop3\Shop3.csproj" />
+    <ProjectReference Include="..\..\src\Shop3.Hybrid\Shop3.Hybrid.csproj" />
   </ItemGroup>
 
 </Project>
