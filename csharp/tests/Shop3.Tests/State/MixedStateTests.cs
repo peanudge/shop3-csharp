@@ -34,12 +34,18 @@ public class MixedStateTests
         Assert.Equal(new[] { "(AT C 3)", "(AT B 2)", "(AT A 1)" }, C(s, "(at ?x ?y)"));
     }
 
+    // Changed by ADR-038 (argument index): a goal with a bound argument gets the atoms with that argument, in
+    // bucket order; a goal with none gets the whole bucket. The Lisp original returns the whole bucket for any goal
+    // with a variable.
     [Fact] public void GroundGoal_HitAndMiss_PartialVarReturnsAll()
     {
-        var s = Make("(at a 1)", "(at b 2)", "(at c 3)");
+        var s = Make("(at a 1)", "(at b 2)", "(at c 3)", "(at b 4)");
         Assert.Equal(new[] { "(AT B 2)" }, C(s, "(at b 2)"));
         Assert.Empty(C(s, "(at b 9)"));
-        Assert.Equal(new[] { "(AT C 3)", "(AT B 2)", "(AT A 1)" }, C(s, "(at b ?y)"));
+        Assert.Equal(new[] { "(AT B 4)", "(AT B 2)" }, C(s, "(at b ?y)"));
+        Assert.Equal(new[] { "(AT C 3)" }, C(s, "(at ?x 3)"));
+        Assert.Empty(C(s, "(at ?x 9)"));
+        Assert.Equal(new[] { "(AT B 4)", "(AT C 3)", "(AT B 2)", "(AT A 1)" }, C(s, "(at ?x ?y)"));
         Assert.True(s.Contains(R("(at b 2)")));
         Assert.False(s.Contains(R("(at b 9)")));
     }
@@ -183,5 +189,55 @@ public class MixedStateTests
         s.Delete(Symbol.Nil); // absent: no-op, nothing journaled
         Assert.Equal(before, s.Tag());
         Assert.Equal(new[] { "(NIL)" }, A(new MixedState([Symbol.Nil])));
+    }
+
+    // ADR-038 (argument index): these three pin the index.
+    [Fact] public void Index_AfterRetract_IsBucketFiltered()
+    {
+        var s = Make("(at a 1)", "(at b 2)", "(at c 1)", "(at d 3)");
+        var before = C(s, "(at ?x 1)");
+        var tag = s.Tag();
+        s.Delete(R("(at a 1)")); s.Add(R("(at e 1)")); s.Delete(R("(at c 1)")); s.Add(R("(at f 2)"));
+        Assert.Equal(new[] { "(AT E 1)" }, C(s, "(at ?x 1)"));
+        Assert.Equal(new[] { "(AT F 2)", "(AT B 2)" }, C(s, "(at ?x 2)"));
+        s.RetractTo(tag);
+        var all = C(s, "(at ?x ?y)");
+        Assert.Equal(all.Where(a => a.EndsWith(" 1)")).ToArray(), C(s, "(at ?x 1)"));
+        Assert.Equal(all.Where(a => a.EndsWith(" 2)")).ToArray(), C(s, "(at ?x 2)"));
+        Assert.Equal(all.Where(a => a.StartsWith("(AT C ")).ToArray(), C(s, "(at c ?y)"));
+        Assert.Equal(new[] { "(AT A 1)", "(AT C 1)" }, C(s, "(at ?x 1)")); // undone deletes come back at the front
+        Assert.Equal(before.OrderBy(a => a), C(s, "(at ?x 1)").OrderBy(a => a));
+        Assert.Empty(C(s, "(at e ?y)"));
+        Assert.Empty(C(s, "(at ?x 4)"));
+    }
+
+    [Fact] public void Index_NonGroundAtom_ScansWholePredicateUntilRemoved()
+    {
+        var s = Make("(at a 1)", "(at b 2)");
+        s.Add(R("(at ?x 3)"));
+        Assert.Equal(new[] { "(AT ?X 3)", "(AT B 2)", "(AT A 1)" }, C(s, "(at b ?y)"));
+        Assert.Equal(new[] { "(AT ?X 3)", "(AT B 2)", "(AT A 1)" }, C(s, "(at ?z 9)"));
+        s.Delete(R("(at ?x 3)"));
+        Assert.Equal(new[] { "(AT B 2)" }, C(s, "(at b ?y)"));
+        Assert.Empty(C(s, "(at ?z 9)"));
+
+        s.Add(R("(at c . ?rest)")); // a variable tail can match any further arguments
+        Assert.Equal(new[] { "(AT C . ?REST)", "(AT B 2)", "(AT A 1)" }, C(s, "(at ?x 2)"));
+        s.Delete(R("(at c . ?rest)"));
+        Assert.Equal(new[] { "(AT B 2)" }, C(s, "(at ?x 2)"));
+    }
+
+    [Fact] public void Index_SnapshotUnchangedWhenIndexListChanges()
+    {
+        var s = Make("(at a 1)", "(at b 2)", "(at c 1)");
+        var snapshot = s.Candidates(R("(at ?x 1)"));
+        s.Add(R("(at d 1)"));
+        s.Delete(R("(at a 1)"));
+        Assert.Equal(new[] { "(AT C 1)", "(AT A 1)" }, snapshot.Select(P).ToArray());
+        Assert.Equal(new[] { "(AT D 1)", "(AT C 1)" }, C(s, "(at ?x 1)"));
+        var again = s.Candidates(R("(at ?x 1)"));
+        s.RetractTo(0);
+        Assert.Equal(new[] { "(AT D 1)", "(AT C 1)" }, again.Select(P).ToArray());
+        Assert.Equal(new[] { "(AT A 1)", "(AT C 1)" }, C(s, "(at ?x 1)"));
     }
 }
