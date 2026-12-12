@@ -1,6 +1,7 @@
 # ADR-025: HTN 엔진의 성능은 지금 수준으로 확정한다. 성능만을 위해 고치지 않는다 — APPROVED
 
 - 날짜: 2026-12-11
+- 일부 대체됨(amended by): [ADR-038](ADR-038-state-argument-index.md)이 대화형 상태 질의 목표를 더하고, 그 근거로 `src/Shop3/State/MixedState.cs`에 인자별 색인을 허용한다. 그 범위에서는 ADR-038을 따른다.
 
 ## Context
 

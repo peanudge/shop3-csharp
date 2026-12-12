@@ -59,7 +59,7 @@
 | [ADR-022](ADR-022-hybrid-classical-goal-search.md) | goal task는 기본으로 고전 해결기(grounding + GBFS + h_FF)로 풀고, 풀 수 없으면 깊이 우선으로 푼다 | SUPERSEDED by ADR-023 |
 | [ADR-023](ADR-023-action-schema-goal-tasks.md) | goal task는 선언된 ActionSchema(`:action`)만으로 고전 탐색이 푼다. 깊이 우선 경로는 없다 | APPROVED |
 | [ADR-024](ADR-024-classical-search-term.md) | goal task 안의 탐색은 "고전 탐색(classical search)"이라고 부른다 | APPROVED |
-| [ADR-025](ADR-025-htn-engine-performance-settled.md) | HTN 엔진의 성능은 지금 수준으로 확정한다. 성능만을 위해 고치지 않는다 | APPROVED |
+| [ADR-025](ADR-025-htn-engine-performance-settled.md) | HTN 엔진의 성능은 지금 수준으로 확정한다. 성능만을 위해 고치지 않는다 | APPROVED (amended by ADR-038) |
 | [ADR-026](ADR-026-builder-types.md) | 빌더에서 type 계층을 선언하고 변수에 type을 붙인다 | APPROVED |
 | [ADR-027](ADR-027-lifted-classical-search.md) | 고전 탐색은 grounding하지 않는다. successor는 lifted로, h_FF는 목표 projection 위에서 | APPROVED |
 | [ADR-028](ADR-028-max-steps-per-goal-default.md) | `MaxStepsPerGoal`의 기본값은 100이다 | APPROVED |
@@ -70,3 +70,4 @@
 | [ADR-035](ADR-035-fallback-leaves-for-null-h.md) | projection 위의 h가 null이면 시작 state에서 참이던 atom에 대체 잎을 더해 다시 잰다 | APPROVED |
 | [ADR-036](ADR-036-helpful-actions-dual-queue.md) | 고전 탐색은 helpful action으로 만든 자식을 두 번째 open list에도 넣고, 두 list에서 번갈아 꺼낸다 | APPROVED |
 | [ADR-037](ADR-037-achiever-bindings-true-at-start.md) | 목표 projection은 achiever의 동적 precondition이 시작 state에서 모두 참인 binding이 있으면 그 binding만 넣는다 | APPROVED |
+| [ADR-038](ADR-038-state-argument-index.md) | 대화형 상태 질의에 응답 시간 목표를 두고, 그 근거로 MixedState에 인자별 색인을 둔다 | APPROVED |
