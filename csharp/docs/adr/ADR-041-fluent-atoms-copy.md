@@ -1,4 +1,4 @@
-# ADR-041: 상태의 가벼운 사본은 동적 atom만 복사한다 (`FluentPredicates`, `MixedState.FluentAtoms`) — PROPOSED
+# ADR-041: 상태의 가벼운 사본은 동적 atom만 복사한다 (`FluentPredicates`, `MixedState.FluentAtoms`) — APPROVED
 
 - 날짜: 2026-12-12
 - 관련: [ADR-010](ADR-010-state-journal-backtracking.md)(state journal), [ADR-038](ADR-038-state-argument-index.md)(대화형 상태 질의), 근거 이슈 [#38](https://github.com/peanudge/shop3-csharp/issues/38)

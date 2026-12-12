@@ -1,4 +1,4 @@
-# ADR-040: `OperatorApplication.TryApply`가 operator를 적용하지 못한 원인을 돌려준다 — PROPOSED
+# ADR-040: `OperatorApplication.TryApply`가 operator를 적용하지 못한 원인을 돌려준다 — APPROVED
 
 - 날짜: 2026-12-12
 - 관련: [ADR-001](ADR-001-lisp-shop3-as-oracle.md)(Lisp 원본과 같은 동작), [ADR-039](ADR-039-applicable-actions.md)(상태에서 가능한 행동 나열), 근거 이슈 [#37](https://github.com/peanudge/shop3-csharp/issues/37)

@@ -1,4 +1,4 @@
-# ADR-042: 엔진 밖에서 상태를 묻고 바꾸는 공개 API는 `ShopState` 하나로 감싼다 — PROPOSED
+# ADR-042: 엔진 밖에서 상태를 묻고 바꾸는 공개 API는 `ShopState` 하나로 감싼다 — APPROVED
 
 - 날짜: 2026-12-12
 - 관련: [ADR-010](ADR-010-state-journal-backtracking.md)(state journal), [ADR-025](ADR-025-htn-engine-performance-settled.md)(`Bindings`/`Substitution`), [ADR-039](ADR-039-applicable-actions.md), [ADR-040](ADR-040-try-apply-failure-cause.md), [ADR-041](ADR-041-fluent-atoms-copy.md), 근거 이슈 [#39](https://github.com/peanudge/shop3-csharp/issues/39)
