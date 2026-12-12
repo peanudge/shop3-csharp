@@ -22,6 +22,18 @@ public class BlockerLabTests
     static Lab Make(int busyArms, int nests = 8, int labware = 4) =>
         Make(BlockerLab.BuildProblem(busyArms, nests, labware), BlockerLab.Goal.Sexpr);
 
+    static Lab MakeHand(int free, int occupied) =>
+        Make(BlockerLab.BuildHandProblem(free, occupied), BlockerLab.HandGoal.Sexpr);
+
+    static Grounding Project(Lab lab)
+    {
+        var statics = StaticAnalysis.Of(lab.Domain);
+        return GoalProjection.Build(Grounder.Compile(lab.Domain, statics), statics, lab.Prover, lab.Start, lab.Goal,
+            ClassicalLimits.Default, () => { });
+    }
+
+    static List<string> Heads(Grounding g) => g.Actions.Select(a => SExprPrinter.Prin1(a.Head)).Order().ToList();
+
     static Lab MakeSwap(int busyArms, int nests = 8, int labware = 4) =>
         Make(BlockerLab.BuildSwapProblem(busyArms, nests, labware), BlockerLab.SwapGoal.Sexpr);
 
@@ -127,6 +139,35 @@ public class BlockerLabTests
 
         Assert.Equal(3, h);
         Assert.Equal(["(OCCUPIED ARM1 FALSE)"], needed.Select(id => SExprPrinter.Prin1(g.Atoms.Atom(id))));
+    }
+
+    [Fact]
+    public void Hand_SomeFreePlace_OnlyFreePlacesAreBound()
+    {
+        // Putting x down binds the place. With e1 free at the start, the occupied places o1..o20 are not bound, so
+        // none of them becomes a "clear o_i" subgoal pulling in the pick of w_i (ADR-037).
+        var g = Project(MakeHand(free: 1, occupied: 20));
+
+        Assert.Equal(["(!PICK F1 SRC ARM1)", "(!PLACE X E1 ARM1)"], Heads(g).Where(h => !h.StartsWith("(LEAF")));
+    }
+
+    [Fact]
+    public void Hand_NoFreePlace_EveryPlaceIsBound()
+    {
+        // No binding holds at the start: every place is bound, as before ADR-037, and clearing one is a subgoal.
+        var g = Project(MakeHand(free: 0, occupied: 2));
+
+        Assert.Contains("(!PLACE X O1 ARM1)", Heads(g));
+        Assert.Contains("(!PLACE X O2 ARM1)", Heads(g));
+        Assert.Contains("(!PICK W1 O1 ARM1)", Heads(g));
+    }
+
+    [Fact]
+    public void Hand_SomeFreePlace_PutsDownAndPicks()
+    {
+        var (plan, _) = Search(MakeHand(free: 1, occupied: 20), budget: 100);
+
+        Assert.Equal(["(!PLACE X E1 ARM1)", "(!PICK F1 SRC ARM1)"], plan!.Select(h => SExprPrinter.Prin1(h)));
     }
 
     [Fact]

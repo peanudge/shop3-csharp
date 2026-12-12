@@ -310,6 +310,7 @@ goal method로 풀리지 않으면, goal task는 **고전 탐색(classical searc
   - 예전 방식(grounding)은 가능한 action을 미리 다 만들었다. 비유하면 함수를 가능한 인자마다 미리 호출해 표로 만들어 두는 것이다. 객체가 많으면 그 표가 수십만 줄이 되어 계획하지 못했다(`docs/evaluation/benchmark.md`의 랙 실험실).
 - **목표 projection** — "목표를 이루는 데 관련된 action은?"
   - `Plans`를 부를 때마다 한 번, 목표의 거짓인 atom에서 거꾸로 그것을 만드는 action을 찾아 작은 ground action 집합을 만든다. h_FF만 이 집합을 쓴다. 탐색 자체는 lifted successor로 하므로, projection에 없는 action도 계획에 쓸 수 있다.
+  - 목표가 정해 주지 않는 선택(예: 든 물체를 어디에 놓을지)은 시작 state에서 바로 할 수 있는 것이 있으면 그것만 넣는다. 빈 자리가 있는데 찬 자리까지 넣으면, 자리마다 "그 자리를 비워라"가 하위 목표가 되어 projection이 연쇄로 커진다(ADR-037).
 - **GBFS**(greedy best-first search) — "지금까지 본 state 중 목표에 가장 가까워 보이는 것은?"
   - 그 state를 펼쳐 다음 state들을 목록에 넣고, 다시 목록 전체에서 가장 가까워 보이는 state를 고른다.
   - 깊이 우선과 다른 점: 깊이 우선은 막히면 바로 직전 갈림길로 되돌아간다. GBFS는 되돌아가지 않고, 지금까지 본 갈림길 전부 중 가장 유망한 곳으로 건너뛴다. 같은 state는 한 번만 펼친다(더 짧은 경로로 닿으면 다시 펼친다).

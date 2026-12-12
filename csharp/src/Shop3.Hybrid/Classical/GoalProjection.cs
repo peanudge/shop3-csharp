@@ -195,8 +195,27 @@ internal static class GoalProjection
             }
         }
 
-        bool Bind(Achiever achiever, Conjunction conjunction, Bindings b) =>
-            Join(conjunction.Literals, b, complete => Emit(achiever, conjunction, complete));
+        /// <summary>
+        /// Emits the achievers of one action conjunction for a target (ADR-037). When some complete binding makes every
+        /// dynamic precondition hold at the start, only those bindings are emitted: the others would queue subgoals h_FF
+        /// does not need (to put a held piece down, one free place is enough, and each occupied place would become a
+        /// "clear this place" subgoal pulling in what sits there). Otherwise every binding is emitted. The rule is
+        /// <see cref="SeedJointly"/>'s, applied to achievers. True when some complete binding was reached.
+        /// </summary>
+        bool Bind(Achiever achiever, Conjunction conjunction, Bindings b)
+        {
+            var complete = new List<Bindings>();
+            bool any = Join(conjunction.Literals, b, complete.Add);
+            var holding = complete.Where(HoldsAtStart).ToList();
+            foreach (var c in holding.Count > 0 ? holding : complete) Emit(achiever, conjunction, c);
+            return any;
+
+            bool HoldsAtStart(Bindings c) => conjunction.DynamicPositives.All(l =>
+            {
+                var atom = Unifier.Substitute(l, c);
+                return Unifier.IsGround(atom) && start.Contains(atom);
+            });
+        }
 
         /// <summary>
         /// Binds the literals from the start state, calling <paramref name="complete"/> for each complete binding. A

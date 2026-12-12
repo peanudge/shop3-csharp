@@ -387,6 +387,22 @@ achiever의 정적 나머지 join을 (연언, 증명한 literal, 묶인 값)으�
 - "계획 없음"은 5초 안에 찾지 못한 것이다. 계획 길이는 찾은 경우 모두 같았다.
 - 첫 시제품은 추천을 가리기 위해 자식마다 state 전체를 부모와 비교했다. 그러면 자식이 많은 RackSlot에서 h 시간이 16 → 92 ms, 랙 16/720/16에서 9 → 33 ms로 늘었다. successor가 add한 atom id를 함께 내게 바꾼 뒤(`Successor.Added`)에는 17 ms와 11 ms로, 변경 전과 같다.
 
+### achiever binding을 시작 state에서 참인 것으로 좁히기 (ADR-037)
+
+"손에 물체를 든 채 시작하는 문제에서 projection이 찬 자리 수만큼 커지는가, 규칙이 막아 주나?"를 잰 것이다(2026-12-12, 위와 같은 기기, Release, 웜업 뒤 3회 중 중앙값). master `e4f00c7`과 같은 측정 코드로 번갈아 돌렸다. 측정 코드는 임시 테스트로 돌리고 지웠다. 회귀 시험은 `BlockerLabTests`의 `Hand_*`다.
+
+- `BlockerLab.BuildHandProblem(free, occupied, elsewhere)`: arm1이 x를 든 채 시작하고 src의 f1을 집어야 한다(2단계). 팔이 닿는 빈 자리 `free`곳, 찬 자리 `occupied`곳, 닿지 않는 빈 자리 `elsewhere`곳이다. 닿지 않는 자리가 많아야 join이 `reachable`을 먼저 골라 찬 자리까지 묶는다(Bioflow와 같은 모양).
+
+| 빈 / 찬 / 닿지 않는 자리 | projection action (전 → 후) | projection + 탐색 (전 → 후) |
+|---|--:|--:|
+| 1 / 50 / 500 | 156 → **5** | 18 → **9** ms |
+| 1 / 200 / 2,000 | 606 → **5** | 75 → **44** ms |
+| 5 / 400 / 4,000 | 1,214 → **13** | 130 → **79** ms |
+| 0 / 30 / 300 | 94 → 94 | 같음 (참인 binding이 없어 모두 넣음) |
+
+- PickLab, 랙 실험실, RackSlot, BlockerLab(막는 물체, 자리 바꾸기)은 확장 수와 계획이 같았다. 시간 차이는 측정 잡음 범위다.
+- Bioflow 73문제(#33, master `e4f00c7` 기준): 해결 67 → 73. passage 6문제가 0.17~0.28초에 풀렸고(projection 23~28 ms), 기존 67문제의 펼침 수는 같았다. 시간은 중앙값 1.01배였다.
+
 ### 기록: 810d7a9 시점 측정 (Classical vs DepthFirst)
 
 ADR-022 때의 측정이다. 그때는 goal task가 operator를 추측해서 쓰는 고전 탐색(Classical)과 깊이 우선 경로(DepthFirst)를 골라 쓸 수 있었다. 깊이 우선 경로는 ADR-023에서 없어졌으므로 이 표는 다시 잴 수 없다. 기록으로만 남긴다.
