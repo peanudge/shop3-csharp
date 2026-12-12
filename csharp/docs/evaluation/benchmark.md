@@ -92,6 +92,20 @@ python3 scripts/bench/gen-lab.py --positions 16384 --empty 32 --moves 8 --out je
 - RackLab은 precondition의 앞쪽 literal에 묶인 인자가 없어 색인을 쓰지 못한다. 비용은 literal 순서에서 온다. RackLab 8랙 이상은 색인이 있어도 60초 안에 끝나지 않았다.
 - 엔진을 복사해 쓰는 SLAB shop3-lwr에서 잰 값(#35): 계획 하나의 모든 상태 나열이 전체 중앙값 232 → 16–20 ms, ScaleLab 2,202–2,249 → 77–89 ms, Bioflow passage 547 → 36–40 ms. 계획 검사와 HTN refinement는 차이가 없었다.
 
+## 단계마다 남기는 상태 사본: 동적 atom만 복사 (ADR-041, 이슈 #38)
+
+"계획 하나를 걸으며 단계마다 상태 사본을 남기는 데 얼마나 드나?"를 잰 것이다(2026-12-12, 위와 같은 기기, Release, 웜업 1회 뒤 7회 중 중앙값). 위 행동 나열 측정과 같은 임시 콘솔 앱에서, 계획의 각 상태(시작과 끝 포함)마다 `Atoms()`와 `FluentAtoms(fluents)`를 한 번씩 불렀다.
+
+| 문제 | 상태 | atom / 동적 atom | `Atoms()` 상태당 | `FluentAtoms()` 상태당 |
+|---|--:|--:|--:|--:|
+| PickLab 20×30/400 load 1 | 4 | 19,442 / 1,000 | 0.257 ms | 0.018 ms |
+| PickLab 20×30/400 load 2 | 7 | 19,442 / 1,000 | 0.118 ms | 0.007 ms |
+| RackLab 4랙 / 4 tube | 13 | 1,323 / 391 | 0.017 ms | 0.007 ms |
+| RackLab 8랙 / 4 tube | 13 | 2,687 / 779 | 0.034 ms | 0.012 ms |
+| BlockerLab 자리 바꾸기, 바쁜 팔 4 | 7 | 93 / 58 | 0.001 ms | 0.001 ms |
+
+- 줄어드는 정도는 정적 atom의 비율을 따른다. PickLab은 도달 관계(`reachable`)가 정적 atom의 대부분이다.
+
 ## HybridShop3 goal task: action으로 푸는 고전 탐색
 
 "목표만 주면, 고전 계획처럼 type으로 action을 줄이고 GBFS로 빠르게 찾나?"를 잰 것이다. 예제는 `samples/GettingStarted/Examples/HybridClassicalExample.cs`이고, `dotnet run -c Release --project samples/GettingStarted`로 다시 잴 수 있다 (2026-12-11, ADR-026 빌더 type으로 예제를 다시 쓴 뒤).

@@ -245,4 +245,26 @@ internal sealed class MixedState
             result.AddRange(Reversed(buckets[predicateOrder[p]].Items));
         return result;
     }
+
+    /// <summary>
+    /// The atoms of <paramref name="fluents"/>' predicates, those planning can change (ADR-041), in the order of
+    /// <see cref="Atoms()"/>. A new list each call, unaffected by later changes to the state. It copies only those
+    /// atoms: the atoms of every other predicate stay as the problem started them, so a caller that keeps a copy of the
+    /// state after every step takes them once, with <see cref="StaticAtoms"/>.
+    /// </summary>
+    public IReadOnlyList<object> FluentAtoms(FluentPredicates fluents) => Atoms(fluents.Contains);
+
+    /// <summary>
+    /// The atoms of every predicate not in <paramref name="fluents"/>, in the order of <see cref="Atoms()"/>. Together
+    /// with <see cref="FluentAtoms"/> they are <see cref="Atoms()"/>.
+    /// </summary>
+    public IReadOnlyList<object> StaticAtoms(FluentPredicates fluents) => Atoms(p => !fluents.Contains(p));
+
+    IReadOnlyList<object> Atoms(Func<object, bool> predicate)
+    {
+        var result = new List<object>();
+        for (int p = predicateOrder.Count - 1; p >= 0; p--)
+            if (predicate(predicateOrder[p])) result.AddRange(Reversed(buckets[predicateOrder[p]].Items));
+        return result;
+    }
 }
