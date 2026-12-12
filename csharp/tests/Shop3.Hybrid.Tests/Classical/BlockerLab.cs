@@ -90,6 +90,44 @@ internal static class BlockerLab
             Fact("occupied", "arm1", "false"),
         ], SwapGoal, busyArms, nests, labware);
 
+    /// <summary>The hand goal: <c>arm1</c> holds <c>f1</c>.</summary>
+    public static Cond HandGoal => Fact("location", "f1", "arm1");
+
+    /// <summary>
+    /// <c>arm1</c> starts holding <c>x</c> and must pick <c>f1</c> from <c>src</c> (<see cref="HandGoal"/>): it has to
+    /// put <c>x</c> down first, on any free place. It reaches <paramref name="free"/> empty places <c>e1..</c> and
+    /// <paramref name="occupied"/> places <c>o1..</c> holding <c>w1..</c>. Issue #24's passage steps: putting the held
+    /// piece down can bind every place, and each occupied one asks to clear that place. Like the Bioflow lab, most
+    /// places (<paramref name="elsewhere"/> empty ones <c>far1..</c>) are out of <c>arm1</c>'s reach, so
+    /// <c>occupied</c> has more facts than <c>reachable</c> and the join binds the place by reachability first
+    /// (ADR-030).
+    /// </summary>
+    public static Problem BuildHandProblem(int free, int occupied, int elsewhere = 100)
+    {
+        var facts = new List<Atom>
+        {
+            Fact("reachable", "arm1", "src"),
+            Fact("location", "f1", "src"),
+            Fact("occupied", "src", "true"),
+            Fact("location", "x", "arm1"),
+            Fact("occupied", "arm1", "true"),
+        };
+        for (int i = 1; i <= free; i++)
+        {
+            facts.Add(Fact("reachable", "arm1", $"e{i}"));
+            facts.Add(Fact("occupied", $"e{i}", "false"));
+        }
+        for (int i = 1; i <= occupied; i++)
+        {
+            facts.Add(Fact("reachable", "arm1", $"o{i}"));
+            facts.Add(Fact("occupied", $"o{i}", "true"));
+            facts.Add(Fact("location", $"w{i}", $"o{i}"));
+        }
+        for (int i = 1; i <= elsewhere; i++)
+            facts.Add(Fact("occupied", $"far{i}", "false"));
+        return Build(facts, HandGoal, busyArms: 0, nests: 0, labware: 0);
+    }
+
     static Problem Build(List<Atom> facts, Cond goal, int busyArms, int nests, int labware)
     {
         for (int a = 2; a <= busyArms + 1; a++)
