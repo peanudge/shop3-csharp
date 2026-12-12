@@ -4,7 +4,7 @@
 - 대체: [ADR-023](ADR-023-action-schema-goal-tasks.md)의 "ADR-022에서 이어받는 고전 탐색 결정" 중 **grounding**, **고전 탐색 state**, **GBFS의 후보 순서**, **h_FF**, **취소와 시간** 항목과, "grounding할 수 없을 때"의 크기 상한(`ClassicalLimits`) 항목. 나머지 ADR-023의 결정은 그대로 유효하다.
 - 일부 대체됨: [ADR-030](ADR-030-cost-based-join-order.md)이 아래 **join 순서**, **후보 순서**, projection의 literal 순서를 비용 기반 순서로 바꾼다. 그 항목은 ADR-030을 따른다.
 - 일부 대체됨: [ADR-033](ADR-033-indexed-join-for-successors.md)이 successor의 양의 literal을 prover 대신 인자 색인 join으로 찾게 한다.
-- 일부 대체: [ADR-035](ADR-035-fallback-leaves-for-null-h.md)가 h가 ∞인 state를 대체 잎으로 다시 잰다. [ADR-036](ADR-036-helpful-actions-dual-queue.md)이 open list를 둘로 나눈다. [ADR-037](ADR-037-achiever-bindings-true-at-start.md)(PROPOSED)이 achiever의 binding을 시작 state에서 참인 것으로 좁힌다.
+- 일부 대체: [ADR-035](ADR-035-fallback-leaves-for-null-h.md)가 h가 ∞인 state를 대체 잎으로 다시 잰다. [ADR-036](ADR-036-helpful-actions-dual-queue.md)이 open list를 둘로 나눈다. [ADR-037](ADR-037-achiever-bindings-true-at-start.md)이 achiever의 binding을 시작 state에서 참인 것으로 좁힌다.
 - 관련: [ADR-021](ADR-021-goal-task-definition.md)(goal task의 정의), [ADR-024](ADR-024-classical-search-term.md)(용어), [ADR-025](ADR-025-htn-engine-performance-settled.md)(HTN 엔진 성능 확정, 고전 탐색은 범위 밖), [ADR-026](ADR-026-builder-types.md)(type atom을 precondition 앞에 둔다), 근거 이슈 [#21](https://github.com/peanudge/shop3-csharp/issues/21)
 
 ## Context
@@ -75,7 +75,7 @@ projection은 14~46개 action이었고, h_FF 1회는 0.04~0.3 ms였다. 기존 h
 - `Plans`를 부를 때마다 그때 state(시작 state)에서 목표 projection을 한 번 만든다. 목표 projection은 h_FF만을 위한 작은 ground action 집합이다.
   - `g`를 DNF로 바꾸고, 각 연언의 양의 ground 동적 atom 중 시작 state에서 거짓인 것을 하위 목표로 둔다.
   - 변수가 있는 연언은 양의 literal을 join 순서로 **함께** 시작 state에서 증명한다(아래 action 연언과 같은 규칙). 그래서 정적 literal이 변수를 묶는다. 예: `(and (tube-in t1 ?s) (slot-of ?s rack8))`의 `?s`는 rack8의 slot들이 된다. 모든 동적 atom이 참인 묶음이 있을 때만 그 연언을 "이미 참"으로 본다. 아니면 묶음마다 거짓인 ground 동적 atom을 하위 목표로 둔다. literal 하나씩 따로 보면 `(tube-in t1 r7s1)`이 참이라 목표가 이미 참으로 보이고, h가 모든 노드에서 "모름"이 된다(2026-12-11 최종 리뷰 I1).
-  - 하위 목표 atom마다, 그것을 add effect(평범한 atom인 것만)로 만드는 action과 그 action의 DNF 연언을 찾는다. 연언의 양의 literal을 join 순서로 하나씩 시작 state에서 증명해서 변수를 묶는다. 시작 state에 맞는 사실이 없는 동적 literal은 묶지 않고 하위 목표로 남긴다. 정적 literal은 반드시 맞아야 한다. (ADR-037(PROPOSED): 동적 precondition이 모두 참인 binding이 있으면 그것만 넣는다.)
+  - 하위 목표 atom마다, 그것을 add effect(평범한 atom인 것만)로 만드는 action과 그 action의 DNF 연언을 찾는다. 연언의 양의 literal을 join 순서로 하나씩 시작 state에서 증명해서 변수를 묶는다. 시작 state에 맞는 사실이 없는 동적 literal은 묶지 않고 하위 목표로 남긴다. 정적 literal은 반드시 맞아야 한다. (ADR-037: 동적 precondition이 모두 참인 binding이 있으면 그것만 넣는다.)
   - 이렇게 만든 ground action의 동적 precondition 중 시작 state에서 거짓인 것은 다시 하위 목표가 된다. 새 하위 목표가 없을 때까지 반복한다.
   - projection 안에서 그것을 만드는 action이 없는 atom은 거짓이면 action 하나 값으로 친다("낙관적 잎").
 - h_FF는 지금의 카운터 방식을 projection 위에서 그대로 쓴다. `not`은 완화할 때 참으로 둔다.

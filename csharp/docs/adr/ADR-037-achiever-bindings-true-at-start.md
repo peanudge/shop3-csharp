@@ -1,4 +1,4 @@
-# ADR-037: 목표 projection은 achiever의 동적 precondition이 시작 state에서 모두 참인 binding이 있으면 그 binding만 넣는다 — PROPOSED
+# ADR-037: 목표 projection은 achiever의 동적 precondition이 시작 state에서 모두 참인 binding이 있으면 그 binding만 넣는다 — APPROVED
 
 - 날짜: 2026-12-12
 - 대체: [ADR-027](ADR-027-lifted-classical-search.md)의 "목표 projection과 h_FF" 중 achiever를 묶는 항목. 지금까지는 achiever 연언의 binding을 모두 넣었다. 이제는 그중 동적 precondition이 시작 state에서 모두 참인 binding이 있으면 그것만 넣는다. 나머지 ADR-027의 결정은 그대로 유효하다.
