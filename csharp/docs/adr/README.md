@@ -70,4 +70,4 @@
 | [ADR-035](ADR-035-fallback-leaves-for-null-h.md) | projection 위의 h가 null이면 시작 state에서 참이던 atom에 대체 잎을 더해 다시 잰다 | APPROVED |
 | [ADR-036](ADR-036-helpful-actions-dual-queue.md) | 고전 탐색은 helpful action으로 만든 자식을 두 번째 open list에도 넣고, 두 list에서 번갈아 꺼낸다 | APPROVED |
 | [ADR-037](ADR-037-achiever-bindings-true-at-start.md) | 목표 projection은 achiever의 동적 precondition이 시작 state에서 모두 참인 binding이 있으면 그 binding만 넣는다 | APPROVED |
-| [ADR-038](ADR-038-state-argument-index.md) | 대화형 상태 질의에 응답 시간 목표를 두고, 그 근거로 MixedState에 인자별 색인을 둔다 | PROPOSED |
+| [ADR-038](ADR-038-state-argument-index.md) | 대화형 상태 질의에 응답 시간 목표를 두고, 그 근거로 MixedState에 인자별 색인을 둔다 | APPROVED |
