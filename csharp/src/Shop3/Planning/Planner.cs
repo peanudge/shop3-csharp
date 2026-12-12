@@ -325,11 +325,33 @@ internal sealed class Planner
         var taskBody = TaskReduction.GetTaskBody(task1);
         if (options.TaskReducer is { } reducer && taskName is Symbol claimed && reducer.Claims(claimed))
         {
-            var context = new TaskReductionContext(domain, prover, state, task1, taskBody, inUnifier, CheckLimits);
-            foreach (var c in reducer.Reduce(context)) // a later candidate may follow: always (let ((*more-tasks-p* t)) ...)
-                if (ApplyReduction(task1, c.Reduction, c.Label, c.Unifier, tasks, topTasks, partialPlan, partialPlanCost, depth, protections, moreWork: true))
-                    return;
-            return;
+            var context = new TaskReductionContext(domain, prover, state, task1, taskBody, inUnifier, CheckLimits) { Protections = protections };
+            // ADR-043: the context's View is usable only while the reducer's code runs, never while the search below a
+            // candidate runs nor after the reduction is done. The loop is foreach's, with the lease around the reducer.
+            var lease = context.Lease;
+            IEnumerator<TaskReductionCandidate>? candidates = null;
+            try
+            {
+                candidates = reducer.Reduce(context).GetEnumerator();
+                while (true)
+                {
+                    lease.Active = true;
+                    bool more;
+                    try { more = candidates.MoveNext(); }
+                    finally { lease.Active = false; }
+                    if (!more) return;
+                    var c = candidates.Current;
+                    // a later candidate may follow: always (let ((*more-tasks-p* t)) ...)
+                    if (ApplyReduction(task1, c.Reduction, c.Label, c.Unifier, tasks, topTasks, partialPlan, partialPlanCost, depth, protections, moreWork: true))
+                        return;
+                }
+            }
+            finally
+            {
+                lease.Active = true;
+                try { candidates?.Dispose(); }
+                finally { lease.Active = false; }
+            }
         }
         // ADR-018: goal tasks are HybridShop3's, even when the domain has :GOAL methods (the Lisp takes the method path).
         if (ReferenceEquals(taskName, GoalTaskName))
