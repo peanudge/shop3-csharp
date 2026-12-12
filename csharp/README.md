@@ -22,6 +22,8 @@ dotnet run --project src/Shop3.Cli -- plan samples/GettingStarted/delivery.domai
 
 안내서: [docs/getting-started.md](docs/getting-started.md). JSON 도메인 언어: [docs/json-format.md](docs/json-format.md).
 
+계획을 찾지 않고 상태를 직접 묻고 바꾸려면(계획 검사, 시뮬레이션, 행동 추천) `Shop3Library.CreateState`가 돌려주는 `ShopState`를 쓴다. `Holds`, `Satisfiers`, `TryApply`(실패 원인 포함), `Tag`/`RetractTo`, `FluentAtoms`, `ApplicableActions`를 제공한다. 예: [tests/Shop3.Scenarios/ShopStateScenarios.cs](tests/Shop3.Scenarios/ShopStateScenarios.cs). 결정: [ADR-042](docs/adr/ADR-042-public-state-api.md).
+
 ## 폴더
 
 | 경로 | 내용 |

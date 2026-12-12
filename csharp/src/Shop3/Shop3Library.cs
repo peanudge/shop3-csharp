@@ -192,6 +192,25 @@ public sealed class Shop3Library
         return new Planner(domain, new Evaluator(functions), options, cancellationToken).Run(Canonical(problem));
     }
 
+    /// <summary>
+    /// A <see cref="ShopState"/> of <paramref name="domainName"/>'s domain holding <paramref name="atoms"/>, to ask and
+    /// change the way the planner does (ADR-042). It uses the domain's functions, then this library's.
+    /// </summary>
+    public ShopState CreateState(string domainName, IEnumerable<object> atoms) => CreateState(GetDomain(domainName), atoms);
+
+    /// <summary>A <see cref="ShopState"/> of <paramref name="domain"/> holding <paramref name="atoms"/> (ADR-042).</summary>
+    public ShopState CreateState(Domain domain, IEnumerable<object> atoms) =>
+        new(domain, domain.LocalFunctions.IsEmpty ? Functions : domain.LocalFunctions.Over(Functions), atoms);
+
+    /// <summary>
+    /// A <see cref="ShopState"/> holding <paramref name="problem"/>'s initial state, of the problem's domain or, if it
+    /// names none, the last domain defined (ADR-042). The problem's tasks are not used.
+    /// </summary>
+    public ShopState CreateState(Problem problem) =>
+        CreateState(problem.DomainName.Length > 0 ? GetDomain(problem.DomainName)
+            : LastDomain ?? throw new InvalidOperationException("The problem does not specify a domain and none is defined."),
+            problem.State);
+
     public PlanResult FindPlans(string problemName, PlanOptions? options = null, CancellationToken cancellationToken = default) =>
         FindPlans(GetProblem(problemName), options, cancellationToken);
 
