@@ -73,6 +73,25 @@ python3 scripts/bench/gen-lab.py --positions 16384 --empty 32 --moves 8 --out je
 - 단일 도메인 측정, `:which :first`만 측정.
 - 시간은 3회 중 최솟값이며 실행 간 편차가 있다.
 
+## 상태에서 가능한 행동 나열: MixedState 인자별 색인 (ADR-038, 이슈 #35)
+
+"계획 경로의 각 상태에서 적용 가능한 행동을 prover로 모두 나열하는 데 얼마나 걸리나?"를 잰 것이다. 엔진을 임베드해 계획 검사와 행동 추천에 쓸 때의 작업이다. HTN 탐색이 아니다.
+
+- 2026-12-12, 위와 같은 기기, Release. 웜업 1회 뒤 3회 중 중앙값.
+- 방법: 고전 탐색으로 계획을 하나 찾는다. 그 계획을 단계마다 적용하면서, 각 상태(시작과 끝 포함)에서 domain의 operator마다 precondition의 satisfier를 `TheoremProver.FindSatisfiers(justOne: false)`로 모두 구하고 head를 묶는다. 시간은 나열만 센다. 측정 코드는 저장소 밖의 임시 콘솔 앱(테스트 픽스처 `PickLab`, `RackLab`, `BlockerLab`을 함께 컴파일)으로 돌렸다.
+- 원본은 master `7b8f3e2`의 `MixedState`다. 같은 측정 코드로 파일만 바꿔 쟀다.
+
+| 문제 | 상태 / 행동 | 원본 | 색인 | 배수 |
+|---|--:|--:|--:|--:|
+| PickLab 20×30/400 load 1 | 4 / 1,917 | 1,365 ms | 45 ms | ×30 |
+| PickLab 20×30/400 load 2 | 7 / 3,416 | 2,508 ms | 63 ms | ×40 |
+| BlockerLab 자리 바꾸기, 바쁜 팔 4 | 7 / 133 | 2.1 ms | 0.9 ms | ×2.3 |
+| RackLab 4랙 / 4 tube | 13 / 910 | 5,748 ms | 5,870 ms | 같음 |
+
+- 프로파일(`dotnet-trace collect --profile cpu-sampling`, PickLab load 2, 원본): `TheoremProver.Dispatch` 포함 90.7%, `Unifier.UnifyRaw` 포함 59.3%(자체 32.2%), `MixedState.Candidates` 자체 0.26%. 비용은 `Candidates`가 predicate 전체를 내준 뒤 후보마다 하는 unify다. 색인을 넣은 뒤에는 prover 함수가 자체 시간 상위 8개에서 사라졌다.
+- RackLab은 precondition의 앞쪽 literal에 묶인 인자가 없어 색인을 쓰지 못한다. 비용은 literal 순서에서 온다. RackLab 8랙 이상은 색인이 있어도 60초 안에 끝나지 않았다.
+- 엔진을 복사해 쓰는 SLAB shop3-lwr에서 잰 값(#35): 계획 하나의 모든 상태 나열이 전체 중앙값 232 → 16–20 ms, ScaleLab 2,202–2,249 → 77–89 ms, Bioflow passage 547 → 36–40 ms. 계획 검사와 HTN refinement는 차이가 없었다.
+
 ## HybridShop3 goal task: action으로 푸는 고전 탐색
 
 "목표만 주면, 고전 계획처럼 type으로 action을 줄이고 GBFS로 빠르게 찾나?"를 잰 것이다. 예제는 `samples/GettingStarted/Examples/HybridClassicalExample.cs`이고, `dotnet run -c Release --project samples/GettingStarted`로 다시 잴 수 있다 (2026-12-11, ADR-026 빌더 type으로 예제를 다시 쓴 뒤).

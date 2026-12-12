@@ -8,6 +8,8 @@ namespace Shop3.State;
 /// FRONT of its predicate's list, and undoing a delete re-inserts at the front. Ground membership is O(1)
 /// via a hash set using Lisp EQUAL semantics. Predicate buckets are never removed (as in the Lisp
 /// hash-table), which fixes the order in which <see cref="Atoms"/> reports predicates.
+/// ADR-038 adds an argument index, so <see cref="Candidates"/> looks up a goal's bound argument instead of scanning
+/// the predicate.
 /// </summary>
 internal sealed class MixedState
 {
@@ -16,6 +18,7 @@ internal sealed class MixedState
     {
         public List<object> Items = [];
         public bool Shared; // a Candidates() snapshot references Items; clone before mutating
+        public int Unindexed; // predicate buckets only: atoms the argument index cannot answer for (ADR-038)
         public List<object> Mutable()
         {
             if (Shared) { Items = new List<object>(Items); Shared = false; }
@@ -60,6 +63,59 @@ internal sealed class MixedState
     readonly List<object> predicateOrder = []; // first-insertion order, like the Lisp hash-table
     readonly List<(bool Added, object Atom)> journal = [];
 
+    // ADR-038: (predicate, argument position, argument) -> the predicate's atoms with that argument at that
+    // position. Each list gets the same back-to-front inserts and removes as its predicate's bucket, so it is the bucket
+    // filtered with its order kept, and the prover's answers keep their order.
+    readonly record struct IndexKey(object Predicate, int Position, object Argument);
+
+    sealed class IndexKeyComparer : IEqualityComparer<IndexKey>
+    {
+        public static readonly IndexKeyComparer Instance = new();
+        public bool Equals(IndexKey a, IndexKey b) =>
+            a.Position == b.Position && Cmp.Equals(a.Predicate, b.Predicate) && Cmp.Equals(a.Argument, b.Argument);
+        public int GetHashCode(IndexKey k) => HashCode.Combine(Cmp.GetHashCode(k.Predicate), k.Position, Cmp.GetHashCode(k.Argument));
+    }
+
+    readonly Dictionary<IndexKey, Bucket> index = new(IndexKeyComparer.Instance);
+
+    // An atom the index can answer for: a proper list with no variable argument. Any other atom (a variable argument, a
+    // variable or dotted tail) can match a goal whatever the goal's bound arguments are, so its predicate is scanned.
+    static bool Indexable(object atom)
+    {
+        var t = ((Cons)atom).Cdr;
+        for (; t is Cons c; t = c.Cdr)
+            if (c.Car is Symbol { IsVariable: true }) return false;
+        return Lisp.IsNil(t);
+    }
+
+    void IndexAdd(object atom, Bucket bucket)
+    {
+        if (!Indexable(atom)) { bucket.Unindexed++; return; }
+        var pred = ((Cons)atom).Car;
+        var pos = 0;
+        for (var t = ((Cons)atom).Cdr; t is Cons c; t = c.Cdr, pos++)
+        {
+            var key = new IndexKey(pred, pos, c.Car);
+            if (!index.TryGetValue(key, out var list)) index[key] = list = new Bucket();
+            list.Mutable().Add(atom);
+        }
+    }
+
+    void IndexRemove(object atom, Bucket bucket)
+    {
+        if (!Indexable(atom)) { bucket.Unindexed--; return; }
+        var pred = ((Cons)atom).Car;
+        var pos = 0;
+        for (var t = ((Cons)atom).Cdr; t is Cons c; t = c.Cdr, pos++)
+            RemoveLast(index[new IndexKey(pred, pos, c.Car)].Mutable(), atom);
+    }
+
+    static void RemoveLast(List<object> items, object atom)
+    {
+        for (int i = items.Count - 1; i >= 0; i--)
+            if (Cmp.Equals(items[i], atom)) { items.RemoveAt(i); break; }
+    }
+
     public MixedState(IEnumerable<object> atoms)
     {
         foreach (var a in atoms) Insert(Canonical(a));
@@ -86,6 +142,7 @@ internal sealed class MixedState
             predicateOrder.Add(pred);
         }
         b.Mutable().Add(atom);
+        IndexAdd(atom, b);
         return true;
     }
 
@@ -93,9 +150,9 @@ internal sealed class MixedState
     {
         if (!members.Remove(atom)) return false;
         equalpMembers.Remove(atom);
-        var items = buckets[Predicate(atom)].Mutable();
-        for (int i = items.Count - 1; i >= 0; i--)
-            if (Cmp.Equals(items[i], atom)) { items.RemoveAt(i); break; }
+        var b = buckets[Predicate(atom)];
+        RemoveLast(b.Mutable(), atom);
+        IndexRemove(atom, b);
         return true;
     }
 
@@ -121,9 +178,11 @@ internal sealed class MixedState
 
     /// <summary>
     /// Atoms that may match <paramref name="goal"/>. A goal whose arguments are all non-variable atoms is a
-    /// membership test; otherwise every atom of the predicate, most recently added first. The result is a
-    /// snapshot taken now and unaffected by later Add/Delete (copy-on-write: the first mutation of that
-    /// predicate's bucket after this call copies it, O(bucket size); creating the snapshot itself is O(1)).
+    /// membership test; otherwise every atom of the predicate, most recently added first. ADR-038: a goal with
+    /// a bound (non-variable, non-list) argument gets only the predicate's atoms with that argument at that position,
+    /// from the shortest such list, in the same order. The result is a snapshot taken now and unaffected by later
+    /// Add/Delete (copy-on-write: the first mutation of that list after this call copies it, O(list size); creating
+    /// the snapshot itself is O(1)).
     /// </summary>
     public IEnumerable<object> Candidates(object goal)
     {
@@ -135,6 +194,18 @@ internal sealed class MixedState
             if (t is Cons || t is Symbol { IsVariable: true }) { simple = false; break; }
         if (simple) return members.Contains(goal) ? [goal] : [];
         if (!buckets.TryGetValue(pred, out var b) || b.Items.Count == 0) return [];
+        if (b.Unindexed == 0)
+        {
+            var pos = 0;
+            Bucket? shortest = null;
+            for (var t = ((Cons)goal).Cdr; t is Cons c; t = c.Cdr, pos++)
+            {
+                if (c.Car is Cons || c.Car is Symbol { IsVariable: true }) continue;
+                if (!index.TryGetValue(new IndexKey(pred, pos, c.Car), out var list) || list.Items.Count == 0) return [];
+                if (shortest is null || list.Items.Count < shortest.Items.Count) shortest = list;
+            }
+            if (shortest is not null) b = shortest;
+        }
         b.Shared = true;
         return Reversed(b.Items);
     }

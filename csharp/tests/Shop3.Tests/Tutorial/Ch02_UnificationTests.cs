@@ -208,9 +208,12 @@ public class Ch02_UnificationTests(ITestOutputHelper output)
         Assert.Equal(2, answers.Count);
         output.WriteLine($"답 {answers.Count}개: " + string.Join(" / ", answers.Select(a => SExprPrinter.Prin1(Unifier.Substitute(goal, a)))));
 
-        // 실제 state는 같은 predicate의 atom만, 최근에 더한 것부터 내준다(3장).
+        // 실제 state는 같은 predicate의 atom만, 최근에 더한 것부터 내준다(3장). ADR-038: goal에 묶인 인자(hall)가
+        // 있으면 그 인자를 가진 atom만 내준다(순서는 그대로). 묶인 인자가 없으면 predicate 전체를 내준다.
         var real = new MixedState(state).Candidates(goal).Select(a => SExprPrinter.Prin1(a)).ToList();
-        Assert.Equal(["(AT R3 HALL)", "(AT R2 OFFICE)", "(AT R1 HALL)"], real);
+        Assert.Equal(["(AT R3 HALL)", "(AT R1 HALL)"], real);
+        var all = new MixedState(state).Candidates(Read("(at ?r ?place)")).Select(a => SExprPrinter.Prin1(a)).ToList();
+        Assert.Equal(["(AT R3 HALL)", "(AT R2 OFFICE)", "(AT R1 HALL)"], all);
         output.WriteLine($"MixedState.Candidates: {string.Join(" ", real)}");
 
         // 그런데 theorem prover는 새 답을 앞에 붙여 모으므로(shop-union), 실제로 먼저 쓰이는 답은 R1이다. Lisp 원본도 같다.
