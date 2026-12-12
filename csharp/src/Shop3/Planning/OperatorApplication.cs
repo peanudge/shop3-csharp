@@ -17,7 +17,7 @@ internal sealed record AppliedOperator(object Action, int Tag, ProtectionList Pr
 /// Why <see cref="OperatorApplication.TryApply"/> could not apply an operator (ADR-040). One of
 /// <see cref="HeadMismatch"/>, <see cref="PreconditionFailed"/> and <see cref="ProtectionViolated"/>.
 /// </summary>
-internal abstract record ApplyFailure
+public abstract record ApplyFailure
 {
     ApplyFailure() { }
 
