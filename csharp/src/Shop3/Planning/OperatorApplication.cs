@@ -14,6 +14,29 @@ namespace Shop3.Planning;
 internal sealed record AppliedOperator(object Action, int Tag, ProtectionList Protections, object Cost, Substitution? Unifier);
 
 /// <summary>
+/// Why <see cref="OperatorApplication.TryApply"/> could not apply an operator (ADR-040). One of
+/// <see cref="HeadMismatch"/>, <see cref="PreconditionFailed"/> and <see cref="ProtectionViolated"/>.
+/// </summary>
+internal abstract record ApplyFailure
+{
+    ApplyFailure() { }
+
+    /// <summary>The task does not unify with the operator's head: the head as the domain writes it, and the task.</summary>
+    public sealed record HeadMismatch(object Head, object Task) : ApplyFailure;
+
+    /// <summary>
+    /// The precondition has no satisfier in the state. <see cref="Literal"/> is the first of its conjuncts, in the
+    /// order the prover proves them (as written), whose conjunction with the ones before it has no satisfier; it is
+    /// written with the head's bindings applied. <see cref="Precondition"/> is the whole precondition, with the same
+    /// bindings.
+    /// </summary>
+    public sealed record PreconditionFailed(object Literal, object Precondition) : ApplyFailure;
+
+    /// <summary>The effects made <see cref="Protection"/>, a protected atom, false. The state is unchanged.</summary>
+    public sealed record ProtectionViolated(object Protection) : ApplyFailure;
+}
+
+/// <summary>
 /// Port of APPLY-OPERATOR and its effect helpers (shop3/planning-engine/task-reductions.lisp:68-254), including
 /// <c>(:protection a)</c> effects (protections.lisp:62-112).
 /// </summary>
@@ -29,8 +52,24 @@ internal static class OperatorApplication
     /// annotated as the Lisp does under <c>:explanation t</c> (:139).
     /// </summary>
     public static AppliedOperator? Apply(TheoremProver prover, MixedState state, object taskBody, OperatorDef op,
-        Substitution? inUnifier, ProtectionList protections, bool explanation = false)
+        Substitution? inUnifier, ProtectionList protections, bool explanation = false) =>
+        Apply(prover, state, taskBody, op, inUnifier, protections, explanation, diagnose: false, out _);
+
+    /// <summary>
+    /// <see cref="Apply(TheoremProver, MixedState, object, OperatorDef, Substitution?, ProtectionList, bool)"/>, also
+    /// telling why it failed (ADR-040): <paramref name="failure"/> is null on success and names the cause on failure.
+    /// The success path is the same; the cause is worked out only after a failure. Errors that
+    /// <see cref="Apply(TheoremProver, MixedState, object, OperatorDef, Substitution?, ProtectionList, bool)"/> throws
+    /// (an arity mismatch, a non-ground addition, a protection added while false) are still thrown.
+    /// </summary>
+    public static AppliedOperator? TryApply(TheoremProver prover, MixedState state, object taskBody, OperatorDef op,
+        Substitution? inUnifier, ProtectionList protections, out ApplyFailure? failure, bool explanation = false) =>
+        Apply(prover, state, taskBody, op, inUnifier, protections, explanation, diagnose: true, out failure);
+
+    static AppliedOperator? Apply(TheoremProver prover, MixedState state, object taskBody, OperatorDef op,
+        Substitution? inUnifier, ProtectionList protections, bool explanation, bool diagnose, out ApplyFailure? failure)
     {
+        failure = null;
         // :79 (standardize operator): one renaming for every part of the operator.
         var std = Lisp.Iterate(Unifier.Standardize(Lisp.List(op.Head, op.Precondition, op.Delete, op.Add, op.Cost))).ToList();
         object head = std[0], preconditions = std[1], deletions = std[2], additions = std[3], costFun = std[4];
@@ -42,7 +81,11 @@ internal static class OperatorApplication
 
         // :101 (unify head (apply-substitution task-body in-unifier))
         var unified = Unifier.Unify(head, Substitution.Apply(taskBody, inUnifier));
-        if (unified is null) return null;
+        if (unified is null)
+        {
+            if (diagnose) failure = new ApplyFailure.HeadMismatch(op.Head, Substitution.Apply(taskBody, inUnifier));
+            return null;
+        }
         // :112 (compose-substitutions operator-unifier in-unifier)
         var operatorUnifier = Substitution.Compose(Substitution.From(unified), inUnifier);
 
@@ -52,7 +95,11 @@ internal static class OperatorApplication
         {
             var pre = Substitution.Apply(preconditions, operatorUnifier);
             var pu = prover.FindSatisfiers(pre, state, Bindings.Empty, justOne: true);
-            if (pu.Count == 0) return null;
+            if (pu.Count == 0)
+            {
+                if (diagnose) failure = new ApplyFailure.PreconditionFailed(FirstFailing(prover, state, pre), pre);
+                return null;
+            }
             firstAnswer = Substitution.From(pu[0]);
         }
         // :128 (compose-substitutions operator-unifier (car pu))
@@ -92,6 +139,7 @@ internal static class OperatorApplication
             if (prover.FindSatisfiers(p.Atom, state, Bindings.Empty, justOne: true).Count == 0)
             {
                 state.RetractTo(tag);
+                if (diagnose) failure = new ApplyFailure.ProtectionViolated(p.Atom);
                 return null;
             }
         }
@@ -123,6 +171,33 @@ internal static class OperatorApplication
         items.Add(prover.ExplainSatisfier(preconditions, state));
         return Lisp.List([.. items]);
     }
+
+    static readonly Symbol And = Symbol.Intern("AND"), First = Symbol.Keyword("FIRST");
+
+    /// <summary>
+    /// The first conjunct of <paramref name="precondition"/> (which has no satisfier) whose conjunction with the ones
+    /// before it has none, in the order the prover proves them. A precondition that is not a conjunction (a single
+    /// literal, an OR, a NOT, ...) is its own first conjunct. Conjuncts: the elements of <c>(and ...)</c> or
+    /// <c>(:first ...)</c>, or of SHOP3's implicit conjunction, a list of literals.
+    /// </summary>
+    static object FirstFailing(TheoremProver prover, MixedState state, object precondition)
+    {
+        var conjuncts = Conjuncts(precondition);
+        for (int k = 1; k < conjuncts.Count; k++)
+        {
+            var prefix = Lisp.List([And, .. conjuncts.Take(k)]);
+            if (prover.FindSatisfiers(prefix, state, Bindings.Empty, justOne: true).Count == 0) return conjuncts[k - 1];
+        }
+        return conjuncts[^1];
+    }
+
+    static List<object> Conjuncts(object precondition) => precondition switch
+    {
+        Cons { Car: var h, Cdr: var rest } when ReferenceEquals(h, And) || ReferenceEquals(h, First) =>
+            Lisp.IsNil(rest) ? [precondition] : Lisp.Iterate(rest).ToList(),
+        Cons { Car: Cons } => Lisp.Iterate(precondition).ToList(), // ((a ?x) (b ?x)): SHOP3's implicit AND
+        _ => [precondition],
+    };
 
     static bool IsProtection(object effect) => effect is Cons { Car: var h } && ReferenceEquals(h, Protection);
 
