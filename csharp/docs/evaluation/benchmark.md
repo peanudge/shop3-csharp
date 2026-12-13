@@ -165,7 +165,7 @@ python3 scripts/bench/gen-lab.py --positions 16384 --empty 32 --moves 8 --out je
 
 - 경우: 배달 예제 `HybridClassicalExample.Deliver(6, 12)`, 합성 랙 실험실 `RackLab.BuildProblem(랙, tube, 목표 tube)`. 모두 `MaxStepsPerGoal = 400`, `TimeLimit` 90 s.
 - 시간: 프로세스 안 `FindPlans` 한 번의 wall time(Stopwatch). 같은 프로세스에서 배달은 15회, 랙 8·4랙은 5회, 16랙은 3회, 참고값은 1회 돌렸고 아래는 가운데 값이다. 배달 15회 중 하나는 39.5 ms로 튀었고 나머지는 23.2~24.7 ms였다.
-- 내부 값은 `GoalTaskReducer.Solver.Stats`(internal)에서 읽었다. projection과 도달 검사는 `Plans` 호출마다 한 번, 노드당 시간은 successor(작업용 state 준비 + `LiftedSuccessors.Expand`)와 h_FF를 펼친 노드 수로 나눈 값이다.
+- 내부 값은 `GoalTaskReducer.Solver.Stats`에서 읽었다(측정 당시에는 internal이었다. ADR-044부터 `ClassicalGoalSearch.Stats`는 공개다). projection과 도달 검사는 `Plans` 호출마다 한 번, 노드당 시간은 successor(작업용 state 준비 + `LiftedSuccessors.Expand`)와 h_FF를 펼친 노드 수로 나눈 값이다.
 - 기준선은 Task 1에서 같은 기기로 잰 지금 해결기(pre-grounding) 값이다.
 - 측정 코드는 임시 테스트(`TmpAcceptance.cs`)로 돌리고 지웠다.
 
