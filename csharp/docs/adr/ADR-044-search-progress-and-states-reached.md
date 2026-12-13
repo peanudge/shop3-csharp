@@ -1,7 +1,7 @@
-# ADR-044: 고전 탐색은 도달한 상태 수를 세고, 호출자가 그 수로 한도를 걸 수 있게 한다 — PROPOSED
+# ADR-044: 고전 탐색은 도달한 상태 수를 세고, 호출자가 그 수로 한도를 걸 수 있게 한다 — APPROVED
 
 - 날짜: 2026-12-13
-- 일부 대체: [ADR-043](ADR-043-shopstate-view-and-search.md)의 "내부 타입을 받는 `Plans`와 `Stats`는 `internal`로 둔다"와 Consequences의 "고전 탐색의 통계(`Stats`)는 공개하지 않는다" 중 `Stats`에 관한 부분. 승인하면 ADR-043의 제목 상태를 `APPROVED (amended by ADR-044)`로 바꾸고, ADR-043의 머리에 "일부 대체됨(amended by): ADR-044 — `Stats`의 공개" 줄을 더한다(ADR-025와 ADR-038의 선례). 지금은 ADR-043을 고치지 않는다. 내부 타입을 받는 `Plans`는 그대로 `internal`이다.
+- 일부 대체: [ADR-043](ADR-043-shopstate-view-and-search.md)의 "내부 타입을 받는 `Plans`와 `Stats`는 `internal`로 둔다"와 Consequences의 "고전 탐색의 통계(`Stats`)는 공개하지 않는다" 중 `Stats`에 관한 부분. ADR-043의 머리에 "일부 대체됨(amended by)" 줄을 더하고, 목록의 상태를 `APPROVED (amended by ADR-044)`로 적었다(ADR-025와 ADR-038의 선례). 내부 타입을 받는 `Plans`는 그대로 `internal`이다.
 - 관련: [ADR-007](ADR-007-library-thread-safety.md), [ADR-027](ADR-027-lifted-classical-search.md)(취소와 시간), [ADR-036](ADR-036-helpful-actions-dual-queue.md), [ADR-042](ADR-042-public-state-api.md), 근거 이슈 [#47](https://github.com/peanudge/shop3-csharp/issues/47)
 
 ## Context

@@ -75,5 +75,5 @@
 | [ADR-040](ADR-040-try-apply-failure-cause.md) | `OperatorApplication.TryApply`가 operator를 적용하지 못한 원인을 돌려준다 | APPROVED |
 | [ADR-041](ADR-041-fluent-atoms-copy.md) | 상태의 가벼운 사본은 동적 atom만 복사한다 (`FluentPredicates`, `MixedState.FluentAtoms`) | APPROVED |
 | [ADR-042](ADR-042-public-state-api.md) | 엔진 밖에서 상태를 묻고 바꾸는 공개 API는 `ShopState` 하나로 감싼다 | APPROVED |
-| [ADR-043](ADR-043-shopstate-view-and-search.md) | reducer의 상태 view와 고전 탐색의 시작점도 `ShopState`로 한다 | APPROVED |
-| [ADR-044](ADR-044-search-progress-and-states-reached.md) | 고전 탐색은 도달한 상태 수를 세고, 호출자가 그 수로 한도를 걸 수 있게 한다 | PROPOSED |
+| [ADR-043](ADR-043-shopstate-view-and-search.md) | reducer의 상태 view와 고전 탐색의 시작점도 `ShopState`로 한다 | APPROVED (amended by ADR-044) |
+| [ADR-044](ADR-044-search-progress-and-states-reached.md) | 고전 탐색은 도달한 상태 수를 세고, 호출자가 그 수로 한도를 걸 수 있게 한다 | APPROVED |
