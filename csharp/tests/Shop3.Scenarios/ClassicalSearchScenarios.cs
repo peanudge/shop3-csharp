@@ -57,4 +57,28 @@ public class ClassicalSearchScenarios
         Assert.Empty(Assert.Single(search.Plans(state, "(off lamp1)", maxDepth: 10)));
         Assert.Empty(search.Plans(state, "(on lamp3)", maxDepth: 10));
     }
+
+    sealed class TooManyStates(int reached) : Exception($"{reached} states reached");
+
+    [Fact]
+    public void AnEmbeddingProgram_ReadsTheSearchCounters_AndStopsTheSearchByStatesReached()
+    {
+        var lib = new Shop3Library();
+        lib.LoadText(Lights);
+        var state = lib.CreateState(lib.LastProblem!);
+        var search = new ClassicalGoalSearch(lib.LastDomain!, SExprReader.ReadOne(Goal));
+
+        Assert.NotEmpty(search.Plans(state, Goal, maxDepth: 10).First());
+        ClassicalSearchStats stats = search.Stats;
+        Assert.True(stats.Expansions > 0);
+        Assert.True(stats.StatesReached > 2);
+        Assert.True(stats.Generated >= stats.StatesReached - 1);
+
+        var limited = new ClassicalGoalSearch(lib.LastDomain!, SExprReader.ReadOne(Goal));
+        Assert.Throws<TooManyStates>(() => limited.Plans(state, Goal, maxDepth: 10, (ClassicalProgress p) =>
+        {
+            if (p.StatesReached > 2) throw new TooManyStates(p.StatesReached);
+        }).First());
+        Assert.Equal(2, limited.Stats.StatesReached);
+    }
 }

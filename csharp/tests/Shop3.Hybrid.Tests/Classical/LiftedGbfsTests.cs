@@ -201,6 +201,54 @@ public class LiftedGbfsTests
             t.Search.Plans(5, () => throw new OperationCanceledException()).ToList());
     }
 
+    // a <-> b -> c, goal c: expanding a reaches b; expanding b gives a (stored already) and c. Three states, three
+    // children, two expansions.
+    const string BackAndForth = "((robot r1) (at r1 a) (connected a b) (connected b a) (connected b c))";
+
+    [Fact]
+    public void StatesReached_CountsDistinctStoredStates_StartIncluded_Generated_CountsDuplicates()
+    {
+        var s = Make(Roads, BackAndForth, "(at r1 c)");
+
+        Assert.Equal(["(!DRIVE R1 A B) (!DRIVE R1 B C)"], AllPlans(s, 5));
+        Assert.Equal(2, s.Search.Expansions);
+        Assert.Equal(3, s.Search.StatesReached);
+        Assert.Equal(3, s.Search.Generated);
+    }
+
+    [Fact]
+    public void ProgressCallbacks_OncePerExpansionAndOncePerNewState_BeforeTheStep_Monotonic()
+    {
+        var s = Make(Roads, BackAndForth, "(at r1 c)");
+        var log = new List<string>();
+
+        var plans = s.Search.Plans(5, p => log.Add($"E{p}"), p => log.Add($"S{p}")).ToList();
+
+        Assert.Single(plans);
+        // Each call counts the step it announces: the start, expand a, reach b, expand b, reach c (a is a duplicate).
+        Assert.Equal(
+        [
+            "S" + new ClassicalProgress(0, 1),
+            "E" + new ClassicalProgress(1, 1),
+            "S" + new ClassicalProgress(1, 2),
+            "E" + new ClassicalProgress(2, 2),
+            "S" + new ClassicalProgress(2, 3),
+        ], log);
+    }
+
+    [Fact]
+    public void NewStateCallback_Throwing_KeepsTheStateOut()
+    {
+        var s = Make(Roads, BackAndForth, "(at r1 c)");
+
+        Assert.Throws<OperationCanceledException>(() => s.Search.Plans(5, _ => { }, p =>
+        {
+            if (p.StatesReached > 2) throw new OperationCanceledException();
+        }).ToList());
+
+        Assert.Equal(2, s.Search.StatesReached);
+    }
+
     // A plateau: from a, six dead ends p1..p6 and x, which leads to the goal g. Every state has h 1, so plain GBFS takes
     // them in insertion order and expands the dead ends before x.
     const string Plateau = "((robot r1) (at r1 a) (connected a p1) (connected a p2) (connected a p3) (connected a p4) "
