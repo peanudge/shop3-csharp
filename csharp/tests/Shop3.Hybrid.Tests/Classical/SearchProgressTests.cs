@@ -48,13 +48,13 @@ public class SearchProgressTests
     }
 
     [Fact]
-    public void ProgressOverload_SamePlans_AndOneCallPerExpansionAndPerNewState()
+    public void PlansWithProgress_SamePlans_AndOneCallPerExpansionAndPerNewState()
     {
         var (search, state, goal) = Blocker();
         var (twin, twinState, _) = Blocker();
         var seen = new List<ClassicalProgress>();
 
-        var plans = Show(search.Plans(state, goal, 12, seen.Add).Take(5));
+        var plans = Show(search.PlansWithProgress(state, goal, 12, seen.Add).Take(5));
         var plain = Show(twin.Plans(twinState, goal, 12, () => { }).Take(5));
 
         Assert.Equal(plain, plans);
@@ -94,18 +94,61 @@ public class SearchProgressTests
     [InlineData(7)]
     public void ThrowingOnceStatesReachedExceedsN_StopsWithExactlyNStates(int n)
     {
+        // The states stored are counted by the new-state announcements the callback let through, not by Stats; that
+        // each announcement is one stored state, never a state reached again, is checked against an independent count
+        // of the stored states in LiftedGbfsTests (the "blocker" and "reopen" oracle cases).
         var (unlimited, freeState, goal) = Blocker();
-        unlimited.Plans(freeState, goal, 12).First();
-        Assert.True(unlimited.Stats.StatesReached > n, $"the first plan needs only {unlimited.Stats.StatesReached} states");
+        int all = 0, last = 0;
+        unlimited.PlansWithProgress(freeState, goal, 12, p =>
+        {
+            if (p.StatesReached > last) (all, last) = (all + 1, p.StatesReached);
+        }).First();
+        Assert.True(all > n, $"the first plan needs only {all} states");
 
         var (search, state, _) = Blocker();
-        var e = Assert.Throws<StateBudgetExceeded>(() => search.Plans(state, goal, 12, p =>
+        int letThrough = 0;
+        last = 0;
+        var e = Assert.Throws<StateBudgetExceeded>(() => search.PlansWithProgress(state, goal, 12, p =>
         {
+            if (p.StatesReached == last) return; // an expansion
+            last = p.StatesReached;
             if (p.StatesReached > n) throw new StateBudgetExceeded(p.StatesReached);
+            letThrough++;
         }).First());
 
         Assert.Equal(n + 1, e.Reached);
-        Assert.Equal(n, search.Stats.StatesReached);
+        Assert.Equal(n, letThrough);
+        Assert.Equal(letThrough, search.Stats.StatesReached);
+    }
+
+    [Fact]
+    public void StartIsAGoal_NoSearch_NoStatesReached()
+    {
+        var (search, state, _) = Blocker();
+        var seen = new List<ClassicalProgress>();
+        var goal = SExprReader.ReadOne("(location f1 src)");
+
+        Assert.Empty(Assert.Single(search.PlansWithProgress(state, goal, 12, seen.Add)));
+
+        Assert.Empty(seen);
+        Assert.Equal(0, search.Stats.StatesReached);
+        Assert.Equal(0, search.Stats.Projections);
+    }
+
+    [Fact]
+    public void UnreachableGoal_NoSearch_OnlyZeroProgress_NoStatesReached()
+    {
+        // No arm reaches nowhere: the relaxed reachability check proves the goal unreachable before any search.
+        var (search, state, _) = Blocker();
+        var seen = new List<ClassicalProgress>();
+        var goal = SExprReader.ReadOne("(location f1 nowhere)");
+
+        Assert.Empty(search.PlansWithProgress(state, goal, 12, seen.Add));
+
+        Assert.Equal(1, search.Stats.UnreachableVerdicts);
+        Assert.All(seen, p => Assert.Equal(default, p));
+        Assert.Equal(0, search.Stats.StatesReached);
+        Assert.Equal(0, search.Stats.Expansions);
     }
 
     [Fact]
@@ -127,6 +170,7 @@ public class SearchProgressTests
     {
         var stats = typeof(ClassicalSearchStats);
         Assert.True(stats.IsPublic);
+        Assert.Empty(stats.GetConstructors()); // no public constructor: only the search makes one
         Assert.True(typeof(ClassicalGoalSearch).GetProperty(nameof(ClassicalGoalSearch.Stats))!.GetMethod!.IsPublic);
         foreach (var name in new[] { "Expansions", "StatesReached", "Generated", "PreferredExpansions", "Projections" })
         {

@@ -33,7 +33,9 @@ internal sealed class LiftedGbfs(LiftedSuccessors successors, Func<SearchState, 
         public object? Head = head;
     }
 
-    /// <summary>States expanded so far (goal states yielded are not expanded).</summary>
+    /// <summary>
+    /// Expansions so far: goal states yielded are not expanded, and a state reopened by a shorter path is expanded again.
+    /// </summary>
     public int Expansions { get; private set; }
 
     /// <summary>Of <see cref="Expansions"/>, those taken from the preferred list.</summary>

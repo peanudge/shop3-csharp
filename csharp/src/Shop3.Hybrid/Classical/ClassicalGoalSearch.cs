@@ -18,7 +18,7 @@ namespace Shop3.Hybrid.Classical;
 /// <para>
 /// Public for an embedding program (ADR-043): set it up with <see cref="ClassicalGoalSearch(Domain, ClassicalLimits, object)"/>
 /// and search from a <see cref="ShopState"/> with <see cref="Plans(ShopState, object, int, Action?)"/>, or with
-/// <see cref="Plans(ShopState, object, int, Action{ClassicalProgress})"/> to stop it by the states it reached
+/// <see cref="PlansWithProgress"/> to stop it by the states it reached
 /// (ADR-044); read what the searches did in <see cref="Stats"/>. Not safe to use from several threads at once.
 /// </para>
 /// </summary>
@@ -55,9 +55,11 @@ public sealed class ClassicalGoalSearch
     public bool HasActions => actions.Count > 0;
 
     /// <summary>
-    /// What the searches of this instance did and how long they took, summed over all its <c>Plans</c> calls (ADR-044):
-    /// for one call, take the difference before and after it, or use <see cref="ClassicalProgress"/>. Read-only to
-    /// callers; read it on the thread that searches.
+    /// What the searches of this instance did and how long they took, summed over all its <c>Plans</c> and
+    /// <see cref="PlansWithProgress"/> calls (ADR-044); see <see cref="ClassicalSearchStats"/> for which values are
+    /// summed. The search runs while the plans are enumerated, so for one call take the difference before and after
+    /// enumerating its result (not before and after the call itself), or use <see cref="ClassicalProgress"/>.
+    /// Read-only to callers; read it on the thread that searches.
     /// </summary>
     public ClassicalSearchStats Stats { get; } = new();
 
@@ -136,26 +138,30 @@ public sealed class ClassicalGoalSearch
     }
 
     /// <summary>
-    /// The plans of <see cref="Plans(ShopState, object, int, Action?)"/>, with a <paramref name="checkLimits"/> that sees
+    /// The plans of <see cref="Plans(ShopState, object, int, Action?)"/>, with an <paramref name="onProgress"/> that sees
     /// how far the search has got and is also called for each new state, so a caller can stop the search by the states
-    /// it reached (ADR-044). It is called with <c>default</c> progress during the projection and the reachability check,
+    /// it reached (ADR-044). A name of its own, not an overload of <c>Plans</c>: the two callbacks run at different
+    /// rates, and a <c>null</c> or a parameterless <c>delegate { }</c> given to <c>Plans</c> stays unambiguous. It is called with <c>default</c> progress during the projection and the reachability check,
     /// once before each expansion, and once before each state not yet reached (the start included) is stored and
     /// evaluated, never for a state reached again. Each call's <see cref="ClassicalProgress"/> counts the step it
     /// announces, so throwing once <see cref="ClassicalProgress.StatesReached"/> exceeds <c>n</c> stops the search with
-    /// exactly <c>n</c> states. What it throws reaches the caller unchanged.
+    /// exactly <c>n</c> states. What it throws reaches the caller unchanged. When the goal holds at the start, or the
+    /// reachability check proves it unreachable, no search runs: no state is reached and the callback gets at most the
+    /// zero-progress calls.
     /// </summary>
     /// <param name="state">The state to search from, as for the other overload.</param>
     /// <param name="goal">The goal, as in a goal task <c>(:goal g)</c>; an s-expression or text to read.</param>
     /// <param name="maxDepth">The most actions in a plan.</param>
-    /// <param name="checkLimits">Called with the search's progress; may throw to stop it.</param>
+    /// <param name="onProgress">Called with the search's progress; may throw to stop it. Keep it cheap: it runs for
+    /// every new state.</param>
     /// <exception cref="ShopPlanningException">The goal cannot be compiled, or one of the <see cref="ClassicalLimits"/>
     /// was exceeded.</exception>
     /// <exception cref="InvalidOperationException"><paramref name="state"/> is a view used outside its callback.</exception>
-    public IEnumerable<IReadOnlyList<object>> Plans(ShopState state, object goal, int maxDepth,
-        Action<ClassicalProgress> checkLimits)
+    public IEnumerable<IReadOnlyList<object>> PlansWithProgress(ShopState state, object goal, int maxDepth,
+        Action<ClassicalProgress> onProgress)
     {
-        ArgumentNullException.ThrowIfNull(checkLimits);
-        return Plans(state, goal, maxDepth, checkLimits, perNewState: true);
+        ArgumentNullException.ThrowIfNull(onProgress);
+        return Plans(state, goal, maxDepth, onProgress, perNewState: true);
     }
 
     IEnumerable<IReadOnlyList<object>> Plans(ShopState state, object goal, int maxDepth,
@@ -300,18 +306,24 @@ public sealed class ClassicalGoalSearch
 }
 
 /// <summary>
-/// Counters and timings of a <see cref="ClassicalGoalSearch"/>, summed over all its <c>Plans</c> calls: they only grow
-/// (ADR-044). Callers read them; only the search sets them. A limit given through <see cref="ClassicalProgress"/> counts
-/// <see cref="Expansions"/> and <see cref="StatesReached"/> of one call; <see cref="Generated"/> and the timings are for
-/// measurement only.
+/// Counters and timings of a <see cref="ClassicalGoalSearch"/> (ADR-044). The counters and timings are summed over all
+/// its searches and only grow; <see cref="ProjectionActions"/> is the latest projection's size. A search runs while a
+/// <c>Plans</c> result is enumerated, so enumerating one result twice adds its search counters twice (and
+/// <see cref="Projections"/> once). Callers read them; only the search sets them. A limit given through
+/// <see cref="ClassicalProgress"/> counts <see cref="Expansions"/> and <see cref="StatesReached"/> of one call;
+/// <see cref="Generated"/> and the timings are for measurement only.
 /// </summary>
 public sealed class ClassicalSearchStats
 {
+    internal ClassicalSearchStats()
+    {
+    }
+
     /// <summary>Goal projections built: one per <c>Plans</c> call whose start state is not a goal state.</summary>
     public int Projections { get; internal set; }
     /// <summary>Stopwatch ticks spent building goal projections.</summary>
     public long ProjectionTicks { get; internal set; }
-    /// <summary>The ground actions of the latest goal projection, leaves included.</summary>
+    /// <summary>The ground actions of the latest goal projection, leaves included. Not summed.</summary>
     public int ProjectionActions { get; internal set; }
     /// <summary>Stopwatch ticks spent in relaxed reachability checks.</summary>
     public long ReachabilityTicks { get; internal set; }
@@ -320,20 +332,21 @@ public sealed class ClassicalSearchStats
     internal Reachability? LastReachability { get; set; }
     /// <summary>Checks that proved the goal unreachable, so no search ran.</summary>
     public int UnreachableVerdicts { get; internal set; }
-    /// <summary>States expanded (a goal state is never expanded). <see cref="ClassicalProgress.Expansions"/> counts the
-    /// same for one call.</summary>
+    /// <summary>Expansions. A goal state is never expanded; a state reopened by a shorter path is expanded again, so
+    /// this can exceed the states expanded. <see cref="ClassicalProgress.Expansions"/> counts the same for one call.</summary>
     public int Expansions { get; internal set; }
     /// <summary>Of <see cref="Expansions"/>, those taken from the preferred open list (ADR-036).</summary>
     public int PreferredExpansions { get; internal set; }
     /// <summary>
     /// Distinct states each search stored in its visited set, its start state included; a state reached again, by any
     /// path, is not counted again. What the search's memory grows with. <see cref="ClassicalProgress.StatesReached"/>
-    /// counts the same for one call, and is what a limit on states reached uses.
+    /// counts the same for one call, and is what a limit on states reached uses. Nothing is added when no search runs:
+    /// the goal holds at the start, or the reachability check proves it unreachable.
     /// </summary>
     public int StatesReached { get; internal set; }
     /// <summary>
     /// Children produced by expansions, states already reached included: at least <see cref="StatesReached"/> minus one
-    /// per search. Not used by any limit.
+    /// per enumeration that ran a search. Not used by any limit.
     /// </summary>
     public int Generated { get; internal set; }
     /// <summary>Stopwatch ticks spent materializing and expanding states.</summary>
