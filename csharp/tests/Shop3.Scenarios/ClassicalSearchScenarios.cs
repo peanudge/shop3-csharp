@@ -57,4 +57,47 @@ public class ClassicalSearchScenarios
         Assert.Empty(Assert.Single(search.Plans(state, "(off lamp1)", maxDepth: 10)));
         Assert.Empty(search.Plans(state, "(on lamp3)", maxDepth: 10));
     }
+
+    sealed class TooManyStates(int reached) : Exception($"{reached} states reached");
+
+    [Fact]
+    public void AnEmbeddingProgram_ReadsTheSearchCounters_AndStopsTheSearchByStatesReached()
+    {
+        var lib = new Shop3Library();
+        lib.LoadText(Lights);
+        var state = lib.CreateState(lib.LastProblem!);
+        var search = new ClassicalGoalSearch(lib.LastDomain!, SExprReader.ReadOne(Goal));
+
+        Assert.NotEmpty(search.Plans(state, Goal, maxDepth: 10).First());
+        ClassicalSearchStats stats = search.Stats;
+        Assert.True(stats.Expansions > 0);
+        Assert.True(stats.StatesReached > 2);
+        Assert.True(stats.Generated >= stats.StatesReached - 1);
+
+        var limited = new ClassicalGoalSearch(lib.LastDomain!, SExprReader.ReadOne(Goal));
+        Assert.Throws<TooManyStates>(() => limited.PlansWithProgress(state, Goal, maxDepth: 10, onProgress: p =>
+        {
+            if (p.StatesReached > 2) throw new TooManyStates(p.StatesReached);
+        }).First());
+        Assert.Equal(2, limited.Stats.StatesReached);
+    }
+
+    [Fact]
+    public void PlansWithoutProgress_StillTakesNull_AndAParameterlessDelegate()
+    {
+        // The progress callback has its own method name (ADR-044), so these calls to Plans compile as they did before.
+        var lib = new Shop3Library();
+        lib.LoadText(Lights);
+        var state = lib.CreateState(lib.LastProblem!);
+        var search = new ClassicalGoalSearch(lib.LastDomain!, SExprReader.ReadOne(Goal));
+        int calls = 0;
+
+        var a = search.Plans(state, Goal, 10, null).First();
+        var b = search.Plans(state, Goal, 10, checkLimits: null).First();
+        var c = search.Plans(state, Goal, 10, delegate { calls++; }).First();
+
+        Assert.Equal(a.Select(P), b.Select(P));
+        Assert.Equal(a.Select(P), c.Select(P));
+        Assert.True(calls > 0);
+    }
 }

@@ -33,11 +33,19 @@ internal sealed class LiftedGbfs(LiftedSuccessors successors, Func<SearchState, 
         public object? Head = head;
     }
 
-    /// <summary>States expanded so far (goal states yielded are not expanded).</summary>
+    /// <summary>
+    /// Expansions so far: goal states yielded are not expanded, and a state reopened by a shorter path is expanded again.
+    /// </summary>
     public int Expansions { get; private set; }
 
     /// <summary>Of <see cref="Expansions"/>, those taken from the preferred list.</summary>
     public int PreferredExpansions { get; private set; }
+
+    /// <summary>Distinct states stored in the visited map so far, each search's start state included (ADR-044).</summary>
+    public int StatesReached { get; private set; }
+
+    /// <summary>Children produced by expansions so far, states already stored included (ADR-044).</summary>
+    public int Generated { get; private set; }
 
     /// <summary>Stopwatch ticks spent materializing and expanding states.</summary>
     public long SuccessorTicks { get; private set; }
@@ -57,7 +65,17 @@ internal sealed class LiftedGbfs(LiftedSuccessors successors, Func<SearchState, 
     /// Plans (lists of ground heads) from the start state of at most <paramref name="maxDepth"/> actions, one per
     /// distinct goal state. <paramref name="checkLimits"/> runs once per expansion and may throw to stop the search.
     /// </summary>
-    public IEnumerable<IReadOnlyList<object>> Plans(int maxDepth, Action checkLimits)
+    public IEnumerable<IReadOnlyList<object>> Plans(int maxDepth, Action checkLimits) =>
+        Plans(maxDepth, _ => checkLimits(), null);
+
+    /// <summary>
+    /// The plans of <see cref="Plans(int, Action)"/>. <paramref name="onExpansion"/> runs before each expansion and
+    /// <paramref name="onNewState"/>, if given, before each state not yet stored (the start included) is stored and
+    /// evaluated (ADR-044). Either may throw to stop the search; a state whose call throws is not stored. The progress
+    /// passed counts this enumeration only, the announced step included.
+    /// </summary>
+    public IEnumerable<IReadOnlyList<object>> Plans(int maxDepth, Action<ClassicalProgress> onExpansion,
+        Action<ClassicalProgress>? onNewState)
     {
         var start = successors.Start;
         var nodes = new Dictionary<SearchState, Node>();
@@ -67,7 +85,10 @@ internal sealed class LiftedGbfs(LiftedSuccessors successors, Func<SearchState, 
         long seq = 0;
         bool preferredTurn = false;
 
+        int expansions = 0;
+        onNewState?.Invoke(new ClassicalProgress(expansions, 1));
         nodes[start] = new Node(0, Evaluate(start), null, null);
+        StatesReached++;
         open.Enqueue((start, 0), (nodes[start].H, seq++));
 
         while (open.Count + preferredOpen.Count > 0)
@@ -90,7 +111,8 @@ internal sealed class LiftedGbfs(LiftedSuccessors successors, Func<SearchState, 
             }
             if (depth >= maxDepth) continue;
 
-            checkLimits();
+            onExpansion(new ClassicalProgress(expansions + 1, nodes.Count));
+            expansions++;
             Expansions++;
             if (fromPreferred) PreferredExpansions++;
             node.ExpandedAt = depth;
@@ -98,6 +120,7 @@ internal sealed class LiftedGbfs(LiftedSuccessors successors, Func<SearchState, 
             t = Stopwatch.GetTimestamp();
             var next = successors.Expand(state, working);
             SuccessorTicks += Stopwatch.GetTimestamp() - t;
+            Generated += next.Count;
 
             t = Stopwatch.GetTimestamp();
             var isPreferred = preferred?.Invoke(state);
@@ -117,8 +140,10 @@ internal sealed class LiftedGbfs(LiftedSuccessors successors, Func<SearchState, 
                 }
                 else
                 {
+                    onNewState?.Invoke(new ClassicalProgress(expansions, nodes.Count + 1));
                     h = Evaluate(child);
                     nodes[child] = new Node(nextDepth, h, node, head);
+                    StatesReached++;
                 }
                 open.Enqueue((child, nextDepth), (h, seq++));
                 if (isPreferred is not null && Preferred(isPreferred, added))

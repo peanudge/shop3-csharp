@@ -1,6 +1,7 @@
 # ADR-043: reducer의 상태 view와 고전 탐색의 시작점도 `ShopState`로 한다 — APPROVED
 
 - 날짜: 2026-12-12
+- 일부 대체됨(amended by): [ADR-044](ADR-044-search-progress-and-states-reached.md)가 `Stats`(`ClassicalSearchStats`)를 읽기 전용으로 공개하고 도달한 상태 수로 한도를 거는 `PlansWithProgress`를 더한다. 그 범위에서는 ADR-044를 따른다. 내부 타입을 받는 `Plans`는 그대로 `internal`이다.
 - 관련: [ADR-010](ADR-010-state-journal-backtracking.md)(journal), [ADR-025](ADR-025-htn-engine-performance-settled.md), [ADR-027](ADR-027-lifted-classical-search.md), [ADR-039](ADR-039-applicable-actions.md)(답의 순서), [ADR-042](ADR-042-public-state-api.md), 근거 이슈 [#45](https://github.com/peanudge/shop3-csharp/issues/45)
 
 ## Context

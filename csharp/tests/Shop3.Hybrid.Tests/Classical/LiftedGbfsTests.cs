@@ -36,11 +36,19 @@ public class LiftedGbfsTests
 
     /// <summary>A search whose h_FF comes from the goal projection, or a custom heuristic over search states.</summary>
     static Setup Make(string domain, string state, string goal, Func<SearchState, int?>? custom = null,
-        Func<LiftedSuccessors, Func<SearchState, Func<IReadOnlyList<int>, bool>?>>? preferred = null)
+        Func<LiftedSuccessors, Func<SearchState, Func<IReadOnlyList<int>, bool>?>>? preferred = null,
+        HashSet<SearchState>? evaluated = null) =>
+        Make(GrounderTests.Load(domain), GrounderTests.State(state), SExprReader.ReadOne(goal), custom, preferred, evaluated);
+
+    /// <summary>
+    /// The search of <paramref name="s"/> from <paramref name="m"/>. <paramref name="evaluated"/>, if given, collects
+    /// every state the heuristic is asked about: the search evaluates each state once, when it stores it, so this is a
+    /// count of the stored states independent of <see cref="LiftedGbfs.StatesReached"/>.
+    /// </summary>
+    static Setup Make(GrounderTests.Setup s, MixedState m, object g, Func<SearchState, int?>? custom = null,
+        Func<LiftedSuccessors, Func<SearchState, Func<IReadOnlyList<int>, bool>?>>? preferred = null,
+        HashSet<SearchState>? evaluated = null)
     {
-        var s = GrounderTests.Load(domain);
-        var m = GrounderTests.State(state);
-        var g = SExprReader.ReadOne(goal);
         var actions = Grounder.Compile(s.Domain, s.Statics);
         var successors = new LiftedSuccessors(s.Domain, actions, s.Statics, s.Prover, m);
         var projection = GoalProjection.Build(actions, s.Statics, s.Prover, m, g, ClassicalLimits.Default, () => { });
@@ -53,8 +61,14 @@ public class LiftedGbfsTests
                 if (projection.Atoms.TryGet(successors.Atoms.Atom(id), out var pid)) ids.Add(pid);
             return ff.Evaluate(SolverState.FromIds(ids, projection.Atoms.Count), test);
         }
+        var h = custom ?? Heuristic;
+        int? Observed(SearchState st)
+        {
+            evaluated?.Add(st);
+            return h(st);
+        }
         bool IsGoal(MixedState working) => s.Prover.FindSatisfiers(g, working, Bindings.Empty, true).Count > 0;
-        return new Setup(new LiftedGbfs(successors, custom ?? Heuristic, IsGoal, preferred?.Invoke(successors)), successors);
+        return new Setup(new LiftedGbfs(successors, Observed, IsGoal, preferred?.Invoke(successors)), successors);
     }
 
     static string Show(IReadOnlyList<object> plan) => string.Join(" ", plan.Select(h => SExprPrinter.Prin1(h)));
@@ -199,6 +213,149 @@ public class LiftedGbfsTests
         var t = Make(Roads, "((robot r1) (at r1 a) (connected a b))", "(at r1 b)");
         Assert.Throws<OperationCanceledException>(() =>
             t.Search.Plans(5, () => throw new OperationCanceledException()).ToList());
+    }
+
+    // a <-> b -> c, goal c: expanding a reaches b; expanding b gives a (stored already) and c. Three states, three
+    // children, two expansions.
+    const string BackAndForth = "((robot r1) (at r1 a) (connected a b) (connected b a) (connected b c))";
+
+    [Fact]
+    public void StatesReached_CountsDistinctStoredStates_StartIncluded_Generated_CountsDuplicates()
+    {
+        var s = Make(Roads, BackAndForth, "(at r1 c)");
+
+        Assert.Equal(["(!DRIVE R1 A B) (!DRIVE R1 B C)"], AllPlans(s, 5));
+        Assert.Equal(2, s.Search.Expansions);
+        Assert.Equal(3, s.Search.StatesReached);
+        Assert.Equal(3, s.Search.Generated);
+    }
+
+    [Fact]
+    public void ProgressCallbacks_OncePerExpansionAndOncePerNewState_BeforeTheStep_Monotonic()
+    {
+        var s = Make(Roads, BackAndForth, "(at r1 c)");
+        var log = new List<string>();
+
+        var plans = s.Search.Plans(5, p => log.Add($"E{p}"), p => log.Add($"S{p}")).ToList();
+
+        Assert.Single(plans);
+        // Each call counts the step it announces: the start, expand a, reach b, expand b, reach c (a is a duplicate).
+        Assert.Equal(
+        [
+            "S" + new ClassicalProgress(0, 1),
+            "E" + new ClassicalProgress(1, 1),
+            "S" + new ClassicalProgress(1, 2),
+            "E" + new ClassicalProgress(2, 2),
+            "S" + new ClassicalProgress(2, 3),
+        ], log);
+    }
+
+    [Fact]
+    public void NewStateCallback_Throwing_KeepsTheStateOut()
+    {
+        var s = Make(Roads, BackAndForth, "(at r1 c)");
+
+        Assert.Throws<OperationCanceledException>(() => s.Search.Plans(5, _ => { }, p =>
+        {
+            if (p.StatesReached > 2) throw new OperationCanceledException();
+        }).ToList());
+
+        Assert.Equal(2, s.Search.StatesReached);
+    }
+
+    sealed class Stop(int reached) : Exception
+    {
+        public int Reached { get; } = reached;
+    }
+
+    /// <summary>The start of <c>BlockerLab</c> (2 busy arms, 8 nests, 4 labware) as a lifted search setup.</summary>
+    static (GrounderTests.Setup, MixedState, object) BlockerStart()
+    {
+        var domain = BlockerLab.BuildDomain();
+        var lib = new Shop3Library();
+        lib.AddDomain(domain);
+        var setup = new GrounderTests.Setup(domain, StaticAnalysis.Of(domain),
+            new Shop3.Proving.TheoremProver(domain, new Shop3.Evaluation.Evaluator(lib.Functions)));
+        return (setup, new MixedState(BlockerLab.BuildProblem(busyArms: 2, nests: 8, labware: 4).State), BlockerLab.Goal.Sexpr);
+    }
+
+    /// <summary>Searches whose stored states an independent oracle (the states the heuristic was asked about) counts.</summary>
+    public static TheoryData<string, int> OracleCases => new()
+    {
+        { "reopen", 4 },        // a state is reached again by a shorter path and reopened
+        { "plateau-cycle", 5 }, // roads back to a: children already stored
+        { "plateau-preferred", 5 }, // ADR-036: entries come from both open lists
+        { "blocker", 12 },
+    };
+
+    static Setup OracleCase(string name, HashSet<SearchState> evaluated)
+    {
+        string cycle = Plateau[..^1] + " (connected g a) (connected p1 a))";
+        return name switch
+        {
+            "reopen" => Make(Reopen, "((s) (v))", "(and (x) (not (v)))", evaluated: evaluated),
+            "plateau-cycle" => Make(Roads, cycle, "(at r1 g)", _ => 1, evaluated: evaluated),
+            "plateau-preferred" => Make(Roads, cycle, "(at r1 g)", _ => 1, PreferAt("x", "g"), evaluated),
+            _ => BlockerSearch(evaluated),
+        };
+    }
+
+    /// <summary>The plans of an oracle case: all of them, but only the first five for the blocker lab, whose plateau is
+    /// far too large to search to the end.</summary>
+    static void Run(string name, IEnumerable<IReadOnlyList<object>> plans) =>
+        _ = (name == "blocker" ? plans.Take(5) : plans).Count();
+
+    static Setup BlockerSearch(HashSet<SearchState> evaluated)
+    {
+        var (setup, start, goal) = BlockerStart();
+        return Make(setup, start, goal, evaluated: evaluated);
+    }
+
+    [Theory]
+    [MemberData(nameof(OracleCases))]
+    public void NewStateCallback_OncePerStoredState_NeverForAStateReachedAgain(string name, int depth)
+    {
+        var evaluated = new HashSet<SearchState>();
+        var s = OracleCase(name, evaluated);
+        int newStateCalls = 0;
+
+        Run(name, s.Search.Plans(depth, _ => { }, _ => newStateCalls++));
+
+        Assert.True(evaluated.Count > 2, $"{name}: {evaluated.Count} states");
+        Assert.Equal(evaluated.Count, newStateCalls);
+        Assert.Equal(evaluated.Count, s.Search.StatesReached);
+    }
+
+    [Theory]
+    [MemberData(nameof(OracleCases))]
+    public void ThrowingOnceStatesReachedExceedsN_StoresExactlyN_ForEveryN(string name, int depth)
+    {
+        var all = new HashSet<SearchState>();
+        Run(name, OracleCase(name, all).Search.Plans(depth, _ => { }, null));
+
+        for (int n = 1; n < all.Count; n++)
+        {
+            var stored = new HashSet<SearchState>();
+            var s = OracleCase(name, stored);
+            var e = Assert.Throws<Stop>(() => Run(name, s.Search.Plans(depth, _ => { }, p =>
+            {
+                if (p.StatesReached > n) throw new Stop(p.StatesReached);
+            })));
+            Assert.Equal(n + 1, e.Reached);
+            Assert.Equal(n, stored.Count);
+        }
+    }
+
+    [Fact]
+    public void ReopenCase_ReachesAStateAgainByAShorterPath()
+    {
+        // The oracle cases above only test "never for a state reached again" if one is: the reopen domain's X is
+        // reached at depth 4 and again at depth 3 (see ShorterPathReopens). Its states: S, the B route's P, C1, C2, C12,
+        // X, the A route's Q1, Q2, and the goal G = {x}.
+        var evaluated = new HashSet<SearchState>();
+        var s = OracleCase("reopen", evaluated);
+        s.Search.Plans(4, _ => { }, null).ToList();
+        Assert.Equal(9, evaluated.Count);
     }
 
     // A plateau: from a, six dead ends p1..p6 and x, which leads to the goal g. Every state has h 1, so plain GBFS takes
