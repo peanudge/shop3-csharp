@@ -454,6 +454,39 @@ var result = hybrid.FindPlans(
 - `TimeLimit`과 취소 토큰은 고전 탐색 안에서도 확인한다(목표 projection에서 하위 목표마다, 도달 검사에서 층마다 action마다, GBFS가 state를 펼칠 때마다). 시간이 다 되면 `PlanResult.TimedOut`이 참이고, 취소되면 `OperationCanceledException`이 난다.
 - `HybridShop3Library`는 `Shop3Library`처럼 준비 후 여러 스레드에서 동시에 `FindPlans`를 불러도 된다. 호출마다 내부 상태를 새로 만든다([ADR-007](adr/ADR-007-library-thread-safety.md)).
 
+### 고전 탐색을 직접 부르고 한도 걸기
+
+goal task 없이 고전 탐색만 쓰려면, `ShopState`에서 `ClassicalGoalSearch.Plans`를 부른다([ADR-043](adr/ADR-043-shopstate-view-and-search.md)). 계획은 lazy하게, 목표 state마다 하나씩 나온다.
+
+탐색이 너무 오래 걸리거나 메모리를 너무 많이 쓰기 전에 멈추려면 무엇을 세야 할까? 펼친 횟수보다 **도달한 상태 수**가 낫다. 탐색이 기억하는 상태(방문 집합)가 그만큼 커지고, 시간도 대부분 새 상태를 만들고 재는 데 들기 때문이다. 펼칠 때마다 새 상태가 몇 개 생기는지는 domain마다 다르다(큰 lab domain에서 평균 6.7개). 그래서 `checkLimits`가 진행 정보(`ClassicalProgress`)를 받는 overload를 쓴다([ADR-044](adr/ADR-044-search-progress-and-states-reached.md)).
+
+```csharp
+var search = new ClassicalGoalSearch(domain, goal);
+var started = Stopwatch.StartNew();
+var plan = search.Plans(state, goal, maxDepth: 100, checkLimits: p =>
+{
+    if (p.StatesReached > 200_000) throw new SearchBudgetExceeded();   // 정확히 200,000개에서 멈춘다
+    if (started.Elapsed > TimeSpan.FromSeconds(30)) throw new TimeoutException();
+}).FirstOrDefault();
+```
+
+- `checkLimits`는 목표 projection과 도달 검사 중에는 진행 정보 0으로, 그 뒤에는 **펼치기 전마다**와 **새 상태를 넣기 전마다** 한 번씩 불린다. 이미 만난 상태에서는 불리지 않는다.
+- `ClassicalProgress`의 두 값은 그 `Plans` 호출의 것이고, 지금 알리는 단계를 포함한다. 시작 상태가 1이다. 그래서 `StatesReached > N`에서 던지면 상태를 정확히 N개 넣은 채 멈춘다.
+- 던진 예외는 그대로 호출자에게 온다. 어떤 예외로 알릴지는 호출자가 정한다.
+- 새 상태마다 불리므로 콜백은 싸야 한다. 시간 확인이 비싸면 몇 번에 한 번만 한다.
+- 인자 없는 `Action`을 주는 overload는 예전처럼 projection, 도달 검사, 펼침마다만 부른다.
+
+탐색이 한 일은 `search.Stats`(`ClassicalSearchStats`)로 읽는다. 값은 그 `ClassicalGoalSearch`의 **모든 `Plans` 호출을 더한 값**이다. 호출 하나의 값은 호출 전후의 차로 구한다.
+
+| `Stats` | 세는 것 |
+|---|---|
+| `Expansions` | 펼친 상태. 목표 상태는 펼치지 않는다 |
+| `StatesReached` | 방문 집합에 넣은 서로 다른 상태. 시작 상태 포함 |
+| `Generated` | 펼쳐서 나온 자식. 이미 만난 상태도 센다. 한도에는 쓰지 않는다 |
+| `PreferredExpansions` | `Expansions` 중 helpful action list에서 꺼낸 것(ADR-036) |
+| `Projections`, `ProjectionActions`, `UnreachableVerdicts` | 목표 projection 수, 마지막 projection의 ground action 수, 도달 검사가 "닿을 수 없음"으로 끝낸 수 |
+| `…Ticks` | 단계별 `Stopwatch` tick. 측정용 |
+
 ## 8. 목표 간섭과 goal task 설계
 
 `(:goal (and a b))`를 `(:goal a)`, `(:goal b)`로 자동으로 나누지 않는다. 나누면 **목표 간섭**이 생기기 때문이다. 목표 간섭은 "뒤의 목표를 이루다가 앞에서 이룬 목표를 깨면?"이라는 문제다(고전 계획의 Sussman anomaly가 그 예다).
